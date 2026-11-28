@@ -15,6 +15,26 @@ require "$Bin/../main.pl";
 my $t = Test::Mojo->new(main::app());
 my $auth = {Authorization => 'Bearer ' . $ENV{CONVERT_PHENO_API_TOKEN}};
 
+{
+    local $ENV{CONVERT_PHENO_API_ORIGINS} = 'http://127.0.0.1:1430';
+    my $origin = 'http://127.0.0.1:1430';
+    for my $route ('/api/jobs', '/api/jobs/example', '/api/jobs/example/files') {
+        $t->options_ok($route => {
+            Origin => $origin,
+            'Access-Control-Request-Method' => 'DELETE',
+            'Access-Control-Request-Headers' => 'authorization',
+        })->status_is(204)
+          ->header_is('Access-Control-Allow-Origin', $origin)
+          ->header_like('Access-Control-Allow-Methods', qr/\bDELETE\b/)
+          ->header_like('Access-Control-Allow-Headers', qr/\bAuthorization\b/);
+    }
+    $t->delete_ok('/api/jobs/example' => {Origin => $origin})->status_is(401);
+    $t->options_ok('/api/jobs' => {
+        Origin => 'https://untrusted.example',
+        'Access-Control-Request-Method' => 'DELETE',
+    })->status_is(403);
+}
+
 $t->get_ok('/api/jobs/settings')->status_is(401);
 $t->get_ok('/api/jobs/settings' => $auth)->status_is(200)
   ->json_is('/data/maxConcurrentJobs', 1);

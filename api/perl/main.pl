@@ -56,7 +56,7 @@ hook before_dispatch => sub {
         $c->res->headers->header('Access-Control-Allow-Origin' => $origin);
         $c->res->headers->header('Vary' => 'Origin');
         $c->res->headers->header('Access-Control-Allow-Headers' => 'Authorization, Content-Type');
-        $c->res->headers->header('Access-Control-Allow-Methods' => 'GET, POST, OPTIONS');
+        $c->res->headers->header('Access-Control-Allow-Methods' => 'GET, POST, DELETE, OPTIONS');
         return $c->render(status=>204,text=>'') if $c->req->method eq 'OPTIONS';
     }
     return $c->render(status=>401,json=>{ok=>false,error=>{message=>'API authentication required'}})

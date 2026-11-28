@@ -796,6 +796,7 @@ fn menus(app: &tauri::App) -> tauri::Result<Menu<tauri::Wry>> {
             &action("inspector", "Toggle Inspector", None)?,
             &action("tasks", "Toggle Tasks", None)?,
             &action("resources", "Terminology Resources", None)?,
+            &action("reload", "Reload Interface", Some("CmdOrCtrl+R"))?,
             &PredefinedMenuItem::fullscreen(app, None)?,
         ],
     )?;

@@ -1,0 +1,106 @@
+import { useState } from 'react'
+import { fireEvent, render, screen } from '@testing-library/react'
+import { expect, it, vi } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { parse } from 'yaml'
+import MappingDiagram, { mappingDiagram } from './MappingDiagram'
+
+const text = readFileSync('../t/redcap2bff/in/redcap_mapping.yaml', 'utf8')
+it('shows nested sources, conditions and aliases without treating aliases as source fields', () => {
+  const sections = mappingDiagram(text)
+  const disease = sections.find(section => section.path.endsWith('.diseases'))!
+  expect(disease.target).toBe('individuals.diseases[]')
+  expect(disease.rules[0].sources).toEqual(['diagnosis', 'age_first_diagnosis', 'family_history'])
+  expect(disease.rules[0].summary).toBe('Conditional rule · Search with aliases')
+  expect(disease.rules[0].connections).toEqual([
+    { source: 'diagnosis', target: 'individuals.diseases[].diseaseCode', kind: 'Search with aliases', detail: undefined },
+    { source: 'age_first_diagnosis', target: 'individuals.diseases[].ageOfOnset', kind: 'Source value' },
+    { source: 'family_history', target: 'individuals.diseases[].familyHistory', kind: 'Source value' },
+  ])
+  expect(sections.find(section => section.path.endsWith('.measures'))!.defaults).toBe(true)
+  expect(mappingDiagram('mappingVersion: 2\nbeacon: [')).toEqual([])
+})
+
+it('selects a mapping section and edits a rule through the side panel', () => {
+  const changed = vi.fn(), onYaml = vi.fn()
+  function Harness() {
+    const [value, setValue] = useState(text)
+    return <MappingDiagram value={value} disabled={false} onYaml={onYaml} onChange={next => { setValue(next); changed(next) }} />
+  }
+  render(<Harness />)
+  fireEvent.click(screen.getByRole('button', {name: 'By Beacon destination'}))
+  fireEvent.change(screen.getByLabelText('Mapping section'), { target: { value: 'beacon.individuals.diseases' } })
+  expect(screen.getByRole('button', { name: /Inspect rule 1: diagnosis/ })).toHaveAttribute('aria-pressed', 'true')
+  fireEvent.change(screen.getByLabelText('beacon.individuals.diseases.rules.1.ageOfOnset.sourceField'), { target: { value: 'diagnosis_age' } })
+  const expected = parse(text)
+  expected.beacon.individuals.diseases.rules[0].ageOfOnset.sourceField = 'diagnosis_age'
+  expect(parse(changed.mock.lastCall![0])).toEqual(expected)
+  fireEvent.click(screen.getByRole('button', { name: 'Edit in YAML' }))
+  expect(onYaml).toHaveBeenCalledOnce()
+  fireEvent.click(screen.getByRole('button', {name: 'Search mappings'}))
+  fireEvent.change(screen.getByLabelText('Find source or destination'), { target: { value: 'ageOfOnset' } })
+  expect(screen.getByRole('button', { name: /diagnosis_age to individuals.diseases/ })).toBeInTheDocument()
+  fireEvent.change(screen.getByLabelText('Find source or destination'), { target: { value: 'no-such-field' } })
+  expect(screen.getByText(/No connections match/)).toBeInTheDocument()
+})
+
+it('starts from source fields and shows their rules across destinations', () => {
+  const shared = `mappingVersion: 2
+beacon:
+  individuals:
+    sex: {sourceField: reported, query: {from: value}}
+    ethnicity: {sourceField: reported, query: {from: value}}
+`
+  render(<MappingDiagram value={shared} disabled={false} onYaml={vi.fn()} onChange={vi.fn()} />)
+  expect(screen.getByRole('button', {name: 'All mappings'})).toHaveAttribute('aria-pressed', 'true')
+  fireEvent.click(screen.getByRole('button', {name: 'By source field'}))
+  expect(screen.getByLabelText('Source field')).toHaveValue('reported')
+  expect(screen.getByRole('button', { name: /reported to individuals.sex/ })).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: /reported to individuals.ethnicity/ }))
+  expect(screen.getByLabelText('beacon.individuals.ethnicity.sourceField')).toHaveValue('reported')
+  expect(screen.queryByLabelText('Mapping section')).not.toBeInTheDocument()
+})
+
+it('shows all mappings, including source-free rules, and filters across destinations', () => {
+  render(<MappingDiagram value={`mappingVersion: 2
+beacon:
+  individuals:
+    sex: {sourceField: sex, query: {from: value}}
+    ethnicity: {query: Unknown}
+`} disabled={false} onYaml={vi.fn()} onChange={vi.fn()} />)
+  expect(screen.getByRole('button', {name: 'All mappings'})).toHaveAttribute('aria-pressed', 'true')
+  expect(screen.getByRole('heading', {name: 'All mappings'})).toBeInTheDocument()
+  expect(screen.getByRole('button', {name: 'Edit mapping: sex to individuals.sex'})).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', {name: 'Edit mapping: Unknown to individuals.ethnicity'}))
+  expect(screen.getByLabelText('beacon.individuals.ethnicity.query')).toHaveValue('Unknown')
+  expect(screen.queryByLabelText('Find source or destination')).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', {name: 'Search mappings'}))
+  fireEvent.change(screen.getByLabelText('Find source or destination'), {target: {value: 'ethnicity'}})
+  expect(screen.queryByRole('button', {name: 'Edit mapping: sex to individuals.sex'})).not.toBeInTheDocument()
+  expect(screen.getByRole('button', {name: 'Edit mapping: Unknown to individuals.ethnicity'})).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', {name: 'Diagram'}))
+  expect(screen.getByLabelText('All mappings diagram')).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', {name: 'Table'}))
+  expect(screen.getByRole('button', {name: 'Edit mapping: Unknown to individuals.ethnicity'})).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', {name: 'Close mapping search'}))
+  expect(screen.queryByLabelText('Find source or destination')).not.toBeInTheDocument()
+  expect(screen.getByRole('button', {name: 'Edit mapping: sex to individuals.sex'})).toBeInTheDocument()
+})
+
+it('distinguishes fixed queries from fixed output values and does not expand defaults', () => {
+  const sections = mappingDiagram(`mappingVersion: 2
+beacon:
+  individuals:
+    measures:
+      defaults: { unit: { query: Gram } }
+      rules:
+        - sourceField: weight
+          assayCode: { query: Body Weight }
+          value: { literal: 12 }
+`)
+  expect(sections[0].rules[0].connections).toEqual([
+    { source: 'Body Weight', target: 'individuals.measurements[].assayCode', kind: 'Fixed search text', detail: undefined },
+    { source: '12', target: 'individuals.measurements[].value', kind: 'Fixed value' },
+  ])
+  expect(sections[0].defaultsYaml).toContain('Gram')
+})

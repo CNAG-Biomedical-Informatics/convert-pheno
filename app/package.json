@@ -9,6 +9,8 @@
   "scripts": {
     "predesktop": "npm run build",
     "desktop": "cargo run --manifest-path src-tauri/Cargo.toml --features custom-protocol",
+    "desktop:dev": "tauri dev",
+    "dev:frontend": "vite",
     "tauri": "tauri",
     "build": "tsc -b && vite build",
     "typecheck": "tsc -b --pretty false",
@@ -31,7 +33,8 @@
     "lucide-react": "^1.46.0",
     "papaparse": "^5.5.3",
     "react": "^19.1.1",
-    "react-dom": "^19.1.1"
+    "react-dom": "^19.1.1",
+    "yaml": "^2.9.1"
   },
   "devDependencies": {
     "@testing-library/jest-dom": "^6.8.0",

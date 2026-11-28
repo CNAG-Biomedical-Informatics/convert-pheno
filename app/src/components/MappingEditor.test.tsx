@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
+import { useState } from 'react'
 import { it, expect, vi } from 'vitest'
 import { EditorView } from '@codemirror/view'
 import MappingEditor, { errorLine } from './MappingEditor'
@@ -12,8 +13,9 @@ it('renders YAML with line numbers, edits and sends exact text for validation an
   act(() => editor.dispatch({changes:{from:0,to:editor.state.doc.length,insert:'mappingVersion: 2\n# reviewed\n'}}))
   expect(onChange).toHaveBeenCalledWith('mappingVersion: 2\n# reviewed\n')
   rerender(<MappingEditor {...props} value={'mappingVersion: 2\n# reviewed\n'} dirty/>)
-  fireEvent.click(screen.getByRole('button',{name:'Validate and use copy'}))
-  expect(await screen.findByRole('status')).toHaveTextContent('validation passed')
+  fireEvent.click(screen.getByRole('button',{name:'Validate mapping'}))
+  expect(await screen.findByRole('status')).toHaveTextContent('Mapping is valid')
+  expect(onSave).not.toHaveBeenCalled()
   expect(onValidate).toHaveBeenCalledWith('mappingVersion: 2\n# reviewed\n')
   fireEvent.click(screen.getByRole('button',{name:'Save as...'}))
   expect(await screen.findByText(/Saved to/)).toHaveTextContent('reviewed.yaml')
@@ -21,10 +23,57 @@ it('renders YAML with line numbers, edits and sends exact text for validation an
 })
 it('shows engine diagnostics and navigates to a reported YAML line', async () => {
   render(<MappingEditor value={'mappingVersion: 2\ninvalid: [\n'} dirty onChange={vi.fn()} onSave={vi.fn()} onValidate={vi.fn().mockRejectedValue(new Error('YAML parse error at line 2, column 10'))}/>)
-  fireEvent.click(screen.getByRole('button',{name:'Validate and use copy'}))
+  fireEvent.click(screen.getByRole('button',{name:'Validate mapping'}))
   expect(await screen.findByRole('alert')).toHaveTextContent('YAML parse error')
   fireEvent.click(screen.getByRole('button',{name:'Go to line 2'}))
   const editor=EditorView.findFromDOM(screen.getByRole('textbox', {name:'Mapping editor'}))!
   expect(editor.state.doc.lineAt(editor.state.selection.main.head).number).toBe(2)
   expect(errorLine('Schema validation failed: /beacon/individuals')).toBeUndefined()
+})
+
+it('shares undo and redo across visual edits and YAML, without saving', () => {
+  const original = 'mappingVersion: 2\n# Keep comment\nbeacon:\n  individuals:\n    sex: {sourceField: sex}\n'
+  const onSave = vi.fn()
+  function Harness() {
+    const [value, setValue] = useState(original)
+    return <MappingEditor value={value} dirty onChange={setValue} onSave={onSave} onValidate={vi.fn()} />
+  }
+  render(<Harness />)
+  expect(screen.getByRole('button', {name:'Undo mapping edit'})).toBeDisabled()
+  fireEvent.click(screen.getByRole('tab', {name:'Visual editor'}))
+  fireEvent.change(screen.getByLabelText('beacon.individuals.sex.sourceField'), {target:{value:'reported_sex'}})
+  expect(screen.getByRole('button', {name:'Undo mapping edit'})).toBeEnabled()
+  fireEvent.click(screen.getByRole('tab', {name:'YAML editor'}))
+  const editor = EditorView.findFromDOM(screen.getByRole('textbox', {name:'Mapping editor'}))!
+  expect(editor.state.doc.toString()).toContain('reported_sex')
+  fireEvent.click(screen.getByRole('button', {name:'Undo mapping edit'}))
+  expect(editor.state.doc.toString()).toBe(original)
+  fireEvent.click(screen.getByRole('button', {name:'Redo mapping edit'}))
+  expect(editor.state.doc.toString()).toContain('reported_sex')
+  fireEvent.click(screen.getByRole('tab', {name:'Visual editor'}))
+  expect(screen.getByLabelText('beacon.individuals.sex.sourceField')).toHaveValue('reported_sex')
+  expect(onSave).not.toHaveBeenCalled()
+})
+
+it('clears mapping undo history when a different document is loaded', () => {
+  const props = {value:'mappingVersion: 2\n', dirty:false, onChange:vi.fn(), onSave:vi.fn(), onValidate:vi.fn()}
+  const {rerender} = render(<MappingEditor {...props} />)
+  const editor = EditorView.findFromDOM(screen.getByRole('textbox', {name:'Mapping editor'}))!
+  act(() => editor.dispatch({changes:{from:editor.state.doc.length,insert:'# edit\n'}}))
+  expect(screen.getByRole('button', {name:'Undo mapping edit'})).toBeEnabled()
+  rerender(<MappingEditor {...props} value={'mappingVersion: 2\nproject: {id: another}\n'} />)
+  expect(screen.getByRole('button', {name:'Undo mapping edit'})).toBeDisabled()
+})
+
+it('offers two accessible editors for the same mapping and keyboard navigation', () => {
+  render(<MappingEditor value={'mappingVersion: 2\nbeacon:\n  individuals:\n    sex: {sourceField: sex}\n'} dirty={false} onChange={vi.fn()} onSave={vi.fn()} onValidate={vi.fn()} />)
+  expect(screen.getAllByRole('tab')).toHaveLength(2)
+  expect(screen.getByRole('tab', { name: 'YAML editor' })).toHaveAttribute('aria-selected', 'true')
+  fireEvent.click(screen.getByRole('tab', { name: 'Visual editor' }))
+  expect(screen.getByRole('tabpanel', { name: 'Visual editor' })).toBeVisible()
+  expect(screen.getByLabelText('beacon.individuals.sex.sourceField')).toHaveValue('sex')
+  fireEvent.keyDown(screen.getByRole('tab', { name: 'Visual editor' }), { key: 'ArrowRight' })
+  expect(screen.getByRole('tab', { name: 'YAML editor' })).toHaveFocus()
+  expect(screen.getByRole('tabpanel', { name: 'YAML editor' })).toBeVisible()
+  expect(screen.getByRole('textbox', { name: 'Mapping editor' })).toHaveTextContent('sourceField: sex')
 })

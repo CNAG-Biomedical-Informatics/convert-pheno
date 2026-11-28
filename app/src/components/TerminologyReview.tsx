@@ -1,4 +1,5 @@
 import { Fragment, useDeferredValue, useState } from 'react'
+import { BookOpen, Save } from 'lucide-react'
 import type { Artifact, ReviewAction, TerminologyAudit, TerminologyAuditRow } from '../types'
 
 type ReviewFilter = 'actionable' | 'all' | ReviewAction
@@ -108,8 +109,8 @@ export default function TerminologyReview({
           <p>Recommendations organize review; they are not measures of clinical confidence.</p>
         </div>
         <div className="audit-actions">
-          <button type="button" className="text-button" onClick={onHelp}>How to review <span aria-hidden="true">↗</span></button>
-          <button className="secondary" type="button" onClick={() => onDownload(report)}>Save Excel report...</button>
+          <button type="button" className="text-button" onClick={onHelp}><BookOpen aria-hidden="true" />How to review</button>
+          <button className="secondary" type="button" onClick={() => onDownload(report)}><Save aria-hidden="true" />Save Excel report...</button>
         </div>
       </header>
 

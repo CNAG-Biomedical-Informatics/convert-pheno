@@ -1,5 +1,9 @@
 Revision history for Perl distribution Convert-Pheno
 
+0.36 2026-XX-XXT00:00:00Z (Manuel Rueda <mrueda@cpan.org>)
+
+ - Added visual mapping editing in Desktop with diagrams, validation and undo/redo, and improved interface controls
+
 0.35 2026-09-19T00:00:00Z (Manuel Rueda <mrueda@cpan.org>)
 
  - Added a native desktop application and expanded the Mojolicious API for JSON and file-based conversions

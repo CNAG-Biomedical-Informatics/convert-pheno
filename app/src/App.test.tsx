@@ -77,7 +77,7 @@ describe('native desktop workspace', () => {
     await waitFor(()=>expect(native.title).toHaveBeenLastCalledWith('Study A - Convert-Pheno'))
     expect(within(screen.getByRole('banner')).queryByText(/Study A/)).not.toBeInTheDocument()
   })
-  it.each(['new', 'open', 'close-project', 'quit'])('protects unsaved example data on %s', async (action) => {
+  it.each(['new', 'open', 'close-project', 'quit', 'reload'])('protects unsaved example data on %s', async (action) => {
     await start(); await loadExample(); menu(action)
     const prompt = screen.getByRole('dialog')
     expect(within(prompt).getByText(/unsaved changes/)).toBeInTheDocument()
@@ -184,7 +184,7 @@ describe('native desktop workspace', () => {
     fireEvent.click(screen.getByRole('button', {name: 'Back to conversion'}))
     let resolveExample!: (value: unknown) => void
     vi.mocked(api.getExample).mockReturnValueOnce(new Promise((resolve) => { resolveExample = resolve }))
-    fireEvent.click(screen.getByRole('button', {name: 'Load synthetic example'}))
+    fireEvent.click(screen.getByRole('button', {name: 'Replace with synthetic example'}))
     expect(screen.queryByText(/synthetic example loaded/)).not.toBeInTheDocument()
     await act(async () => resolveExample(example))
     expect(screen.getByRole('status')).toHaveTextContent('Phenopacket v2 synthetic example loaded.')
@@ -295,8 +295,10 @@ describe('native desktop workspace', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Back to conversion' }))
     expect(screen.getByRole('button', { name: 'Run conversion' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button',{name:'Input'}))
-    expect(screen.getByText(/Your input files are already loaded/)).toBeInTheDocument()
+    expect(screen.getByText(/Your input files are loaded/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Load synthetic example' })).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Back to conversion' }))
+    expect(screen.getByRole('button', { name: 'Replace with synthetic example' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Run conversion' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Input' }))
     vi.mocked(api.inputPreview).mockResolvedValue({text:'id\n1\n',truncated:false})
@@ -528,6 +530,13 @@ describe('native desktop workspace', () => {
     fireEvent.click(screen.getByRole('button', { name: 'synthetic-1' }))
     fireEvent.click(within(inspector).getByRole('button', { name: 'Copy inspected value' }))
     await waitFor(() => expect(writeText).toHaveBeenLastCalledWith('synthetic-1'))
+    fireEvent.click(screen.getByRole('button', { name: 'Close inspector' }))
+    expect(screen.queryByLabelText('Record inspector')).not.toBeInTheDocument()
+    menu('inspector')
+    expect(screen.getByLabelText('Record inspector')).toHaveTextContent('synthetic-1')
+    fireEvent.click(screen.getByRole('button', { name: 'Close inspector' }))
+    fireEvent.click(screen.getByRole('button', { name: 'View details' }))
+    expect(screen.getByLabelText('Record inspector')).toHaveTextContent('Female')
   })
   it('shows the default output location before submission', async () => {
     await start()

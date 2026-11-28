@@ -14,9 +14,10 @@ import { readSettings, saveSettings, type ThemeChoice } from './settings'
 import { isTauri } from '@tauri-apps/api/core'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { listen } from '@tauri-apps/api/event'
-import { FolderOpen, Folder, FileText, Save, Play, Square, Database, Settings as SettingsIcon, BookOpen, GitFork, ArrowRightLeft, PanelLeftClose, PanelLeftOpen, Trash2, RotateCcw, LoaderCircle, Download } from 'lucide-react'
+import { FolderOpen, Folder, FileText, Save, Play, Square, Database, Settings as SettingsIcon, BookOpen, GitFork, ArrowRightLeft, PanelLeftClose, PanelLeftOpen, Trash2, RotateCcw, LoaderCircle, Download, X, Pencil, ClipboardPaste, Eye, GitBranch, TriangleAlert, ListChecks, Files } from 'lucide-react'
 
 type Tab = 'Input' | 'Conversion' | 'Mapping' | 'Outputs' | 'Terminology Review' | 'Warnings' | 'Compare'
+const tabIcons = { Input: FileText, Conversion: ArrowRightLeft, Mapping: GitBranch, Outputs: Files, 'Terminology Review': ListChecks, Warnings: TriangleAlert, Compare: GitFork }
 type Draft = { conversion: string; options: Record<string, unknown>; output: { entities?: string[] } }
 type MissingSource = { role: string; path: string; directory: boolean; index?: number }
 type Project = { file: FileHandle; settings: Draft; files: Record<string, FileHandle[]>; jsonInput?: string; mapping?: string; mappingDirty?: boolean; destination?: FileHandle; missing: MissingSource[]; runs: string[] }
@@ -389,6 +390,7 @@ export default function App() {
       new: () => guardProject(newProject),
       'close-project': () => guardProject(newProject),
       quit: () => guardProject(quitProject),
+      reload: () => guardProject(async () => { window.location.reload() }),
       open: () => guardProject(openProject), save: async () => { await saveProject() },
       'save-as': async () => { await saveProject(true) }, run: submit,
       cancel: async () => {
@@ -409,6 +411,12 @@ export default function App() {
     }
     if (actions[id]) void run(async () => { await actions[id]() })
   }
+  useEffect(() => {
+    // Native menus provide navigation and clipboard actions; hide the browser menu.
+    const preventContextMenu = (event: MouseEvent) => event.preventDefault()
+    document.addEventListener('contextmenu', preventContextMenu)
+    return () => document.removeEventListener('contextmenu', preventContextMenu)
+  }, [])
   useEffect(() => {
     if (!isTauri()) return
     const subscription = listen<string>('desktop-menu', (event) => menuAction.current(event.payload))
@@ -504,8 +512,8 @@ export default function App() {
         }}
       /></>}
       <main className="desktop-content">
-        {error && <div className="desktop-alert" role="alert">{error}<button aria-label="Dismiss error" onClick={()=>setError('')}>×</button></div>}
-        {message && <div className="desktop-message" role="status">{message}<button aria-label="Dismiss message" onClick={()=>setMessage('')}>×</button></div>}
+        {error && <div className="desktop-alert" role="alert">{error}<button aria-label="Dismiss error" title="Dismiss error" onClick={()=>setError('')}><X aria-hidden="true" /></button></div>}
+        {message && <div className="desktop-message" role="status">{message}<button aria-label="Dismiss message" title="Dismiss message" onClick={()=>setMessage('')}><X aria-hidden="true" /></button></div>}
         {section === 'resources' ? <section className="settings-pane resources-pane"><h1>Terminology resources</h1><p>Small terminology databases are included with Convert-Pheno. Install OHDSI separately only for routes that use the OMOP vocabulary.</p>
           <section className="external-resource" aria-labelledby="ohdsi-resource"><div className="resource-heading"><div><span className="eyebrow">Optional database</span><h2 id="ohdsi-resource">Athena OHDSI vocabulary</h2></div><span className={`resource-status ${ohdsi?.installed ? 'installed' : 'missing'}`}>{ohdsi?.installed ? 'Installed' : 'Not installed'}</span></div>
             <dl><div><dt>Content version</dt><dd>{ohdsi?.contentVersion || 'Current supported bundle'}</dd></div><div><dt>Download size</dt><dd>{ohdsi?.byteSize ? size(ohdsi.byteSize) : 'About 3.2 GB'}</dd></div></dl>
@@ -531,7 +539,7 @@ export default function App() {
           </div><p>Appearance settings are remembered on this device.</p>
           <JobSettings />
           <p>Inputs remain unchanged. Results are written into a separate run directory.</p></section> : <>
-          <nav className="workspace-tabs" aria-label="Workspace views">{tabs.map((item)=><button key={item} aria-current={item===tab?'page':undefined} onClick={()=>setTab(item)}>{item}{item==='Warnings'&&job?.result?.warnings.length ? ` (${job.result.warnings.length})`:''}</button>)}</nav>
+          <nav className="workspace-tabs" aria-label="Workspace views">{tabs.map((item)=>{ const Icon = tabIcons[item]; return <button key={item} aria-current={item===tab?'page':undefined} onClick={()=>setTab(item)}><Icon aria-hidden="true" />{item}{item==='Warnings'&&job?.result?.warnings.length ? ` (${job.result.warnings.length})`:''}</button> })}</nav>
           <div className="workspace-view">
             {!!missingSources.length && <section aria-label="Missing project files"><h2>Missing project files</h2>{missingSources.map((item, index) => <p key={index}><code>{item.path}</code> <button onClick={() => void run(() => locateSource(item))}>Locate missing file</button></p>)}</section>}
             {tab === 'Conversion' && route && <section className="conversion-editor">
@@ -547,10 +555,10 @@ export default function App() {
               </section>
               <section className="conversion-card input-card" aria-labelledby="files-heading">
               <header className="step-heading"><span aria-hidden="true">2</span><div><h2 id="files-heading">Add your input</h2><p>Source files remain unchanged.</p></div></header>
-              {route.input.files.map((definition)=><div className="file-selection" key={definition.name}><div><strong>{definition.label}{definition.required?' *':''}</strong>{definition.description && <small>{definition.description}</small>}<small>{files[definition.name]?.map((item)=>item.filename).join(', ') || 'No file selected'}</small></div><button onClick={()=>void run(()=>choose(definition.name,false,definition.multiple))}>Browse...</button>
-                {definition.name==='source' && ['omop','i2b2','pcornet','sentinel','cbioportal'].includes(route.source.id) && <button onClick={()=>void run(()=>choose(definition.name,true))}>Folder...</button>}</div>)}
-              <button onClick={()=>void run(example)}>Load synthetic example</button>
-              {jsonInput.trim() && <p className="input-loaded">JSON input loaded. <button onClick={() => { resetPreviews(); setTab('Input') }}>Inspect input</button></p>}
+              {route.input.files.map((definition)=><div className="file-selection" key={definition.name}><div><strong>{definition.label}{definition.required?' *':''}</strong>{definition.description && <small>{definition.description}</small>}<small>{files[definition.name]?.map((item)=>item.filename).join(', ') || 'No file selected'}</small></div><button onClick={()=>void run(()=>choose(definition.name,false,definition.multiple))}><FileText aria-hidden="true" />Browse...</button>
+                {definition.name==='source' && ['omop','i2b2','pcornet','sentinel','cbioportal'].includes(route.source.id) && <button onClick={()=>void run(()=>choose(definition.name,true))}><FolderOpen aria-hidden="true" />Folder...</button>}</div>)}
+              <button onClick={()=>void run(example)}><FileText aria-hidden="true" />{jsonInput.trim() || Object.values(files).flat().length ? 'Replace with synthetic example' : 'Load synthetic example'}</button>
+              {jsonInput.trim() && <p className="input-loaded">JSON input loaded. <button onClick={() => { resetPreviews(); setTab('Input') }}><Eye aria-hidden="true" />Inspect input</button></p>}
               </section>
               <section className="conversion-card output-card" aria-labelledby="output-heading">
               <header className="step-heading"><span aria-hidden="true">3</span><div><h2 id="output-heading">Configure output</h2><p>Only settings supported by this route are shown.</p></div></header>
@@ -567,18 +575,18 @@ export default function App() {
               </section>
               </div>
             </section>}
-            {(tab === 'Input' || tab === 'Mapping') && <div className="input-actions"><button className="primary" onClick={() => setTab('Conversion')}><ArrowRightLeft aria-hidden="true" />Back to conversion</button></div>}
+            {(tab === 'Input' || tab === 'Mapping') && <div className="input-actions workspace-return"><button className="primary" onClick={() => setTab('Conversion')}><ArrowRightLeft aria-hidden="true" />Back to conversion</button></div>}
             {tab === 'Input' && <section className="input-pane">{sourcePreview ? <><div className="pane-heading"><FileText aria-hidden="true" /><h1>{sourcePreview.file.filename}</h1><span className="read-only-label">Read-only preview</span></div>{sourcePreview.data ? <DataView key={sourcePreview.file.id} preview={sourcePreview.data} onInspect={inspect} source={sourcePreview.file.filename} conceptFields={route?.source.id === 'omop' ? route.omopConceptFields : []}/> : <p role="status">Loading input preview...</p>}</> : <>
               {jsonInput && !pasteInput ? <>
                 <div className="pane-heading"><h1>Input preview</h1><span className="read-only-label">Read-only preview</span></div>
                 <p>This is the {route?.source.label} data selected for conversion. You do not need to paste anything.</p>
-                <div className="input-actions"><button onClick={() => setPasteInput(true)}>Edit JSON</button></div>
+                <div className="input-actions"><button onClick={() => setPasteInput(true)}><Pencil aria-hidden="true" />Edit JSON</button></div>
                 <DataView preview={{text: jsonInput, truncated: false, kind: 'json'}} onInspect={inspect} />
               </> : <>
               <h1>Input data</h1>
-              <p>{Object.values(files).flat().length ? 'Your input files are already loaded. Preview them below, then return to Conversion to review and run. Loading the example again replaces the current selection.' : `Add your ${route?.source.label} files, or load a synthetic example to see the expected structure.`}</p>
-              <div className="input-actions"><button onClick={() => setTab('Conversion')}><FolderOpen aria-hidden="true" />Add files</button><button disabled={!route} onClick={() => void run(example)}><FileText aria-hidden="true" />Load synthetic example</button>
-                {route?.input.transports.includes('json') && !Object.values(files).flat().length && !pasteInput && !jsonInput && <button onClick={() => setPasteInput(true)}>Paste JSON instead</button>}
+              <p>{Object.values(files).flat().length ? 'Your input files are loaded. Preview them below, then return to Conversion to review and run.' : `Add your ${route?.source.label} files, or load a synthetic example to see the expected structure.`}</p>
+              <div className="input-actions"><button onClick={() => setTab('Conversion')}><FolderOpen aria-hidden="true" />{Object.values(files).flat().length ? 'Change files' : 'Add files'}</button>{!Object.values(files).flat().length && <button disabled={!route} onClick={() => void run(example)}><FileText aria-hidden="true" />Load synthetic example</button>}
+                {route?.input.transports.includes('json') && !Object.values(files).flat().length && !pasteInput && !jsonInput && <button onClick={() => setPasteInput(true)}><ClipboardPaste aria-hidden="true" />Paste JSON instead</button>}
               </div>
               {!!Object.values(files).flat().length && <><h2>Selected files</h2><p>Choose a file to preview it without changing the original.</p><div className="input-files">{Object.values(files).flat().map((file) => <button key={file.id} onClick={() => void run(() => inspectSource(file))}><FileText aria-hidden="true" />{file.filename}</button>)}</div></>}
               {route?.input.transports.includes('json') && pasteInput && <div className="paste-input"><h2>{route.source.label} JSON</h2><p id="json-input-help">{route.source.inputShape}. Paste the data itself, not an API request or a filename. Load the example above if you are unsure of the structure.</p><textarea className="code-editor" aria-label="JSON input" aria-describedby="json-input-help" placeholder={`Paste your ${route.source.label} JSON here`} value={jsonInput} onChange={(event) => setJsonInput(event.target.value)} spellCheck={false}/><div className="input-actions"><button disabled={!jsonInput.trim()} onClick={() => void run(async () => { JSON.parse(jsonInput); setPasteInput(false) })}>View input</button></div><p className="muted">Pasted data is saved in the project's companion data folder.</p></div>}
@@ -593,7 +601,7 @@ export default function App() {
                 {selectedOutput&&resultPreview?.job===job.id&&resultPreview.id===selectedOutput ? <>
                   <div className="output-preview-heading"><strong>{outputs.find((file)=>file.id===selectedOutput)?.filename}</strong><button onClick={()=>void run(()=>api.downloadOutput(job.id,selectedOutput,outputs.find((file)=>file.id===selectedOutput)!.filename))}><Save aria-hidden="true" />Save a copy...</button></div>
                   {resultPreview.data ? <DataView key={`${job.id}:${selectedOutput}`} preview={resultPreview.data} onInspect={inspect} source={outputs.find((file)=>file.id===selectedOutput)?.filename} conceptFields={jobRoute?.target.id === 'omop' ? jobRoute.omopConceptFields : []}/>
-                    : resultPreview.error ? <div className="empty-state"><p role="alert">{resultPreview.error}</p><button onClick={() => void inspectOutput(job.id, selectedOutput)}>Retry preview</button></div>
+                    : resultPreview.error ? <div className="empty-state"><p role="alert">{resultPreview.error}</p><button onClick={() => void inspectOutput(job.id, selectedOutput)}><RotateCcw aria-hidden="true" />Retry preview</button></div>
                     : <p role="status">Loading output preview...</p>}
                 </> : <div className="empty-state"><FileText aria-hidden="true" /><h2>{busy(job)?'Conversion in progress':'Your converted files'}</h2><p>{busy(job)?'You can continue navigating while the engine works.':'Select a file on the left to inspect its records or save a copy.'}</p></div>}
               </div></div></>}</section>}
@@ -603,7 +611,7 @@ export default function App() {
           </div>
         </>}
       </main>
-      {settings.inspector && <aside className="record-inspector" aria-label="Record inspector"><div className="pane-heading"><h2>Inspector</h2>{inspection && <CopyButton text={inspectionText} label="Copy inspected value" />}<button onClick={()=>setInspection(undefined)} aria-label="Clear inspector">×</button></div>{inspection?<><h3>{inspection.name}</h3>{inspection.source && <p className="inspection-source">{inspection.source} · row {inspection.row}</p>}<pre>{inspectionText}</pre>{inspection.conceptId !== undefined && <ConceptDetails id={inspection.conceptId}/>}</>:<p>Select a cell to inspect its value. OMOP concept cells also offer a vocabulary lookup.</p>}{job&&<details><summary>Run provenance</summary><pre>{JSON.stringify({engine:job.engineVersion,sources:job.fingerprints},null,2)}</pre></details>}</aside>}
+      {settings.inspector && <aside className="record-inspector" aria-label="Record inspector"><div className="pane-heading"><h2>Inspector</h2>{inspection && <CopyButton text={inspectionText} label="Copy inspected value" />}<button onClick={()=>setSettings(current => ({...current, inspector: false}))} aria-label="Close inspector">×</button></div>{inspection?<><h3>{inspection.name}</h3>{inspection.source && <p className="inspection-source">{inspection.source} · row {inspection.row}</p>}<pre>{inspectionText}</pre>{inspection.conceptId !== undefined && <ConceptDetails id={inspection.conceptId}/>}</>:<p>Select a cell to inspect its value. OMOP concept cells also offer a vocabulary lookup.</p>}{job&&<details><summary>Run provenance</summary><pre>{JSON.stringify({engine:job.engineVersion,sources:job.fingerprints},null,2)}</pre></details>}</aside>}
     </div>
     {taskPanel&&<section className="task-panel" aria-label="Tasks"><strong>Tasks</strong>{active.length?active.map((item)=><span key={item.id}>{item.conversion}: {item.status}</span>):<span>No active conversions</span>}<button onClick={()=>setTaskPanel(false)}>Hide</button></section>}
     <footer className="desktop-status"><span><i className={ready?'status-ready':''}/>{ready?'Local engine connected':'Connecting to local engine'}</span><span>{mappingDirty?'Mapping has unused edits':'Source files are read-only'} · {routes.length} routes</span></footer>
