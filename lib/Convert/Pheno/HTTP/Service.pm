@@ -14,7 +14,7 @@ use DBI;
 use DBD::SQLite::Constants qw(SQLITE_OPEN_READONLY);
 
 use Convert::Pheno;
-use Convert::Pheno::DB::Bundle qw(bundled_database_path);
+use Convert::Pheno::DB::Bundle qw(bundle_manifest bundled_database_path);
 use Convert::Pheno::Execution::Files qw(execute_file_conversion);
 use Convert::Pheno::IO::CSVHandler qw(get_headers);
 use Convert::Pheno::OMOP::Definitions qw($omop_headers @omop_supported_tables);
@@ -27,7 +27,7 @@ use Convert::Pheno::Operations qw(
 );
 
 use Exporter 'import';
-our @EXPORT_OK = qw(catalog execute execute_files health is_service_error lookup_omop_concept);
+our @EXPORT_OK = qw(catalog execute execute_files health is_service_error lookup_omop_concept search_terms);
 
 my $JSON = JSON::XS->new->canonical->pretty;
 
@@ -38,27 +38,68 @@ sub lookup_omop_concept {
     return {state => 'not_assigned', message => 'OMOP concept ID 0 means no matching concept was assigned.'} if $id == 0;
     my ($available, undef, $paths) = _availability(['ohdsi'], {});
     return {state => 'unavailable', message => 'The OHDSI database is not installed.'} unless $available;
-    my ($dbh, $result);
+    my $rows = _inspect_terms('ohdsi', $paths->{ohdsi}, 'concept_id', $id);
+    return {state => 'unavailable', message => 'The installed OHDSI database could not be queried.'}
+      if !$rows || @$rows > 1;
+    return @$rows ? {state => 'found', concept => $rows->[0], database => 'ohdsi'}
+      : {state => 'not_found', message => 'No matching concept in the installed OHDSI database.'};
+}
+
+# Interactive inspection is deliberately separate from conversion matching.
+# A prefix result is not an accepted match or a recommended crosswalk.
+sub search_terms {
+    my ($request) = @_;
+    _throw(422, 'invalid_request', 'Provide a database, column and search text')
+      unless ref($request) eq 'HASH' && !grep { !defined || ref } @{$request}{qw(database column query)};
+    my ($db, $column, $query) = @{$request}{qw(database column query)};
+    _throw(422, 'invalid_request', 'Choose a bundled terminology database')
+      unless $db =~ /\A[a-z0-9_]+\z/ && exists bundle_manifest($Convert::Pheno::share_dir)->{databases}{$db};
+    _throw(422, 'invalid_request', 'Choose a label, code or OMOP concept ID')
+      unless $column eq 'label' || $column eq 'id' || ($db eq 'ohdsi' && $column eq 'concept_id');
+    $query =~ s/^\s+|\s+$//g;
+    _throw(422, 'invalid_request', 'Enter a search term of up to 256 characters')
+      unless length($query) && length($query) <= 256 && $query !~ /[\x00-\x1f]/;
+    _throw(422, 'invalid_concept_id', 'Enter a numeric OMOP concept ID')
+      if $column eq 'concept_id' && ($query !~ /\A[0-9]{1,10}\z/ || $query > 2147483647);
+    my $file = $db eq 'ohdsi' ? (_availability(['ohdsi'], {}))[2]->{ohdsi}
+      : bundled_database_path($Convert::Pheno::share_dir, $db);
+    _throw(503, 'missing_resource', 'This terminology database is not installed') unless $file && -f $file;
+    my $rows = _inspect_terms($db, $file, $column, $query);
+    _throw(503, 'resource_error', 'The selected database could not be queried') unless $rows;
+    my $more = @$rows > 25;
+    pop @$rows if $more;
+    return { database => $db, rows => $rows, truncated => $more ? JSON::XS::true : JSON::XS::false };
+}
+
+sub _inspect_terms {
+    my ($db, $file, $column, $query) = @_;
+    my ($dbh, $rows);
     my $ok = eval {
-        # Inspection is an exact, read-only lookup. It must never apply fuzzy
-        # matching, standard-concept remapping, or changes to conversion output.
-        $dbh = DBI->connect("dbi:SQLite:dbname=$paths->{ohdsi}", '', '', {
+        $dbh = DBI->connect("dbi:SQLite:dbname=$file", '', '', {
             sqlite_open_flags => SQLITE_OPEN_READONLY, RaiseError => 1, PrintError => 0,
             AutoCommit => 1, sqlite_unicode => 1,
         });
         $dbh->sqlite_busy_timeout(1000);
-        my %columns = map { lc($_->{name}) => 1 } @{$dbh->selectall_arrayref('PRAGMA table_info(OHDSI_table)', {Slice => {}})};
-        die 'Missing concept columns' if grep { !$columns{$_} } qw(concept_id label id);
-        my @fields = grep { $columns{$_} } qw(concept_id label id vocabulary_id domain_id concept_class_id standard_concept valid_start_date valid_end_date invalid_reason);
-        my $rows = $dbh->selectall_arrayref('SELECT '.join(', ', @fields).' FROM OHDSI_table WHERE concept_id = ? LIMIT 2', {Slice => {}}, 0+$id);
-        die 'Concept identifier is not unique' if @$rows > 1;
-        $result = @$rows ? {state => 'found', concept => $rows->[0], database => 'ohdsi'}
-          : {state => 'not_found', message => 'No matching concept in the installed OHDSI database.'};
+        my $table = $dbh->quote_identifier(uc($db) . '_table');
+        my @fields = qw(label id);
+        if ($db eq 'ohdsi') {
+            my %columns = map { lc($_->{name}) => 1 } @{$dbh->selectall_arrayref("PRAGMA table_info($table)", {Slice => {}})};
+            die 'Missing concept columns' if grep { !$columns{$_} } qw(concept_id label id);
+            push @fields, grep { $columns{$_} } qw(concept_id vocabulary_id domain_id concept_class_id standard_concept valid_start_date valid_end_date invalid_reason);
+        }
+        my $where = $column eq 'concept_id' ? 'concept_id = ?' : 'id = ? COLLATE NOCASE';
+        if ($column eq 'label') {
+            # Treat user-entered wildcards literally. The NOCASE index can
+            # serve the prefix range and the ordering, even for large OHDSI.
+            $query =~ s/([!%_])/!$1/g;
+            $query .= '%';
+            $where = q{label LIKE ? ESCAPE '!' ORDER BY label COLLATE NOCASE};
+        }
+        $rows = $dbh->selectall_arrayref('SELECT '.join(', ', @fields)." FROM $table WHERE $where LIMIT 26", {Slice => {}}, $query);
         1;
     };
     $dbh->disconnect if $dbh;
-    return {state => 'unavailable', message => 'The installed OHDSI database could not be queried.'} unless $ok;
-    return $result;
+    return $ok ? $rows : undef;
 }
 
 sub health {

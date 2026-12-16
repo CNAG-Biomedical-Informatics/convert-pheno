@@ -155,13 +155,20 @@ sub resolve_standard_concept {
         }
     }
 
+    my $label_query = $source_label;
     unless ($result) {
         my $source_concept_id = $source_concept
           ? $source_concept->{concept_id}
           : 0;
-        if ( length $source_label ) {
+        if ( length $label_query ) {
             my $label_candidates =
-              _lookup_standard_label( $self, $source_label, \@domains );
+              _lookup_standard_label( $self, $label_query, \@domains );
+            # Never reinterpret a reviewed alias or bypass an ambiguous literal match.
+            if ( !@{$label_candidates} && !$mapped ) {
+                $label_query = _normalize_label($source_label);
+                $label_candidates = _lookup_standard_label( $self, $label_query, \@domains )
+                  if $label_query ne $source_label;
+            }
             if ( @{$label_candidates} == 1 ) {
                 $result = _success_result(
                     target            => $label_candidates->[0],
@@ -171,7 +178,7 @@ sub resolve_standard_concept {
                     source_label      => $source_label,
                     resolution        => 'domain_label_exact',
                     decision_reason   => 'domain_label_exact',
-                    lookup_query      => $source_label,
+                    lookup_query      => $label_query,
                     lookup_column     => 'label',
                 );
             }
@@ -182,13 +189,13 @@ sub resolve_standard_concept {
                     source_label      => $source_label,
                     source_concept_id => $source_concept_id,
                     decision_reason   => 'label_ambiguous',
-                    lookup_query      => $source_label,
+                    lookup_query      => $label_query,
                     lookup_column     => 'label',
                 );
             }
             elsif ( $search eq 'mixed' || $search eq 'fuzzy' ) {
                 my $similar = _lookup_similar_standard_label(
-                    $self, $source_label, \@domains, $search
+                    $self, $label_query, \@domains, $search
                 );
                 if ( $similar->{target} ) {
                     $result = _success_result(
@@ -199,7 +206,7 @@ sub resolve_standard_concept {
                         source_label      => $source_label,
                         resolution        => 'domain_label_similarity',
                         decision_reason   => 'domain_label_similarity',
-                        lookup_query      => $source_label,
+                        lookup_query      => $label_query,
                         lookup_column     => 'label',
                         search_evidence   => $similar->{search_evidence},
                     );
@@ -211,7 +218,7 @@ sub resolve_standard_concept {
                         source_label      => $source_label,
                         source_concept_id => $source_concept_id,
                         decision_reason   => 'similarity_ambiguous',
-                        lookup_query      => $source_label,
+                        lookup_query      => $label_query,
                         lookup_column     => 'label',
                         search_evidence   => $similar->{search_evidence},
                     );
@@ -220,17 +227,24 @@ sub resolve_standard_concept {
         }
     }
 
+    # Look for evidence only after normal resolution has failed. Keep it in
+    # the cache, but never turn a label-only suggestion into a source or target.
+    my $review;
+    if ( !$result && length $label_query && $self->{term_audit_file} ) {
+        $review = _review_ineligible_label( $self, $label_query, \@relationships, \@domains );
+    }
     $result ||= _failure_result(
         source_value      => $source_value,
         source_id         => $source_id,
         source_label      => $source_label,
         source_concept_id => $source_concept ? $source_concept->{concept_id} : 0,
         decision_reason   => 'no_standard_concept',
-        lookup_query      => length($source_label) ? $source_label : $source_id,
-        lookup_column     => length($source_label) ? 'label' : 'id',
+        lookup_query      => length($label_query) ? $label_query : $source_id,
+        lookup_column     => length($label_query) ? 'label' : 'id',
+        search_evidence   => $review,
     );
 
-    $result->{match_source} = $result->{matched} ? 'db' : 'fallback_na';
+    $result->{match_source} = ( $result->{matched} || $review ) ? 'db' : 'fallback_na';
     if ($mapped) {
         # The query belongs to the mapping, not to the source record. Preserve
         # the actual BFF provenance in OMOP *_source_* columns and in the audit.
@@ -300,6 +314,17 @@ sub _lookup_mapped_targets {
     return _deduplicate_concepts(\@rows);
 }
 
+sub _normalize_label {
+    my ($label) = @_;
+    # Strip versioned vocabulary tags such as OPCS(v4-0.0):, not clinical
+    # qualifiers like "Family history:" or punctuation within a concept name.
+    $label =~ s/\A[A-Za-z][A-Za-z0-9._-]*\(v\d+(?:[.-]\d+)*\):\s*(?=\S)//i;
+    $label =~ s/\A\d+\s+-\s+(?=\p{L})//;       # 2 - mild
+    $label =~ s/\A\d+\s+\((\p{L}.*)\)\z/$1/;  # 0 (none)
+    $label =~ s/\s+/ /g;
+    return $label;
+}
+
 sub _lookup_standard_label {
     my ( $self, $label, $domains ) = @_;
     my $sth = _statement(
@@ -315,6 +340,63 @@ sub _lookup_standard_label {
         push @rows, @{ _select_rows( $sth, $domain, $label ) };
     }
     return _deduplicate_concepts(\@rows);
+}
+
+sub _review_ineligible_label {
+    my ( $self, $label, $relationships, $domains ) = @_;
+    my $placeholders = join ', ', ('?') x @$domains;
+    my $sth = _statement(
+        $self,
+        'review_label_' . @$domains =>
+          'SELECT concept_id, vocabulary_id, id, invalid_reason FROM OHDSI_table '
+          . 'WHERE label = ? COLLATE NOCASE '
+          . "AND domain_id COLLATE NOCASE IN ($placeholders) "
+          . q{AND (invalid_reason <> '' OR standard_concept <> 'S') }
+          . 'ORDER BY concept_id LIMIT 26'
+    );
+    my $matches = _select_rows( $sth, $label, @$domains );
+    return unless @$matches;
+
+    # A common label can have many codes. Never infer consensus from a subset.
+    my $truncated = @$matches > 25;
+    pop @$matches if $truncated;
+    my ( @path, %status, %options );
+    my $all_mapped = !$truncated;
+    for my $match (@$matches) {
+        my $status = length $match->{invalid_reason} ? 'inactive' : 'non-standard';
+        $status{$status} = 1;
+        push @path, _concept_curie($match) . " (OHDSI:$match->{concept_id}, $status)";
+        next if $truncated;
+        my $targets = _lookup_mapped_targets(
+            $self, $match->{concept_id}, $relationships, $domains
+        );
+        $all_mapped = 0 unless @$targets;
+        $options{ $_->{concept_id} } = $_ for @$targets;
+    }
+    my $evidence = {
+        candidate_strategy => 'exact_index',
+        review_reason      => keys(%status) > 1 ? 'inactive_and_non_standard_labels'
+          : $status{inactive} ? 'inactive_exact_label' : 'non_standard_exact_label',
+        mapping_path       => join( '; ', @path ),
+    };
+    if ( $all_mapped && keys(%options) == 1 ) {
+        my ($target) = values %options;
+        $evidence->{best_candidate_label} = $target->{label};
+        $evidence->{best_candidate_id} = 'OHDSI:' . $target->{concept_id};
+        $evidence->{mapping_path} .= ' -> ' . join( '/', @$relationships ) . ': ' . _concept_curie($target);
+    }
+    elsif (%options) {
+        my @ids = sort { $a <=> $b } keys %options;
+        my $more = @ids > 25;
+        splice @ids, 25 if $more;
+        $evidence->{mapping_path} .= '; Options (not assigned): '
+          . join( '; ', map { "$options{$_}{label} (OHDSI:$_)" } @ids );
+        $evidence->{mapping_path} .= '; more options omitted' if $more;
+    }
+    elsif ($truncated) {
+        $evidence->{mapping_path} .= '; more matches omitted';
+    }
+    return $evidence;
 }
 
 sub _lookup_similar_standard_label {
@@ -531,6 +613,9 @@ sub _public_result {
 
 sub _record_audit {
     my ( $self, $arg, $result ) = @_;
+    my $evidence = $result->{search_evidence} || {};
+    my $reason = $evidence->{review_reason};
+    $reason = "mapped_$reason" if $reason && $result->{mapping_applied};
     record_term_audit(
         {
             self                  => $self,
@@ -550,8 +635,8 @@ sub _record_audit {
             effective_search_mode => $result->{lookup_column} eq 'label'
             ? _setting( $self, 'search', 'exact' )
             : 'exact',
-            match_status      => $result->{matched} ? 'matched' : 'not_found',
-            decision_reason   => $result->{decision_reason},
+            match_status      => $result->{matched} ? 'matched' : $reason ? 'ineligible' : 'not_found',
+            decision_reason   => $reason // $result->{decision_reason},
             match_source      => $result->{match_source},
             lookup_resolution => $result->{resolution},
             fallback_action   => $result->{matched} ? 'none' : 'concept_0',

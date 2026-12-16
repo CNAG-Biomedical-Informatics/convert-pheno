@@ -19,7 +19,7 @@ BEGIN {
     lib->import("$API_DIR/../../lib");
 }
 
-use Convert::Pheno::HTTP::Service qw(catalog execute execute_files health is_service_error lookup_omop_concept);
+use Convert::Pheno::HTTP::Service qw(catalog execute execute_files health is_service_error lookup_omop_concept search_terms);
 use Convert::Pheno::HTTP::Jobs;
 use Mojo::Util qw(secure_compare);
 use Mojo::File ();
@@ -135,8 +135,9 @@ my %EXAMPLE_FILE_FIXTURE = (
         ],
     },
     omop => {
+        options => { separator => ';' },
         files => [ map { +{ role => 'source', file => catfile( $TEST_DIR, 'omop2bff', 'in', $_ ) } }
-            qw(CONCEPT.csv DRUG_EXPOSURE.csv PERSON.csv) ],
+            qw(CONCEPT.csv DRUG_EXPOSURE.csv PERSON.csv SPECIMEN.csv) ],
     },
     openehr => {
         json_default => 1,
@@ -250,6 +251,13 @@ get '/api/conversions' => sub {
     my $c = shift;
     return render_service_call( $c, undef, sub { catalog() } );
 };
+post '/api/ontology/search' => sub {
+    my $c = shift;
+    return render_service_call($c, undef, sub {
+        return {ok => Mojo::JSON->true, data => search_terms($c->req->json)};
+    });
+};
+
 get '/api/ontology/omop/:concept' => sub {
     my $c = shift;
     return render_service_call($c, undef, sub {
@@ -293,12 +301,14 @@ post '/api/inputs' => sub {
         die "Provide at least one file\n" unless @$uploads && @$uploads<=128;
         my $total=0; $total+=$_->size for @$uploads;
         die "Uploaded files exceed the request limit\n" if $total>$MAX_UPLOAD_BYTES;
-        my $folder=tempdir('uploads-XXXXXX',DIR=>$jobs->{root},CLEANUP=>0);
         my @result;
         for my $upload (@$uploads) {
             my $name=$upload->filename || 'input'; $name =~ s{.*[\\/]}{}; $name =~ s{[^A-Za-z0-9._-]}{_}g;
-            $name='input' if $name eq '.' || $name eq '..';
-            my $file=catfile($folder,sprintf('%03d-',scalar @result).$name);
+            $name='input' if $name =~ /\A\.*\z/;
+            $name="_$name" if $name =~ /\A(?:CON|PRN|AUX|NUL|COM\d|LPT\d)(?:\.|\z)/i;
+            # Isolate duplicate uploads without changing table names such as PERSON.csv.
+            my $folder=tempdir('uploads-XXXXXX',DIR=>$jobs->{root},CLEANUP=>0);
+            my $file=catfile($folder,$name);
             $upload->move_to($file);
             push @result,$jobs->register_file($file);
         }
@@ -311,7 +321,30 @@ get '/api/jobs/settings' => sub { my $c=shift; job_call($c,sub {$jobs->settings}
 post '/api/jobs/settings' => sub { my $c=shift; job_call($c,sub {$jobs->update_settings($c->req->json)}) };
 post '/api/jobs/cancel-pending' => sub { my $c=shift; job_call($c,sub {$jobs->cancel_pending}) };
 get '/api/inputs/:id/preview' => sub {my $c=shift; job_call($c,sub {$jobs->input_preview($c->param('id'))})};
-post '/api/mappings' => sub {my $c=shift; job_call($c,sub {$jobs->save_mapping(($c->req->json || {})->{text})},201)};
+post '/api/mappings/preview' => sub {
+    my $c = shift;
+    $c->render_later;
+    my $finished = 0;
+    $c->on(finish => sub { $finished = 1 });
+    my $started = eval {
+        $jobs->preview_mapping($c->req->json, sub {
+            my ($reply) = @_;
+            return if $finished;
+            return render_error($c, 422, 'sample_error', $reply->{error}) if $reply->{error};
+            return $c->render(json => {ok => Mojo::JSON->true, data => $reply->{data}});
+        });
+    };
+    return render_error($c, 422, 'invalid_request', "$@") unless $started;
+};
+
+post '/api/mappings' => sub {
+    my $c = shift;
+    job_call($c, sub {
+        my $body = $c->req->json;
+        die "Provide a mapping object\n" unless ref($body) eq 'HASH';
+        return $jobs->save_mapping($body->{text}, $body->{profile}, $body->{headers});
+    }, 201);
+};
 post '/api/projects/local/:operation' => sub {
     my $c = shift;
     my $local = $ENV{CONVERT_PHENO_LOCAL_TOKEN};
@@ -368,19 +401,16 @@ get '/api/jobs/:id/outputs/:artifact/download' => sub {
 };
 
 
-# The workbench can load only these bundled, synthetic examples. The source
+# Desktop can load only these bundled, synthetic examples. The source
 # name is resolved through the allowlist above and is never treated as a path.
 get '/examples/:source' => sub {
     my $c       = shift;
     my $source  = $c->param('source');
     my $package = $EXAMPLE_FILE_FIXTURE{$source};
     my $transport = $c->param('transport');
-    # Accepted input transports do not imply that every transport has a fixture.
-    # Desktop callers ask the engine to choose the available example format.
-    $transport = $EXAMPLE_FIXTURE{$source} ? 'json' : 'multipart'
-      if defined($transport) && $transport eq 'auto';
-    $transport = $package && $package->{json_default} ? 'json' : 'multipart'
-      unless defined $transport && length $transport;
+    # Use the package default for Desktop too: the OMOP tables include specimens.
+    $transport = $package && !$package->{json_default} ? 'multipart' : 'json'
+      if !defined($transport) || !length($transport) || $transport eq 'auto';
     if ( $package && $transport eq 'multipart' ) {
         my $files = eval {
             [ map { encoded_example_file($_) } @{ $package->{files} } ];

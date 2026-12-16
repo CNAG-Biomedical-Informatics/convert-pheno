@@ -68,6 +68,7 @@ repeated Beacon fields into OMOP row arrays such as `CONDITION_OCCURRENCE`,
 | --- | --- | --- |
 | `phenotypicFeatures[].featureType` | `OBSERVATION.observation_concept_id`, `observation_source_value`, `observation_source_concept_id` | Resolved as an OMOP Observation term |
 | `phenotypicFeatures[].onset.iso8601duration` + `PERSON.year_of_birth` | `OBSERVATION.observation_date` | Converted with `get_date_at_age(...)` |
+| `phenotypicFeatures[].onset` (timestamp) | `OBSERVATION.observation_date` | Date part of the timestamp |
 | missing `phenotypicFeatures[].onset` | `OBSERVATION.observation_date` | Defaults to `1900-01-01` |
 | `phenotypicFeatures[].value` | `OBSERVATION.value_as_number` | Direct |
 | missing `phenotypicFeatures[].value` | `OBSERVATION.value_as_number` | Defaults to `-1` |
@@ -97,7 +98,7 @@ repeated Beacon fields into OMOP row arrays such as `CONDITION_OCCURRENCE`,
 | Source field | Target field | Notes |
 | --- | --- | --- |
 | `measures[].assayCode` | `MEASUREMENT.measurement_concept_id`, `measurement_source_value`, `measurement_source_concept_id` | Resolved as an OMOP Measurement term |
-| `measures[].date` | `MEASUREMENT.measurement_date` | Direct |
+| `measures[].date` | `MEASUREMENT.measurement_date` | If empty, use the date from the `observationMoment` timestamp. If neither provides a date, `1900-01-01` marks an unknown date because OMOP requires this field. |
 | `measures[].measurementValue` (scalar) | `MEASUREMENT.value_as_number` | Direct |
 | `measures[].measurementValue.quantity.value` | `MEASUREMENT.value_as_number` | Used when the measurement value is a quantity object |
 | `measures[].measurementValue.quantity.referenceRange.low` | `MEASUREMENT.range_low` | Direct |
@@ -138,8 +139,13 @@ no default diagnostic status is assigned.
 ## OMOP Concept Resolution
 
 Convert-Pheno searches `ohdsi.db` by identifier first, then by label.
-Matches must resolve to a standard concept in the required OMOP domain.
+Only active standard concepts in the required OMOP domain qualify.
 Unresolved or ambiguous terms receive `0`; source values are kept.
+For example, the exact match for `British` in `ohdsi.db` belongs to Geography,
+not Race or Ethnicity.
+
+If an exact label in the right domain is inactive or non-standard, check
+**Review mapping** in the audit. Suggested replacements are not assigned.
 
 Search is exact by default. Mapping-file aliases can provide a reviewed label
 or identifier to look up. See [Terminology Search](terminology-search) for other modes and audit reports.

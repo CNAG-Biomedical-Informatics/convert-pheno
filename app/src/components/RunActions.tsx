@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Ellipsis } from 'lucide-react'
+import { Ellipsis, Trash2 } from 'lucide-react'
 
-export default function RunActions({ label, children, toolbar = false }: { label: string; children: ReactNode; toolbar?: boolean }) {
+export default function RunActions({ label, children, bulk = false }: { label: string; children: ReactNode; bulk?: boolean }) {
   const [open, setOpen] = useState(false)
   const root = useRef<HTMLDivElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
@@ -13,8 +13,10 @@ export default function RunActions({ label, children, toolbar = false }: { label
     document.addEventListener('keydown', escape)
     return () => { document.removeEventListener('pointerdown', outside); document.removeEventListener('keydown', escape) }
   }, [open])
-  return <div className={`run-action-disclosure${toolbar ? ' toolbar-run-actions' : ''}`} ref={root}>
-    <button className="run-more" ref={trigger} aria-label={label} title={label} aria-expanded={open} onClick={() => setOpen(!open)}><Ellipsis aria-hidden="true" />{toolbar && 'Runs'}</button>
+  return <div className={`run-action-disclosure${bulk ? ' bulk-run-actions' : ''}`} ref={root}>
+    <button className="run-more" ref={trigger} aria-label={label} title={label} aria-expanded={open} onClick={() => setOpen(!open)}>
+      {bulk ? <><Trash2 aria-hidden="true" />Delete all</> : <Ellipsis aria-hidden="true" />}
+    </button>
     {open && <div className="run-action-menu" role="group" aria-label={label} onClick={(event) => {
       if ((event.target as HTMLElement).closest('button:not(:disabled)')) { setOpen(false); trigger.current?.focus() }
     }}>{children}</div>}

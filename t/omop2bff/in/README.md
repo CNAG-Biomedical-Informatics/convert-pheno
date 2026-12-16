@@ -1,11 +1,10 @@
 # OMOP test fixtures
 
-These fixtures are derived from the OHDSI `Eunomia` example dataset:
+The SQL and CSV examples use the OHDSI `Eunomia` example dataset:
 
 - <https://github.com/OHDSI/Eunomia>
 
-This directory intentionally contains two different kinds of OMOP input
-fixtures used by the test suite.
+The synthetic specimens and the separate MIMIC fixture are described below.
 
 ## 1. Full SQL fixture
 
@@ -27,9 +26,13 @@ Note:
 - `PERSON.csv`
 - `CONCEPT.csv`
 - `DRUG_EXPOSURE.csv`
+- `SPECIMEN.csv`
 
-These are lightweight plain-CSV fixtures used to exercise the OMOP CLI/API
-paths without relying on a full OMOP export.
+Desktop loads all four files. The two synthetic specimens belong to
+`person_id = 1` and are not part of the original Eunomia export. One uses
+milliliters (UCUM); the other uses the source unit `aliquot`. The specimen
+concepts in `CONCEPT.csv` match the Athena identifiers in `ohdsi.db`.
+`t/26-omop-biosamples.t` and `t/53-desktop-examples.t` test these records.
 
 Important notes:
 

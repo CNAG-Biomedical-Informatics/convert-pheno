@@ -13,7 +13,7 @@ reviewed aliases for source values that do not resolve.
 ## Recommended Workflow
 
 1. Run the conversion with `--term-audit terminology.tsv`.
-2. Review rows whose `match_status` is `not_found`.
+2. Check unresolved terms and suggested replacements in `review_action`.
 3. If the intended database label is known, add it as an alias in the mapping
    file and run again.
 4. Use `mixed` or `fuzzy` only when reviewed aliases are not practical.
@@ -131,16 +131,13 @@ even when their score is maximal.
 convert-pheno ... --term-audit terminology.xlsx
 ```
 
-The XLSX workbook contains **Summary** and **Terminology Audit** sheets. Green
-rows are exact or configured results, amber rows use similarity and merit
-review, red rows are unresolved, and gray rows were not searched or retain a
-source fallback. These colors organize review; they are not measures of
-clinical confidence.
+The XLSX workbook contains **Summary** and **Terminology Audit** sheets.
+Green marks exact or configured results, amber marks similarity matches and
+suggested mappings, red marks unresolved terms, and gray marks source values
+kept without a lookup.
 
-To keep the initial view manageable, the audit sheet shows 14 review-focused
-columns. Repeated run settings and low-level resolution fields remain in the
-workbook but are hidden by default; use the spreadsheet's **Unhide columns**
-command when that evidence is needed. TSV output retains every column.
+Excel shows `mapping_path` when a mapping needs review. Use **Unhide columns**
+for run settings and other lookup details. TSV output includes every column.
 
 Excel worksheets hold at most 1,048,575 audit decisions plus the header. Use
 `.tsv.gz` for larger conversions.
@@ -165,16 +162,17 @@ purpose:
 | Emitted term | `converted_term_label`, `converted_term_id` |
 | Decision | `match_status`, `decision_reason`, `review_action`, `match_source`, `lookup_resolution`, `fallback_action` |
 | Run settings | `configured_search_mode`, `effective_search_mode`, `text_similarity_method`, `min_text_similarity_score`, `levenshtein_weight` |
-| Candidate review | `retrieval_path`, `best_candidate_label`, `best_candidate_id`, `best_candidate_score`, `score_margin` |
+| Candidate review | `retrieval_path`, `best_candidate_label`, `best_candidate_id`, `best_candidate_score`, `score_margin`, `mapping_path` |
 
 </div>
 
-The search mode records the policy selected for the run. `retrieval_path`
-instead reports how candidates were obtained for this particular lookup:
+The search mode is the setting selected with `--search`. The audit column
+`retrieval_path` explains how the code looked for candidates. Its values are
+**not commands, flags, or settings**:
 
 - `exact_lookup`: indexed equality on the requested database column
 - `all_tokens`: every distinct literal query word was required, in any order
-- `one_token_relaxed`: fuzzy search permitted one missing token
+- `one_token_relaxed`: candidates matched all but one query word; the full query was still scored
 - `not_used`: the mapping supplied the term directly
 
 `lookup_query` keeps the original text supplied to the search. The quoted
@@ -190,7 +188,8 @@ The score means:
 The audit also records the best candidate when it falls below the threshold and
 is therefore **not** emitted. `score_margin` is the difference between the best
 and second-best candidate scores; a small value indicates a more ambiguous
-result. Empty candidate fields mean that no database candidate was evaluated.
+result. Suggested OMOP replacements come from vocabulary relationships, not
+similarity scores.
 
 `decision_reason` states why the term was emitted or withheld. Its principal
 values are `exact_match`, `similarity_accepted`, `score_below_threshold`,
@@ -206,33 +205,40 @@ values are `exact_match`, `similarity_accepted`, `score_below_threshold`,
 | Value | Suggested action |
 | --- | --- |
 | `keep` | Keep an exact, direct, or configured result |
+| `review_mapping` | Check the inactive or non-standard concepts and possible replacements in `mapping_path` |
 | `review_similarity` | Confirm that the lexical match is clinically correct |
 | `resolve_or_accept_fallback` | Map the value explicitly or knowingly retain its fallback |
 | `review_source_fallback` | Inspect a source-derived term that was not searched |
+| `preserve_source` | No lookup was needed; the original text was kept |
 
 </div>
 
-A practical review order is:
-
-1. `review_action=resolve_or_accept_fallback`
-2. `review_action=review_similarity`
-3. `review_action=review_source_fallback`
-4. low `best_candidate_score` or a small `score_margin`
+For example, two inactive procedure concepts match the label
+`Ligation of visceral branch of abdominal aorta NEC`. Both point to
+`Ligation of artery` (`OHDSI:4101470`), a broader term. The audit shows it
+as a suggestion only. The result remains `OHDSI:NA0000` in the audit and
+`0` in the OMOP table.
 
 ### Example audit review
 
 This compact view illustrates how the audit can be reviewed in a spreadsheet.
 The colors indicate the **review action**, not clinical confidence.
 
+The search-step descriptions below use plain language rather than the audit's
+internal labels. In fuzzy mode, if requiring every query word finds no candidates,
+the code automatically tries matching all but one word. It still scores the full
+query: this can recover a spelling error such as **Deth → Death** without treating
+it as an exact match.
+
 <div className="termAuditSheet">
 
-| Row | Source value | Retrieval path | Best candidate | Score | Score gap | Outcome | Decision reason | Review action |
+| Row | Source value | Search step | Best candidate | Score | Score gap | Outcome | Decision reason | Review action |
 | ---: | --- | --- | --- | ---: | ---: | --- | --- | --- |
-| 1 | `Acute Bacterial Prostatitis` | `exact_lookup` | Acute Bacterial Prostatitis<br />`NCIT:C92957` | 1.0000 | - | <span className="termAuditStatus termAuditStatus--accepted">Matched</span> | Exact database match | Keep |
-| 2 | `Sudden Death Syndrome` | `all_tokens` | Sudden Infant Death Syndrome<br />`NCIT:C85173` | 0.8544 | 0.2196 | <span className="termAuditStatus termAuditStatus--review">Review</span> | Score met the `0.8000` threshold | Confirm the clinical meaning |
-| 3 | `Sudden Infant Deth Syndrome` | `one_token_relaxed` | Sudden Infant Death Syndrome<br />`NCIT:C85173` | 0.9514 | 0.3825 | <span className="termAuditStatus termAuditStatus--review">Review</span> | Single-token spelling variant accepted | Confirm the spelling correction |
-| 4 | `Sudden Adult Death Syndrome` | `one_token_relaxed` | Sudden Infant Death Syndrome<br />`NCIT:C85173` | 0.7571 | 0.1969 | <span className="termAuditStatus termAuditStatus--rejected">Rejected</span> | `0.7571` is below the `0.8000` threshold | Map only if clinically justified |
-| 5 | `Unmapped local term` | `exact_lookup` | - | - | - | <span className="termAuditStatus termAuditStatus--empty">No candidate</span> | No database candidate | Map explicitly or retain the fallback |
+| 1 | `Acute Bacterial Prostatitis` | Exact lookup | Acute Bacterial Prostatitis<br />`NCIT:C92957` | 1.0000 | - | <span className="termAuditStatus termAuditStatus--accepted">Matched</span> | Exact database match | Keep |
+| 2 | `Sudden Death Syndrome` | Match all query words | Sudden Infant Death Syndrome<br />`NCIT:C85173` | 0.8544 | 0.2196 | <span className="termAuditStatus termAuditStatus--review">Review</span> | Score met the `0.8000` threshold | Confirm the clinical meaning |
+| 3 | `Sudden Infant Deth Syndrome` | Match all but one query word | Sudden Infant Death Syndrome<br />`NCIT:C85173` | 0.9514 | 0.3825 | <span className="termAuditStatus termAuditStatus--review">Review</span> | Spelling variant accepted | Confirm the spelling correction |
+| 4 | `Sudden Adult Death Syndrome` | Match all but one query word | Sudden Infant Death Syndrome<br />`NCIT:C85173` | 0.7571 | 0.1969 | <span className="termAuditStatus termAuditStatus--rejected">Rejected</span> | `0.7571` is below the `0.8000` threshold | Map only if clinically justified |
+| 5 | `Unmapped local term` | Exact lookup | - | - | - | <span className="termAuditStatus termAuditStatus--empty">No candidate</span> | No database candidate | Map explicitly or retain the fallback |
 
 </div>
 
@@ -324,7 +330,6 @@ so the candidate remains below the default threshold and is not emitted.
 
 ## Performance
 
-Exact lookups use regular SQLite indexes. Similarity search evaluates FTS
-candidates and is slower. The relaxed fuzzy pass runs only when strict search
-returns no candidates. TSV audits add sequential writes; XLSX adds workbook
-packaging and formatting but still writes decisions incrementally.
+`exact` is fastest. `mixed` and `fuzzy` take longer because they compare candidate
+terms. Fuzzy search tries matching all but one word only if requiring every word
+finds no candidates. Writing an audit also adds time, especially in XLSX format.

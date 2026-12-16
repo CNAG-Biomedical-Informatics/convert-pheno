@@ -37,6 +37,7 @@ export type Conversion = {
 }
 
 export type FileHandle = { id: string; filename: string; directory: boolean; bytes: number; displayPath?: string }
+export type Draft = { conversion: string; options: Record<string, unknown>; output: { entities?: string[] } }
 export type OutputFile = Omit<Artifact, 'content' | 'encoding'> & { bytes: number }
 export type Job = {
   id: string; conversion: string; created: number; finished?: number
@@ -47,8 +48,17 @@ export type Job = {
   result?: { artifacts: OutputFile[]; warnings: string[]; meta: { terminologyAudit?: TerminologyAudit } }
 }
 export type Preview = { text: string; data?: unknown; truncated: boolean; kind?: string; previewNote?: string }
-export type Resource = { id: string; installed: boolean; bundled: boolean; contentVersion: string; byteSize?: number }
+export type Resource = { id: string; installed: boolean; bundled: boolean; contentVersion: string; byteSize?: number; source?: string }
 export type ConceptLookup = { state: 'found' | 'not_found' | 'not_assigned' | 'unavailable'; message?: string; database?: string; concept?: Record<string, string | number | null> }
+export type Term = {
+  id: string; label: string; concept_id?: number; vocabulary_id?: string; domain_id?: string
+  standard_concept?: string; invalid_reason?: string
+}
+export type TermSearchResult = { database: string; rows: Term[]; truncated: boolean }
+export type MappingTestResult = {
+  inputRows: number; individuals: Record<string,unknown>[]; truncated: boolean
+  audit?: TerminologyAudit; warnings: string[]
+}
 
 export type Artifact = {
   id: string
@@ -61,6 +71,7 @@ export type Artifact = {
 
 export type ReviewAction =
   | 'keep'
+  | 'review_mapping'
   | 'review_similarity'
   | 'resolve_or_accept_fallback'
   | 'review_source_fallback'
@@ -78,6 +89,7 @@ export type TerminologyAuditRow = {
   ontology?: string
   review_action: ReviewAction
   decision_reason?: string
+  mapping_path?: string
   best_candidate_label?: string
   best_candidate_id?: string
   best_candidate_score?: number | string

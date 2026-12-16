@@ -32,6 +32,7 @@ my @COLUMNS = qw(
   best_candidate_id
   best_candidate_score
   score_margin
+  mapping_path
 );
 
 my %NUMERIC_COLUMN = map { $_ => 1 } qw(
@@ -47,6 +48,7 @@ use constant PREVIEW_ROWS_PER_ACTION => 100;
 
 my @REVIEW_ACTIONS = qw(
   resolve_or_accept_fallback
+  review_mapping
   review_similarity
   review_source_fallback
   preserve_source
@@ -65,6 +67,7 @@ sub new {
         counts  => {
             resolved   => 0,
             review     => 0,
+            mapping    => 0,
             unresolved => 0,
             not_searched => 0,
             preserved => 0,
@@ -256,7 +259,7 @@ sub _open_xlsx {
     my @widths = (
         8, 18, 25, 28, 28, 28, 18, 32, 22, 14,
         20, 20, 20, 18, 18, 16, 27, 29, 16, 20,
-        17, 20, 32, 22, 17, 17,
+        17, 20, 32, 22, 17, 17, 60,
     );
     for my $index ( 0 .. $#widths ) {
         $audit->set_column( $index, $index, $widths[$index] );
@@ -276,6 +279,7 @@ sub _open_xlsx {
     $self->{header_format}        = $header_format;
     $self->{summary_label_format} = $summary_label_format;
     $self->{score_format}         = $score_format;
+    $self->{path_format}          = $workbook->add_format( text_wrap => 1 );
     $self->{row_format}           = \%row_format;
     $self->{legend_format}        = \%legend_format;
     $self->{next_xlsx_row}        = 1;
@@ -307,7 +311,8 @@ sub _write_xlsx_row {
         else {
             # Explicit string writes prevent source values beginning with '='
             # from being interpreted as spreadsheet formulas.
-            $worksheet->write_string( $xlsx_row, $index, "$value" );
+            my $format = $column eq 'mapping_path' ? $self->{path_format} : undef;
+            $worksheet->write_string( $xlsx_row, $index, "$value", $format );
         }
     }
 
@@ -330,6 +335,7 @@ sub _close_xlsx {
         [ 'total_decisions',            $self->{total_rows} ],
         [ 'exact_or_direct',            $counts->{resolved} ],
         [ 'similarity_review',          $counts->{review} ],
+        [ 'mapping_review',             $counts->{mapping} ],
         [ 'unresolved',                 $counts->{unresolved} ],
         [ 'not_searched_or_source_fallback', $counts->{not_searched} ],
         [ 'source_value_preserved',     $counts->{preserved} ],
@@ -354,7 +360,7 @@ sub _close_xlsx {
     $summary->write_string( $legend_row, 0, 'Review colors', $self->{summary_label_format} );
     my @legend = (
         [ resolved     => 'Exact, direct, or configured resolution' ],
-        [ review       => 'Similarity or spelling result to review' ],
+        [ review       => 'Review similarity or a suggested mapping (not assigned)' ],
         [ unresolved   => 'No term emitted' ],
         [ not_searched => 'Not searched or source fallback' ],
         [ preserved => 'Source text deliberately retained; no ontology lookup attempted' ],
@@ -393,20 +399,20 @@ sub _close_xlsx {
     );
 
     my $audit = $self->{audit_worksheet};
+    # Show the path only in workbooks that have mapping evidence.
+    $audit->set_column( $#COLUMNS, $#COLUMNS, 60, undef, 1 ) unless $counts->{mapping};
     $audit->autofilter( 0, 0, $self->{total_rows}, $#COLUMNS );
     if ( $self->{total_rows} ) {
-        my $last_row = $self->{total_rows} + 1;
-        my $range = "A2:Z$last_row";
         my @rules = (
             [ preserved => '=$P2="preserved"' ],
-            [ unresolved => '=$P2="not_found"' ],
-            [ not_searched => '=OR($P2="not_searched",$Q2="source_fallback")' ],
-            [ review => '=AND($P2<>"preserved",$P2<>"not_found",$P2<>"not_searched",$Q2<>"source_fallback",OR($T2="similarity",$V2="one_token_relaxed"))' ],
-            [ resolved => '=AND($P2<>"preserved",$P2<>"not_found",$P2<>"not_searched",$Q2<>"source_fallback",$T2<>"similarity",$V2<>"one_token_relaxed")' ],
+            [ unresolved => '=$R2="resolve_or_accept_fallback"' ],
+            [ not_searched => '=$R2="review_source_fallback"' ],
+            [ review => '=OR($R2="review_similarity",$R2="review_mapping")' ],
+            [ resolved => '=$R2="keep"' ],
         );
         for my $rule (@rules) {
             $audit->conditional_formatting(
-                $range,
+                1, 0, $self->{total_rows}, $#COLUMNS,
                 {
                     type     => 'formula',
                     criteria => $rule->[1],
@@ -424,6 +430,7 @@ sub _close_xlsx {
 sub _review_category {
     my ($row) = @_;
     return 'preserved' if ($row->{match_status} // q{}) eq 'preserved';
+    return 'mapping' if ($row->{match_status} // q{}) eq 'ineligible';
     return 'unresolved' if ( $row->{match_status} // q{} ) eq 'not_found';
     return 'not_searched'
       if ( $row->{match_status} // q{} ) eq 'not_searched'
@@ -438,6 +445,7 @@ sub _review_action {
     my ($row) = @_;
     my $category = _review_category($row);
     return 'preserve_source'            if $category eq 'preserved';
+    return 'review_mapping'             if $category eq 'mapping';
     return 'keep'                       if $category eq 'resolved';
     return 'review_similarity'          if $category eq 'review';
     return 'resolve_or_accept_fallback' if $category eq 'unresolved';

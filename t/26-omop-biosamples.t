@@ -272,7 +272,7 @@ sub mimic_specimen_fixture_files {
 }
 
 sub specimen_quantity_fixture_files {
-    my $dir = File::Spec->catdir( 't', 'omop2bff', 'in', 'specimen_quantity' );
+    my $dir = File::Spec->catdir( 't', 'omop2bff', 'in' );
     return (
         concept  => File::Spec->catfile( $dir, 'CONCEPT.csv' ),
         person   => File::Spec->catfile( $dir, 'PERSON.csv' ),

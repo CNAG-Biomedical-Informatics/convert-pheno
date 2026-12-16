@@ -3,7 +3,7 @@ import { FileInput, Search, TextCursorInput, Pin, Braces } from 'lucide-react'
 // Shared by detailed connections, overview nodes and the legend.
 const actions = {
   read: { label: 'Read a field', Icon: FileInput },
-  search: { label: 'Find an ontology term', Icon: Search },
+  search: { label: 'Database lookup', Icon: Search },
   query: { label: 'Use this search text', Icon: TextCursorInput },
   fixed: { label: 'Use a fixed value', Icon: Pin },
   complex: { label: 'Inspect YAML rule', Icon: Braces },
@@ -16,7 +16,8 @@ export function actionFor(kind: string): MappingAction {
   if (kind === 'Complex mapping') return 'complex'
   return 'read'
 }
-export function ActionLabel({ action, compact = false }: { action: MappingAction; compact?: boolean }) {
-  const { label, Icon } = actions[action]
+export function ActionLabel({ action, compact = false, description }: { action: MappingAction; compact?: boolean; description?: string }) {
+  const { Icon } = actions[action]
+  const label = description || actions[action].label
   return <span className={`mapping-action-label mapping-action-${action}`} title={label} role={compact ? 'img' : undefined} aria-label={compact ? label : undefined}><Icon aria-hidden="true" />{!compact && label}</span>
 }

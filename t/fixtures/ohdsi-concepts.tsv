@@ -18,6 +18,10 @@ Radiologic examination of knee	74016001	4252419	SNOMED	Procedure	Procedure	S	200
 Bone immobilization	150732003	40311526	SNOMED	Procedure	Procedure		19700101	20020131	U
 Radiography of humerus	1225002	4047491	SNOMED	Procedure	Procedure	S	20020131	20991231	""
 Plain chest X-ray	399208008	4163872	SNOMED	Procedure	Procedure	S	20030731	20991231	""
+Cannulation of lymphatic duct	178324008	4072153	SNOMED	Procedure	Procedure	S	20020131	20991231	""
+Ligation of visceral branch of abdominal aorta NEC	554721000000105	3532277	SNOMED	Procedure	Procedure		20100401	20111003	U
+Ligation of visceral branch of abdominal aorta NEC	175537008	4306900	SNOMED	Procedure	Procedure		20020131	20100131	U
+Ligation of artery	25381003	4101470	SNOMED	Procedure	Procedure	S	20020131	20991231	""
 Sputum examination	269911007	4151422	SNOMED	Procedure	Procedure	S	20020131	20991231	""
 History of appendectomy	428251008	4323208	SNOMED	Observation	Context-dependent		20080131	20991231	""
 Type 2 diabetes mellitus	E11	1567956	ICD10CM	Condition	3-char nonbill code		20120101	20991231	""

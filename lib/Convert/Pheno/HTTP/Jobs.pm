@@ -4,11 +4,11 @@ use strict;
 use warnings;
 use Cwd qw(abs_path);
 use Digest::SHA qw(sha256_hex);
-use Encode qw(decode FB_DEFAULT);
 use File::Copy qw(copy);
 use File::Find qw(find);
 use File::Path qw(make_path remove_tree);
 use File::Spec;
+use File::Temp ();
 use Fcntl qw(LOCK_EX LOCK_SH LOCK_NB);
 use IPC::Open3 qw(open3);
 use JSON::XS;
@@ -18,7 +18,9 @@ use Path::Tiny qw(path);
 use POSIX qw(WNOHANG);
 use Symbol qw(gensym);
 use Convert::Pheno::HTTP::Service qw(execute execute_files catalog);
+use Convert::Pheno::HTTP::Preview qw(file_preview mapping_preview);
 use Convert::Pheno::IO::Atomic qw(write_atomically);
+use Convert::Pheno::Mapping::Compiler qw(compile_mapping);
 
 my $JSON = JSON::XS->new->utf8->canonical->pretty;
 my $MAX_CONCURRENT_JOBS = 16;
@@ -370,6 +372,50 @@ sub delete_all {
     return {deleted=>\@deleted, skipped=>\@skipped, failed=>\@failed};
 }
 
+sub _start_worker {
+    my ($self, $id, $dir, %extra) = @_;
+    my ($stdin, $stdout, $stderr) = (gensym(), gensym(), gensym());
+    my $pid = eval { open3($stdin, $stdout, $stderr, $^X, $self->{worker}, "$dir") };
+    return unless $pid;
+    close $stdin;
+    $self->{active}{$id} = { id => $id, pid => $pid, stdout => $stdout, stderr => $stderr, %extra };
+    $self->{timer} = Mojo::IOLoop->recurring(0.2 => sub { $self->poll }) unless defined $self->{timer};
+    return 1;
+}
+
+# A sample uses a normal worker slot, but no run ID is published and there
+# is no destination. The supervisor owns the scratch folder, even on failure.
+sub preview_mapping {
+    my ($self, $request, $callback) = @_;
+    die "The job service has stopped\n" if $self->{stopped};
+    die "Provide a tabular mapping and selected input\n"
+      unless ref($request) eq 'HASH' && defined($request->{profile}) && !ref($request->{profile})
+      && $request->{profile} =~ /\A(?:csv|redcap)\z/
+      && defined($request->{text}) && !ref($request->{text}) && length($request->{text}) && length($request->{text}) <= 1048576
+      && (!exists $request->{options} || ref($request->{options}) eq 'HASH');
+    my %allowed = map { $_ => 1 } qw(profile source dictionary text options);
+    die "Unknown sample field\n" if grep { !$allowed{$_} } keys %$request;
+    my %sample = %$request;
+    die "Select a REDCap dictionary before testing this mapping\n"
+      if $sample{profile} eq 'redcap' && !$sample{dictionary};
+    die "A CSV sample does not need a REDCap dictionary\n"
+      if $sample{profile} eq 'csv' && exists $sample{dictionary};
+    for my $role ($sample{profile} eq 'redcap' ? qw(source dictionary) : qw(source)) {
+        my $file = $self->resolve_grant($sample{$role});
+        die "Select a CSV or TSV file for $role\n" unless -f $file && $file =~ /\.(?:csv|tsv|txt)(?:\.gz)?\z/i;
+        $sample{$role} = $file;
+    }
+    # A worker can publish its completed status just before the next timer tick.
+    $self->poll if keys %{$self->{active}};
+    die "Wait for a conversion to finish before testing a sample\n"
+      if keys(%{$self->{active}}) >= $self->{max_concurrent_jobs} || @{$self->{queue}};
+    my $temp = File::Temp->newdir('sample-XXXXXXXX', DIR => $self->{root});
+    _write(path("$temp", 'request.json'), {mappingPreview => \%sample});
+    $self->_start_worker(_id(), "$temp", temp => $temp, preview => $callback, deadline => time() + 45)
+      or die "Unable to start the sample conversion\n";
+    return 1;
+}
+
 sub _next {
     my ($self)=@_;
     return if $self->{stopped};
@@ -381,28 +427,35 @@ sub _next {
         my $status = $self->status($id);
         $status->{status} = 'running';
         _write($dir->child('status.json'), $status);
-        my ($stdin, $stdout, $stderr) = (gensym(), gensym(), gensym());
-        my $pid = eval { open3($stdin, $stdout, $stderr, $^X, $self->{worker}, "$dir") };
-        if (!$pid) {
+        unless ($self->_start_worker($id, $dir)) {
             $status->{status} = 'failed'; $status->{message} = 'Could not start the conversion worker';
             $status->{finished} = time();
             _write($dir->child('status.json'), $status);
             unlink $dir->child('request.json');
-            next;
         }
-        close $stdin;
-        $self->{active}{$id} = { id => $id, pid => $pid, stdout => $stdout, stderr => $stderr };
     }
-    $self->{timer} = Mojo::IOLoop->recurring(0.2 => sub { $self->poll })
-      if keys(%{$self->{active}}) && !defined($self->{timer});
 }
 
 sub poll {
     my ($self)=@_;
     for my $id (keys %{$self->{active}}) {
         my $active = $self->{active}{$id};
-        next if waitpid($active->{pid}, WNOHANG) == 0;
+        if (waitpid($active->{pid}, WNOHANG) == 0) {
+            if ($active->{preview} && time() > $active->{deadline}) {
+                kill 'KILL', $active->{pid};
+                $active->{timed_out} = 1;
+            }
+            next;
+        }
         close $active->{stdout}; close $active->{stderr};
+        if (my $done = $active->{preview}) {
+            my $reply = eval { _read(path("$active->{temp}", 'reply.json')) };
+            delete $self->{active}{$id};
+            delete $active->{temp};
+            $done->($reply || {error => $active->{timed_out} ? 'The sample took too long. Try exact search.' :
+                'The sample worker stopped before returning a result.'}) unless $self->{stopped};
+            next;
+        }
         my $dir = $self->_directory($active->{id});
         my $status = $self->status($active->{id});
         my $recovered = eval { _recover_publication($dir, $status) };
@@ -462,7 +515,10 @@ sub shutdown {
     # Prevent polling/cancellation from starting queued work during shutdown.
     $self->{stopped} = 1;
     $self->cancel_pending;
-    $self->cancel($_) for keys %{$self->{active}};
+    for my $id (keys %{$self->{active}}) {
+        if ($self->{active}{$id}{preview}) { kill 'KILL', $self->{active}{$id}{pid} }
+        else { $self->cancel($id) }
+    }
     for my $active (values %{$self->{active}}) {
         waitpid($active->{pid},0);
     }
@@ -486,13 +542,7 @@ sub preview {
     my ($file,$entry)=$self->artifact($id,$artifact);
     return {kind => 'xlsx', text => 'Open the spreadsheet to inspect the complete report', truncated => JSON::XS::true}
       if $entry->{kind} eq 'xlsx';
-    open my $fh,'<:raw',$file or die "Cannot open output\n";
-    my $bytes=''; read($fh,$bytes,262144); close $fh;
-    my $truncated = length($bytes) < -s $file;
-    my $text = decode('UTF-8',$bytes,FB_DEFAULT);
-    my $data = !$truncated && $entry->{kind} eq 'json' ? eval { $JSON->decode($bytes) } : undef;
-    return {text => $text, (defined($data) ? (data => $data) : ()),
-        truncated => $truncated ? JSON::XS::true : JSON::XS::false, kind => $entry->{kind}};
+    return file_preview($file, $entry->{kind});
 }
 
 sub input_preview {
@@ -511,23 +561,29 @@ sub input_preview {
         return {text=>join("\n",sort @names),truncated=>$truncated ? JSON::XS::true : JSON::XS::false,
             previewNote=>'Directory listing: up to 1,000 entries and 256 KiB.'};
     }
-    open my $fh,'<:raw',$file or die "Cannot read selected input\n";
-    my $bytes=''; read($fh,$bytes,262144); close $fh;
-    my ($kind) = $file =~ /\.(json|csv|tsv|yaml|xml)\z/i;
-    return {text=>decode('UTF-8',$bytes,FB_DEFAULT),truncated=>length($bytes)<-s $file ? JSON::XS::true : JSON::XS::false,
-        (defined($kind) ? (kind => lc($kind)) : ())};
+    return {kind=>'zip', text=>'ZIP package selected. Choose individual tables to inspect their columns.',
+        truncated=>JSON::XS::false} if $file =~ /\.zip\z/i;
+    my ($kind) = $file =~ /\.(json|csv|tsv|yaml|xml)(?:\.gz)?\z/i;
+    return file_preview($file, defined($kind) ? lc($kind) : undef);
 }
 
 sub save_mapping {
-    my ($self,$text)=@_;
+    my ($self,$text,$profile,$headers)=@_;
     die "Mapping text is missing or too large\n" if !defined($text) || ref($text) || length($text)>1048576;
+    if (defined $profile || defined $headers) {
+        die "Provide a CSV or REDCap profile and a list of source column names\n"
+          unless defined($profile) && !ref($profile) && $profile =~ /\A(?:csv|redcap)\z/
+          && ref($headers) eq 'ARRAY' && @$headers && @$headers <= 65536
+          && !grep { !defined || ref || !length } @$headers;
+    }
     my $directory=path($self->{root},'mappings'); $directory->mkpath({mode=>0700});
     my $file=$directory->child(_id().'.yaml');
     $file->spew_utf8($text);
     my $ok=eval {
         require Convert::Pheno::IO::CSVHandler;
-        Convert::Pheno::IO::CSVHandler::read_mapping_file({mapping_file=>"$file",
+        my $mapping = Convert::Pheno::IO::CSVHandler::read_mapping_file({mapping_file=>"$file",
             schema_file=>File::Spec->catfile($Convert::Pheno::share_dir,'schema','mapping-v2.json')});
+        compile_mapping($mapping, source_profile => $profile, headers => $headers) if $headers;
         1;
     };
     if (!$ok) {my $error=$@; unlink $file; die $error}
@@ -540,9 +596,17 @@ sub perform {
     my ($class,$directory)=@_;
     my $dir=path($directory);
     my $lock = _worker_lock($dir);
+    my $job=_read($dir->child('request.json'));
+    if ($job->{mappingPreview}) {
+        my $data = eval { mapping_preview($job->{mappingPreview}, $dir) };
+        my $error = "$@";
+        $error =~ s/\s+at \S+ line \d+.*//s;
+        $error =~ s/\Q$directory\E/[sample]/g;
+        _write($dir->child('reply.json'), $data ? {data=>$data} : {error=>$error || 'Sample could not be converted'});
+        return $data ? 1 : 0;
+    }
     my $status=_read($dir->child('status.json'));
     die "This run is no longer active\n" unless $status->{status} eq 'running';
-    my $job=_read($dir->child('request.json'));
     my $staging=$dir->child('staging'); $staging->mkpath({mode=>0700});
     my $ok=eval {
         my @fingerprints;

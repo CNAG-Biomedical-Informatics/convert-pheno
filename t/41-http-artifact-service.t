@@ -252,6 +252,18 @@ ok(
     'file service returns the requested terminology audit artifact',
 );
 my $audit_review = $file_response{csv2bff}{meta}{terminologyAudit};
+my $procedure_review = execute_files(
+    'bff2omop',
+    { options => { term_audit => 'xlsx', test => JSON::XS::true } },
+    { source => [ uploaded_file('t/bff2pxf/in/individuals.json') ] },
+    { workspace => $upload_workspace },
+)->{meta}{terminologyAudit};
+my ($inactive) = grep { $_->{source_value} eq 'OPCS4:L46.3' } @{ $procedure_review->{rows} };
+is( $procedure_review->{counts}{review_mapping}, 1, 'Desktop receives a separate mapping review count' );
+is( $inactive->{converted_term_id}, 'OHDSI:NA0000', 'Desktop sees the fallback, not an inactive concept' );
+is( $inactive->{best_candidate_id}, 'OHDSI:4101470', 'Desktop can inspect the suggestion separately' );
+like( $inactive->{mapping_path}, qr/Maps to: SNOMED:25381003/, 'Desktop receives the relationship evidence' );
+
 my $compound_audit = execute_files(
     'csv2omop',
     { options => { separator => ',', term_audit => 'tsv', test => JSON::XS::true } },

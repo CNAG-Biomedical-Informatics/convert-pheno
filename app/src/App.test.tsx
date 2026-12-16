@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
 import * as api from './api'
 import { selectPaths, confirmAction, revealRun, installOhdsi, downloadOhdsi, cancelOhdsiDownload, chooseResourceDirectory, projectFile, finishQuit } from './desktop'
-import type { Conversion, Job } from './types'
+import type { Conversion, Job, OptionDefinition } from './types'
 import { writeText } from '@tauri-apps/plugin-clipboard-manager'
 
 const native = vi.hoisted(() => ({ theme: vi.fn(), title: vi.fn(), listener: undefined as undefined | ((event: { payload: string }) => void) }))
@@ -29,11 +29,21 @@ const csv: Conversion = {
   ] }, options: [{ name: 'separator', label: 'Column separator', kind: 'string', default: ',' }],
 }
 const example = { phenopacket: { id: 'synthetic-1' } }
+const auditOption: OptionDefinition = { name: 'term_audit', label: 'Terminology audit', kind: 'string', default: 'none', values: ['none', 'tsv', 'xlsx'] }
 const completed: Job = { id: 'run1', conversion: 'pxf2bff', created: 1, status: 'completed', sources: [], options: {}, output: {},
   result: { artifacts: [{ id: 'individuals', filename: 'individuals.json', kind: 'json', mediaType: 'application/json', bytes: 2 }], warnings: ['Synthetic warning'], meta: {} },
 }
 async function start() { render(<App />); await screen.findByLabelText('Conversion formats') }
-async function loadExample() { fireEvent.click(screen.getByRole('button', { name: 'Load synthetic example' })); await screen.findByRole('heading', { name: 'Input preview' }) }
+async function loadExample() {
+  fireEvent.click(screen.getByRole('button', { name: 'Load synthetic example' }))
+  await screen.findByRole('button', { name: 'Preview input' })
+  expect(screen.getByRole('button', {name:'Conversion',current:'page'})).toBeVisible()
+}
+async function previewExample() {
+  await loadExample()
+  fireEvent.click(screen.getByRole('button', { name: 'Preview input' }))
+  await screen.findByRole('heading', { name: 'Input preview' })
+}
 function menu(id: string) { act(() => native.listener?.({ payload: id })) }
 
 describe('native desktop workspace', () => {
@@ -61,7 +71,7 @@ describe('native desktop workspace', () => {
     expect(screen.getByRole('link', { name: 'GitHub' })).toHaveAttribute('href', 'https://github.com/CNAG-Biomedical-Informatics/convert-pheno')
   })
   it('shows the saved project name and unsaved marker only in the native title', async () => {
-    await start(); await loadExample()
+    await start(); await previewExample()
     expect(native.title).toHaveBeenLastCalledWith('Convert-Pheno')
     expect(screen.queryByRole('heading', {name:/Untitled project/})).not.toBeInTheDocument()
     vi.mocked(projectFile).mockResolvedValue({file:{id:'project1',filename:'Study A.cpheno'}})
@@ -78,7 +88,7 @@ describe('native desktop workspace', () => {
     expect(within(screen.getByRole('banner')).queryByText(/Study A/)).not.toBeInTheDocument()
   })
   it.each(['new', 'open', 'close-project', 'quit', 'reload'])('protects unsaved example data on %s', async (action) => {
-    await start(); await loadExample(); menu(action)
+    await start(); await previewExample(); menu(action)
     const prompt = screen.getByRole('dialog')
     expect(within(prompt).getByText(/unsaved changes/)).toBeInTheDocument()
     fireEvent.click(within(prompt).getByRole('button', { name: 'Cancel' }))
@@ -98,7 +108,7 @@ describe('native desktop workspace', () => {
     expect(screen.getByRole('button', {name:/^pxf2bff completed/})).toBeInTheDocument()
   })
   it('keeps the current project when the save dialog is cancelled or saving fails', async () => {
-    await start(); await loadExample(); menu('new')
+    await start(); await previewExample(); menu('new')
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', {name:'Save'}))
     await waitFor(() => expect(projectFile).toHaveBeenCalledTimes(1))
     expect(screen.getByRole('dialog')).toBeInTheDocument()
@@ -161,7 +171,7 @@ describe('native desktop workspace', () => {
   })
   it('loads examples only when requested', async () => {
     await start(); expect(api.getExample).not.toHaveBeenCalled()
-    await loadExample()
+    await previewExample()
     expect(screen.queryByLabelText('JSON input')).not.toBeInTheDocument()
     expect(screen.getByText(/You do not need to paste anything/)).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Edit JSON' }))
@@ -172,29 +182,30 @@ describe('native desktop workspace', () => {
     vi.mocked(api.getExample).mockResolvedValue({transport:'multipart',files:[{role:'source',filename:`${source}.zip`,content:btoa('synthetic package')}]})
     vi.mocked(api.uploadFiles).mockResolvedValue([{id:'example-file',filename:`${source}.zip`,directory:false,bytes:17}])
     await start()
-    fireEvent.click(screen.getByRole('button', {name:'Load synthetic example'}))
-    await screen.findByRole('heading', {name:'Input data'})
+    await loadExample()
     expect(api.getExample).toHaveBeenCalledWith(source)
     expect(api.uploadFiles).toHaveBeenCalledOnce()
-    expect(screen.getByRole('button', {name:'Back to conversion'})).toBeInTheDocument()
+    expect(screen.getByRole('button', {name:'Run conversion'})).toBeEnabled()
+    expect(api.inputPreview).not.toHaveBeenCalled()
   })
   it('clears stale success banners when loading another example and identifies the loaded format', async () => {
     await start(); await loadExample()
     expect(screen.getByRole('status')).toHaveTextContent('Phenopacket v2 synthetic example loaded.')
-    fireEvent.click(screen.getByRole('button', {name: 'Back to conversion'}))
+    expect(screen.queryByRole('button',{name:'Replace with synthetic example'})).not.toBeInTheDocument()
+    vi.mocked(selectPaths).mockResolvedValue([{id:'file',filename:'new.json',directory:false,bytes:5}])
+    fireEvent.click(screen.getByRole('button',{name:'Browse...'}))
+    await screen.findByText('new.json',{selector:'.file-selection small'})
     let resolveExample!: (value: unknown) => void
     vi.mocked(api.getExample).mockReturnValueOnce(new Promise((resolve) => { resolveExample = resolve }))
     fireEvent.click(screen.getByRole('button', {name: 'Replace with synthetic example'}))
     expect(screen.queryByText(/synthetic example loaded/)).not.toBeInTheDocument()
     await act(async () => resolveExample(example))
     expect(screen.getByRole('status')).toHaveTextContent('Phenopacket v2 synthetic example loaded.')
-    fireEvent.click(screen.getByRole('button', {name: 'Back to conversion'}))
     fireEvent.change(screen.getByLabelText('Source format'), {target: {value: 'csv'}})
     expect(screen.queryByText(/synthetic example loaded/)).not.toBeInTheDocument()
   })
   it('submits a job using the catalog output defaults', async () => {
     await start(); await loadExample()
-    fireEvent.click(screen.getByRole('button', { name: 'Back to conversion' }))
     fireEvent.click(screen.getByRole('button', { name: 'Run conversion' }))
     await screen.findByRole('button', { name: /individuals.json/ })
     expect(api.submitJob).toHaveBeenCalledWith({ conversion: 'pxf2bff', input: { data: example }, options: {}, output: { entities: ['individuals'] } })
@@ -211,28 +222,51 @@ describe('native desktop workspace', () => {
       {name: 'source_info', label: 'Include source provenance', kind: 'boolean', default: true},
     ]}])
     await start(); await loadExample()
-    fireEvent.click(screen.getByRole('button', {name: 'Back to conversion'}))
     fireEvent.click(screen.getByLabelText('Include source provenance'))
     fireEvent.click(screen.getByRole('button', {name: 'Run conversion'}))
     await waitFor(() => expect(api.submitJob).toHaveBeenCalledWith(expect.objectContaining({options: {source_info: false}})))
   })
-  it('keeps auditing optional and disabled until selected', async () => {
+  it('enables auditing for a synthetic JSON example but lets the user disable it', async () => {
     vi.mocked(api.submitJob).mockResolvedValueOnce(completed).mockResolvedValueOnce({...completed,id:'run2'})
-    vi.mocked(api.getConversions).mockResolvedValue([{ ...pxf, options: [{ name: 'term_audit', label: 'Terminology audit', kind: 'string', default: 'none', values: ['none', 'tsv', 'xlsx'] }] }])
+    vi.mocked(api.getConversions).mockResolvedValue([{ ...pxf, options: [auditOption] }])
     await start()
     expect(screen.getByLabelText('Create terminology audit (adds processing time)')).not.toBeChecked()
     await loadExample()
-    fireEvent.click(screen.getByRole('button', {name:'Back to conversion'}))
+    expect(screen.getByLabelText('Create terminology audit (adds processing time)')).toBeChecked()
     menu('run')
-    await waitFor(() => expect(api.submitJob).toHaveBeenCalledWith(expect.objectContaining({ options: { term_audit: 'none' } })))
+    await waitFor(() => expect(api.submitJob).toHaveBeenCalledWith(expect.objectContaining({ options: { term_audit: 'xlsx' } })))
     fireEvent.click(within(screen.getByRole('navigation', {name:'Workspace views'})).getByRole('button', {name:'Conversion'}))
     fireEvent.click(screen.getByLabelText('Create terminology audit (adds processing time)'))
     menu('run')
-    await waitFor(() => expect(api.submitJob).toHaveBeenLastCalledWith(expect.objectContaining({ options: { term_audit: 'xlsx' } })))
+    await waitFor(() => expect(api.submitJob).toHaveBeenLastCalledWith(expect.objectContaining({ options: { term_audit: 'none' } })))
+  })
+  it('does not silently audit a file that replaces the example', async () => {
+    vi.mocked(api.getConversions).mockResolvedValue([{...pxf, options:[auditOption]}])
+    await start(); await loadExample()
+    vi.mocked(selectPaths).mockResolvedValue([{id:'file',filename:'new.json',directory:false,bytes:5}])
+    fireEvent.click(screen.getByRole('button', {name:'Browse...'}))
+    await screen.findByText('new.json', {selector:'.file-selection small'})
+    expect(screen.getByLabelText('Create terminology audit (adds processing time)')).not.toBeChecked()
+  })
+  it('enables the audit without overriding multipart example options and saves that choice', async () => {
+    vi.mocked(api.getConversions).mockResolvedValue([{...csv, options:[...csv.options, auditOption]}])
+    vi.mocked(api.getExample).mockResolvedValue({transport:'multipart',options:{separator:';'},files:[
+      {role:'source',filename:'example.csv',content:btoa('id;sex\n1;F\n')},
+      {role:'mapping',filename:'mapping.yaml',content:btoa('mappingVersion: 2\n')},
+    ]})
+    vi.mocked(api.uploadFiles).mockResolvedValueOnce([{id:'data',filename:'example.csv',directory:false,bytes:11}])
+      .mockResolvedValueOnce([{id:'map',filename:'mapping.yaml',directory:false,bytes:18}])
+    await start()
+    await loadExample()
+    expect(screen.getByRole('button',{name:'Edit mapping'})).toBeVisible()
+    expect(screen.getByLabelText('Create terminology audit (adds processing time)')).toBeChecked()
+    menu('save')
+    await waitFor(()=>expect(projectFile).toHaveBeenCalledWith('save',expect.objectContaining({
+      settings:expect.objectContaining({options:{separator:';',term_audit:'xlsx'}}),
+    }),undefined))
   })
   it('uses selected files rather than a previously loaded JSON example', async () => {
     await start(); await loadExample()
-    fireEvent.click(screen.getByRole('button', { name: 'Back to conversion' }))
     vi.mocked(selectPaths).mockResolvedValue([{id: 'replacement', filename: 'selected.json', directory: false, bytes: 2}])
     fireEvent.click(screen.getByRole('button', { name: 'Browse...' }))
     await screen.findByText('selected.json', {selector: '.file-selection small'})
@@ -258,7 +292,7 @@ describe('native desktop workspace', () => {
     await start(); await loadExample(); menu('run')
     await screen.findByText('term-audit.xlsx')
     fireEvent.click(screen.getByRole('button',{name: new RegExp(id === 'term-audit' ? 'term-audit.xlsx' : 'term-audit-tsv.tsv')}))
-    expect(await screen.findByRole('heading',{name:'Review mapped terms before using the output'})).toBeInTheDocument()
+    expect(await screen.findByRole('heading',{name:'Terminology review'})).toBeInTheDocument()
     expect(api.outputPreview).not.toHaveBeenCalled()
     expect(screen.getByRole('button',{name:'Save Excel report...'})).toBeInTheDocument()
   })
@@ -267,16 +301,54 @@ describe('native desktop workspace', () => {
     await start(); expect(screen.getByText('Source profile: experimental')).toBeInTheDocument()
   })
   it('rejects malformed JSON without starting a job', async () => {
-    await start(); await loadExample()
+    await start(); await previewExample()
     fireEvent.click(screen.getByRole('button', { name: 'Edit JSON' }))
     fireEvent.change(screen.getByLabelText('JSON input'), { target: { value: '{bad' } })
     menu('run')
     await screen.findByRole('alert'); expect(api.submitJob).not.toHaveBeenCalled()
   })
   it('requires the input files declared by the registry', async () => {
-    await start(); fireEvent.click(screen.getByRole('button', { name: 'Run conversion' }))
+    await start()
+    const button = screen.getByRole('button', { name: 'Run conversion' })
+    expect(button).toBeDisabled()
+    expect(button).toHaveAccessibleDescription(expect.stringContaining('Select Phenopacket document or load the synthetic example'))
+    menu('run')
     expect(await screen.findByRole('alert')).toHaveTextContent('Select Phenopacket document')
     expect(api.submitJob).not.toHaveBeenCalled()
+  })
+  it('keeps JSON when changing only the output, including in the explorer', async () => {
+    vi.mocked(api.getConversions).mockResolvedValue([pxf, {...pxf, id:'pxf2csv', target:csv.source, entities:{supported:[], default:[]}}])
+    await start(); await loadExample()
+    expect(within(screen.getByLabelText('Workspace explorer')).getByText('Phenopacket v2 JSON')).toBeVisible()
+    fireEvent.click(screen.getByLabelText('individuals'))
+    expect(screen.getByRole('button',{name:'Run conversion'})).toBeDisabled()
+    fireEvent.change(screen.getByLabelText('Target format'),{target:{value:'pxf2csv'}})
+    expect(screen.getByText('JSON input loaded.')).toBeVisible()
+    fireEvent.click(screen.getByRole('button',{name:'Run conversion'}))
+    await waitFor(() => expect(api.submitJob).toHaveBeenCalledWith({conversion:'pxf2csv', input:{data:example}, options:{}, output:{}}))
+  })
+  it('keeps compatible files and settings but drops inputs not supported by the new target', async () => {
+    vi.mocked(api.getConversions).mockResolvedValue([csv, {...csv,id:'csv2pxf', target:pxf.source,
+      entities:{supported:[],default:[]},input:{...csv.input,files:[csv.input.files[0]]}}])
+    vi.mocked(api.getExample).mockResolvedValue({transport:'multipart',options:{separator:';'},files:[
+      {role:'source',filename:'a.csv',content:btoa('id\n1\n')},{role:'mapping',filename:'a.yaml',content:btoa('mappingVersion: 2')}]})
+    vi.mocked(api.uploadFiles).mockResolvedValueOnce([{id:'source',filename:'a.csv',directory:false,bytes:5}])
+      .mockResolvedValueOnce([{id:'map',filename:'a.yaml',directory:false,bytes:18}])
+    await start()
+    await loadExample()
+    fireEvent.change(screen.getByLabelText('Target format'),{target:{value:'csv2pxf'}})
+    menu('run')
+    await waitFor(() => expect(api.submitJob).toHaveBeenCalledWith({conversion:'csv2pxf',input:{files:{source:['source']}},options:{separator:';'},output:{}}))
+  })
+  it('ignores a late example from a previous route', async () => {
+    let finish!: (value: unknown) => void
+    vi.mocked(api.getExample).mockReturnValueOnce(new Promise(resolve => {finish = resolve}))
+    await start()
+    fireEvent.click(screen.getByRole('button',{name:'Load synthetic example'}))
+    fireEvent.change(screen.getByLabelText('Source format'),{target:{value:'csv'}})
+    await act(async () => finish(example))
+    expect(screen.queryByText(/synthetic example loaded/)).not.toBeInTheDocument()
+    expect(screen.getByRole('button',{name:'Run conversion'})).toBeDisabled()
   })
   it('loads data and mapping together from Mapping without redirecting to another load prompt', async () => {
     vi.mocked(api.getExample).mockResolvedValue({transport:'multipart',files:[
@@ -289,7 +361,7 @@ describe('native desktop workspace', () => {
     fireEvent.change(screen.getByLabelText('Source format'),{target:{value:'csv'}})
     fireEvent.click(screen.getByRole('button',{name:'Mapping'}))
     fireEvent.click(screen.getByRole('button',{name:'Load synthetic example'}))
-    await waitFor(()=>expect(screen.getByRole('status')).toHaveTextContent('Input data and mapping are both ready; no second load is needed.'))
+    await waitFor(()=>expect(screen.getByRole('status')).toHaveTextContent('CSV synthetic example loaded. Mapping included.'))
     expect(screen.getByRole('button',{name:'Mapping'})).toHaveAttribute('aria-current','page')
     expect(api.uploadFiles).toHaveBeenCalledTimes(2)
     fireEvent.click(screen.getByRole('button', { name: 'Back to conversion' }))
@@ -298,7 +370,7 @@ describe('native desktop workspace', () => {
     expect(screen.getByText(/Your input files are loaded/)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Load synthetic example' })).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Back to conversion' }))
-    expect(screen.getByRole('button', { name: 'Replace with synthetic example' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Replace with synthetic example' })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Run conversion' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Input' }))
     vi.mocked(api.inputPreview).mockResolvedValue({text:'id\n1\n',truncated:false})
@@ -321,7 +393,6 @@ describe('native desktop workspace', () => {
     vi.mocked(api.uploadFiles).mockResolvedValue([{id:'json-handle',filename:'input.json',directory:false,bytes:20}])
     await start(); await loadExample()
     expect(api.getExample).toHaveBeenCalledWith('beacon')
-    fireEvent.click(screen.getByRole('button',{name:'Back to conversion'}))
     vi.mocked(selectPaths).mockResolvedValueOnce([{id:'map-handle',filename:'terms.yaml',directory:false,bytes:20}])
     fireEvent.click(screen.getAllByRole('button',{name:'Browse...'})[1])
     await screen.findByRole('heading',{name:'Mapping file'})
@@ -346,7 +417,9 @@ describe('native desktop workspace', () => {
   it('keeps completed runs when starting another conversion', async () => {
     vi.mocked(api.listJobs).mockResolvedValue([completed])
     await start(); menu('new')
-    expect(screen.getByText('pxf2bff', { selector: '.tree-run strong' })).toBeInTheDocument()
+    const previous = screen.getByRole('button', {name:/^pxf2bff completed/})
+    expect(previous).toHaveTextContent('Phenopacket v2')
+    expect(previous).toHaveTextContent('Beacon v2')
   })
   it('sends a literal tab separator for OMOP table files', async () => {
     const omop: Conversion = { ...csv, id: 'omop2bff', label: 'OMOP to Beacon', source: { ...csv.source, id: 'omop', label: 'OMOP' },
@@ -354,7 +427,9 @@ describe('native desktop workspace', () => {
       options: [{ name: 'separator', label: 'Column separator', kind: 'string' }] }
     vi.mocked(api.getConversions).mockResolvedValue([pxf, omop])
     await start()
+    expect(screen.getByRole('checkbox', { name: 'biosamples' })).not.toHaveAccessibleDescription()
     fireEvent.change(screen.getByLabelText('Source format'), { target: { value: 'omop' } })
+    expect(screen.getByRole('checkbox', { name: 'biosamples' })).toHaveAccessibleDescription(/requires SPECIMEN/)
     expect(screen.getByLabelText('Column separator')).toHaveValue('')
     fireEvent.change(screen.getByLabelText('Column separator'), { target: { value: '\t' } })
     vi.mocked(selectPaths).mockResolvedValue([{ id: 'tables', filename: 'omop-tables', directory: true, bytes: 0 }])
@@ -522,7 +597,7 @@ describe('native desktop workspace', () => {
   })
   it('copies inspected objects as JSON and plain values without added quotes', async () => {
     vi.mocked(api.getExample).mockResolvedValue([{ id: 'synthetic-1', sex: { id: 'NCIT:C16576', label: 'Female' } }])
-    await start(); await loadExample()
+    await start(); await previewExample()
     fireEvent.click(screen.getByRole('button', { name: 'View details' }))
     const inspector = screen.getByLabelText('Record inspector')
     fireEvent.click(within(inspector).getByRole('button', { name: 'Copy inspected value' }))
@@ -626,7 +701,7 @@ describe('native desktop workspace', () => {
   it('offers bulk actions in the toolbar and reports skipped and failed runs', async () => {
     vi.mocked(api.deleteAllJobs).mockResolvedValue({deleted:['done'],skipped:['active'],failed:[{id:'blocked',message:'Output folder contains unrecognized files'}]})
     await start()
-    fireEvent.click(screen.getByRole('button', {name:'Run management'}))
+    fireEvent.click(screen.getByRole('button', {name:'Delete all runs'}))
     fireEvent.click(screen.getByRole('button', {name:'Delete all run files'}))
     await waitFor(() => expect(api.deleteAllJobs).toHaveBeenCalledWith(true))
     expect(await screen.findByText('1 run deleted with their output files. 1 active run kept.')).toBeInTheDocument()

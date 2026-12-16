@@ -5,30 +5,30 @@
          "label" : "Not Available"
       },
       "collectionDate" : "2020-05-10",
-      "collectionMoment" : "P40Y",
+      "collectionMoment" : "P71Y",
       "histologicalDiagnosis" : {
          "id" : "SNOMED:10828004",
-         "label" : "Positive finding"
+         "label" : "Positive"
       },
       "id" : "101",
       "individualId" : "1",
       "info" : {
          "SPECIMEN" : {
             "OMOP_columns" : {
-               "anatomic_site_concept_id" : 9003,
+               "anatomic_site_concept_id" : 4009105,
                "anatomic_site_source_value" : "Liver",
-               "disease_status_concept_id" : 9004,
+               "disease_status_concept_id" : 9191,
                "disease_status_source_value" : "Positive",
                "person_id" : 1,
                "quantity" : 2,
-               "specimen_concept_id" : 9001,
+               "specimen_concept_id" : 4001225,
                "specimen_date" : "2020-05-10",
                "specimen_datetime" : "2020-05-10 09:30:00",
                "specimen_id" : 101,
                "specimen_source_id" : "SRC-101",
                "specimen_source_value" : "Specimen note 101",
                "specimen_type_concept_id" : 0,
-               "unit_concept_id" : 9100,
+               "unit_concept_id" : 8587,
                "unit_source_value" : "mL"
             }
          }
@@ -43,7 +43,7 @@
                "quantity" : {
                   "unit" : {
                      "id" : "UCUM:mL",
-                     "label" : "Milliliter"
+                     "label" : "milliliter"
                   },
                   "value" : 2
                }
@@ -65,7 +65,7 @@
          "label" : "Not Available"
       },
       "collectionDate" : "2021-06-11",
-      "collectionMoment" : "P41Y",
+      "collectionMoment" : "P72Y",
       "id" : "102",
       "individualId" : "1",
       "info" : {
@@ -77,7 +77,7 @@
                "disease_status_source_value" : null,
                "person_id" : 1,
                "quantity" : 1.5,
-               "specimen_concept_id" : 9001,
+               "specimen_concept_id" : 4001225,
                "specimen_date" : "2021-06-11",
                "specimen_datetime" : "2021-06-11 10:30:00",
                "specimen_id" : 102,

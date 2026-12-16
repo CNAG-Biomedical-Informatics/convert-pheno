@@ -13,7 +13,7 @@ it('renders YAML with line numbers, edits and sends exact text for validation an
   act(() => editor.dispatch({changes:{from:0,to:editor.state.doc.length,insert:'mappingVersion: 2\n# reviewed\n'}}))
   expect(onChange).toHaveBeenCalledWith('mappingVersion: 2\n# reviewed\n')
   rerender(<MappingEditor {...props} value={'mappingVersion: 2\n# reviewed\n'} dirty/>)
-  fireEvent.click(screen.getByRole('button',{name:'Validate mapping'}))
+  fireEvent.click(screen.getByRole('button',{name:'Check mapping'}))
   expect(await screen.findByRole('status')).toHaveTextContent('Mapping is valid')
   expect(onSave).not.toHaveBeenCalled()
   expect(onValidate).toHaveBeenCalledWith('mappingVersion: 2\n# reviewed\n')
@@ -23,7 +23,7 @@ it('renders YAML with line numbers, edits and sends exact text for validation an
 })
 it('shows engine diagnostics and navigates to a reported YAML line', async () => {
   render(<MappingEditor value={'mappingVersion: 2\ninvalid: [\n'} dirty onChange={vi.fn()} onSave={vi.fn()} onValidate={vi.fn().mockRejectedValue(new Error('YAML parse error at line 2, column 10'))}/>)
-  fireEvent.click(screen.getByRole('button',{name:'Validate mapping'}))
+  fireEvent.click(screen.getByRole('button',{name:'Check mapping'}))
   expect(await screen.findByRole('alert')).toHaveTextContent('YAML parse error')
   fireEvent.click(screen.getByRole('button',{name:'Go to line 2'}))
   const editor=EditorView.findFromDOM(screen.getByRole('textbox', {name:'Mapping editor'}))!

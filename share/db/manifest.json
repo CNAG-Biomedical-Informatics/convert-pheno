@@ -62,7 +62,7 @@
          "file" : "omim.db",
          "rowCount" : 6489,
          "schema" : "label-id",
-         "sha256" : "4ea9c064de9eabe9c883b14736e83a6693a6b2b86eb9873dec57201bcf9e5a5c",
+         "sha256" : "b04e8c330098d5d6efb29567e9b1acc8bb49e16b564a2a9c5995760ef70d3462",
          "source" : "OMIM phenotype table",
          "sourceUrl" : "https://github.com/macarthur-lab/omim"
       }

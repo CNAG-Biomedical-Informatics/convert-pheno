@@ -69,6 +69,8 @@ is($mapped->{source_value}, 'Original label', 'reviewed ID does not replace sour
 $mapped = mapped_lookup({from => 'value', aliases => {'Local oral' => 'Oral'}}, {label => 'Local oral'}, 'Observation');
 is($mapped->{concept_id}, 0, 'ambiguous alias is not automatically accepted');
 is($mapped->{decision_reason}, 'mapped_label_ambiguous', 'ambiguity remains explicit');
+$mapped = mapped_lookup({from => 'id', aliases => {'LOCAL:test' => '2 - Asthma'}}, $term);
+is($mapped->{concept_id}, 0, 'a reviewed exact alias is not silently rewritten');
 
 for my $case ('target', 'field', 'from', 'id') {
     my $bad = dclone($compiled);

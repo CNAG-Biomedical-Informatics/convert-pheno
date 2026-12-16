@@ -4,6 +4,8 @@ Gender;M;8507;MALE;Gender;;S;2099-12-31;1970-01-01;Gender
 ;3;8516;Black or African American;;;;;;Race
 ;5;8527;White;;;;;;Race
 Gender;F;8532;FEMALE;Gender;;S;2099-12-31;1970-01-01;Gender
+Unit;mL;8587;milliliter;Unit;;S;2099-12-31;1970-01-01;UCUM
+Qualifier Value;10828004;9191;Positive;Meas Value;;S;2099-12-31;2002-01-31;SNOMED
 ;OMOP4822253;581452;Dispensed in Outpatient office;;;;;;Drug Type
 Clinical Drug;311989;920300;Nitrofurantoin 5 MG/ML Oral Suspension;Drug;;S;2099-12-31;1970-01-01;RxNorm
 Clinical Drug;311995;920334;NITROFURANTOIN, MACROCRYSTALS 50 MG Oral Capsule;Drug;;S;2099-12-31;1970-01-01;RxNorm
@@ -16,6 +18,8 @@ Quant Clinical Drug;745679;1154615;200 ACTUAT Albuterol 0.09 MG/ACTUAT Metered D
 Quant Clinical Drug;834357;1310034;3 ML Amiodarone hydrochloride 50 MG/ML Prefilled Syringe;Drug;;S;2099-12-31;2009-03-01;RxNorm
 Clinical Drug;312617;1551192;Prednisone 5 MG Oral Tablet;Drug;;S;2099-12-31;1970-01-01;RxNorm
 Clinical Drug;562251;1713671;Amoxicillin 250 MG / Clavulanate 125 MG Oral Tablet;Drug;;S;2099-12-31;2005-09-11;RxNorm
+Specimen;119297000;4001225;Blood specimen;Specimen;;S;2099-12-31;2002-01-31;SNOMED
+Body Structure;10200004;4009105;Liver structure;Spec Anatomic Site;;S;2099-12-31;2002-01-31;SNOMED
 Clinical Drug;105078;19006318;Penicillin G 375 MG/ML Injectable Solution;Drug;;S;2099-12-31;1970-01-01;RxNorm
 Clinical Drug;198014;19019273;Naproxen 500 MG Oral Tablet;Drug;;S;2099-12-31;1970-01-01;RxNorm
 Clinical Drug;198405;19019979;Ibuprofen 100 MG Oral Tablet;Drug;;S;2099-12-31;1970-01-01;RxNorm

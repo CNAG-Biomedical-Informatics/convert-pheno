@@ -711,6 +711,61 @@
         }
       }
     },
+    "/api/mappings/preview": {
+      "post": {
+        "summary": "Test a CSV or REDCap draft on up to five complete input rows",
+        "description": "Converts a sample to Beacon individuals and returns terminology decisions. Supply selected input handles, not filesystem paths. The BFF stage runs in a temporary directory, without saving a mapping or adding a run to history.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["text", "profile", "source"],
+                "additionalProperties": false,
+                "properties": {
+                  "text": {"type": "string", "minLength": 1, "maxLength": 1048576},
+                  "profile": {"type": "string", "enum": ["csv", "redcap"]},
+                  "source": {"type": "string", "description": "CSV or TSV input handle"},
+                  "dictionary": {"type": "string", "description": "Dictionary handle required for REDCap"},
+                  "options": {"type": "object", "description": "Options for this source's BFF conversion. The sample always collects terminology decisions."}
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Bounded preview of Beacon individuals, terminology audit and warnings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["ok", "data"],
+                  "properties": {
+                    "ok": {"type": "boolean", "enum": [true]},
+                    "data": {
+                      "type": "object",
+                      "required": ["inputRows", "individuals", "truncated", "warnings"],
+                      "properties": {
+                        "inputRows": {"type": "integer", "minimum": 1, "maximum": 5},
+                        "individuals": {"type": "array", "items": {"type": "object"}},
+                        "truncated": {"type": "boolean"},
+                        "audit": {"type": "object", "nullable": true},
+                        "warnings": {"type": "array", "items": {"type": "string"}}
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {"description": "Missing or incorrect bearer token"},
+          "403": {"description": "Host or origin rejected"},
+          "422": {"$ref": "#/components/responses/InvalidRequest"}
+        }
+      }
+    },
     "/api/mappings": {
       "post": {
         "summary": "Validate and save an edited mapping; return its handle",
@@ -762,6 +817,17 @@
                 "properties": {
                   "text": {
                     "type": "string"
+                  },
+                  "profile": {
+                    "type": "string",
+                    "enum": ["csv", "redcap"],
+                    "description": "Supply with headers to check the source columns before conversion."
+                  },
+                  "headers": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 65536,
+                    "items": {"type": "string", "minLength": 1}
                   }
                 }
               }
@@ -806,6 +872,73 @@
           "422": {
             "$ref": "#/components/responses/InvalidRequest"
           }
+        }
+      }
+    },
+    "/api/ontology/search": {
+      "post": {
+        "summary": "Inspect local terms by label prefix, exact code or OMOP concept ID",
+        "description": "Read-only. Use an installed database ID from /api/resources. Codes do not include a vocabulary prefix. Results do not change conversion settings.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["database", "column", "query"],
+                "properties": {
+                  "database": {"type": "string", "example": "ncit"},
+                  "column": {"type": "string", "enum": ["label", "id", "concept_id"]},
+                  "query": {"type": "string", "minLength": 1, "maxLength": 256, "example": "Asthma"}
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Up to 25 terms with their local codes and labels",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["ok", "data"],
+                  "properties": {
+                    "ok": {"type": "boolean", "enum": [true]},
+                    "data": {
+                      "type": "object",
+                      "required": ["database", "rows", "truncated"],
+                      "properties": {
+                        "database": {"type": "string"},
+                        "truncated": {"type": "boolean"},
+                        "rows": {
+                          "type": "array",
+                          "maxItems": 25,
+                          "items": {
+                            "type": "object",
+                            "required": ["id", "label"],
+                            "properties": {
+                              "id": {"type": "string"},
+                              "label": {"type": "string"},
+                              "concept_id": {"type": "integer"},
+                              "vocabulary_id": {"type": "string"},
+                              "domain_id": {"type": "string"},
+                              "standard_concept": {"type": "string"},
+                              "invalid_reason": {"type": "string"}
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {"description": "Missing or incorrect bearer token"},
+          "403": {"description": "Host or origin rejected"},
+          "422": {"$ref": "#/components/responses/InvalidRequest"},
+          "503": {"description": "Database missing or unreadable"}
         }
       }
     },
@@ -1498,6 +1631,7 @@
             "type": "string",
             "enum": [
               "keep",
+              "review_mapping",
               "review_similarity",
               "resolve_or_accept_fallback",
               "review_source_fallback",
@@ -1507,6 +1641,11 @@
           "decision_reason": {
             "type": "string",
             "nullable": true
+          },
+          "mapping_path": {
+            "type": "string",
+            "nullable": true,
+            "description": "Exact inactive or non-standard OMOP label matches. For review_mapping, best_candidate_label and best_candidate_id are an optional suggestion, not an assigned concept."
           },
           "best_candidate_label": {
             "type": "string",
@@ -1553,6 +1692,9 @@
             ],
             "properties": {
               "keep": {
+                "type": "integer"
+              },
+              "review_mapping": {
                 "type": "integer"
               },
               "review_similarity": {

@@ -12,6 +12,13 @@ use Convert::Pheno::Mapping::Shared qw(finalize_term_audit record_term_audit);
 use Test::ConvertPheno qw(build_convert temp_output_file slurp_file gunzip_file_content slurp_zip_member test_tmpdir);
 
 my $tmpdir = test_tmpdir();
+my @audit_columns = qw(
+    row source_record source_field source_value source_label lookup_query lookup_column
+    converted_term_label converted_term_id ontology configured_search_mode effective_search_mode
+    text_similarity_method min_text_similarity_score levenshtein_weight match_status decision_reason
+    review_action match_source lookup_resolution fallback_action retrieval_path best_candidate_label
+    best_candidate_id best_candidate_score score_margin mapping_path
+);
 
 {
     my $request = build_cli_request(
@@ -129,16 +136,13 @@ throws_ok(
         'terminology review retains a bounded browser preview' );
     is(
         $lines[0],
-        join(
-            "\t",
-            qw(row source_record source_field source_value source_label lookup_query lookup_column converted_term_label converted_term_id ontology configured_search_mode effective_search_mode text_similarity_method min_text_similarity_score levenshtein_weight match_status decision_reason review_action match_source lookup_resolution fallback_action retrieval_path best_candidate_label best_candidate_id best_candidate_score score_margin)
-        ),
+        join( "\t", @audit_columns ),
         'terminology audit TSV starts with the expected header'
     );
     cmp_ok( scalar @lines, '>', 1, 'terminology audit TSV contains at least one mapped row' );
 
     my @cols = split /\t/, $lines[1], -1;
-    is( scalar @cols, 26, 'terminology audit TSV rows contain the expected number of columns' );
+    is( scalar @cols, scalar @audit_columns, 'terminology audit TSV rows contain the expected number of columns' );
     like( $cols[0], qr/^\d+$/, 'terminology audit TSV records the source row number' );
     ok( length $cols[2], 'terminology audit TSV records the source field' );
     ok( length $cols[3], 'terminology audit TSV records the source value' );
@@ -214,10 +218,7 @@ throws_ok(
     my @lines = grep { length } split /\n/, gunzip_file_content($audit_file);
     is(
         $lines[0],
-        join(
-            "\t",
-            qw(row source_record source_field source_value source_label lookup_query lookup_column converted_term_label converted_term_id ontology configured_search_mode effective_search_mode text_similarity_method min_text_similarity_score levenshtein_weight match_status decision_reason review_action match_source lookup_resolution fallback_action retrieval_path best_candidate_label best_candidate_id best_candidate_score score_margin)
-        ),
+        join( "\t", @audit_columns ),
         'gzipped terminology audit TSV starts with the expected header'
     );
     cmp_ok( scalar @lines, '>', 1, 'gzipped terminology audit TSV contains at least one mapped row' );
@@ -253,6 +254,22 @@ throws_ok(
     like( $audit_sheet, qr/<autoFilter\b/, 'XLSX audit enables filtering' );
     like( $audit_sheet, qr/<conditionalFormatting\b/, 'XLSX audit color-codes rows by review category' );
     like( $audit_sheet, qr/hidden="1"/, 'XLSX audit hides technical columns by default' );
+    like( $audit_sheet, qr/<col min="27"[^>]*hidden="1"/, 'empty mapping path column is hidden' );
+}
+
+{
+    my $file = temp_output_file(suffix => '.xlsx', dir => $tmpdir);
+    my $writer = Convert::Pheno::Audit::Terminology->new(path => $file);
+    $writer->write_row({ match_status => 'ineligible', mapping_path => 'SNOMED:258683005 (OHDSI:4122383, non-standard) -> Maps to: UCUM:kg' });
+    $writer->close;
+    is( $writer->review->{counts}{review_mapping}, 1, 'mapping reviews are counted separately' );
+    is( $writer->review->{counts}{resolve_or_accept_fallback}, 0, 'not counted as a missing term' );
+    my $sheet = slurp_zip_member($file, 'xl/worksheets/sheet2.xml');
+    unlike( $sheet, qr/<col min="27"[^>]*hidden="1"/, 'mapping evidence is visible when present' );
+    like( $sheet, qr/<c r="AA2"/, 'mapping path follows the original 26 columns' );
+    like( $sheet, qr/<conditionalFormatting sqref="A2:AA2"/, 'the review color covers the mapping path' );
+    like( $sheet, qr/\$R2="review_mapping"/, 'the workbook uses the mapping action for review colors' );
+    like( slurp_zip_member($file, 'xl/sharedStrings.xml'), qr/Maps to: UCUM:kg/, 'workbook retains the mapping evidence' );
 }
 
 {

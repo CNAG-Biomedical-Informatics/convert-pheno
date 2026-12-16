@@ -5,6 +5,40 @@ import type { Artifact, TerminologyAudit } from '../types'
 
 const audit: TerminologyAudit={totalDecisions:1,previewRows:1,previewLimitPerAction:100,truncated:false,reportArtifactId:'term-audit',settings:{},counts:{keep:1,review_similarity:0,resolve_or_accept_fallback:0,review_source_fallback:0},rows:[{row:1,source_field:'Disease',source_value:'Asthma',lookup_query:'Asthma',converted_term_label:'Asthma',converted_term_id:'NCIT:C28397',ontology:'ncit',review_action:'keep',decision_reason:'exact_match'}]}
 const report: Artifact={id:'term-audit',filename:'term-audit.xlsx',kind:'xlsx',mediaType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',encoding:'base64',content:''}
+it('keeps the assigned fallback distinct from suggestions and lets users inspect the proposed OMOP ID', () => {
+  const onSearch = vi.fn()
+  const review = {
+    source_field:'procedure', source_value:'OPCS4:L46.3', lookup_query:'Ligation of visceral branch of abdominal aorta NEC',
+    converted_term_label:'No matching standard concept', converted_term_id:'OHDSI:NA0000', ontology:'ohdsi',
+    review_action:'review_mapping' as const, decision_reason:'inactive_exact_label',
+    mapping_path:'SNOMED:554721000000105 (OHDSI:3532277, inactive); SNOMED:175537008 (OHDSI:4306900, inactive) -> Maps to: SNOMED:25381003',
+    best_candidate_label:'Ligation of artery', best_candidate_id:'OHDSI:4101470',
+  }
+  const rows = [review, {...review,match_source:'cache'}, audit.rows[0]]
+  render(<TerminologyReview audit={{...audit,rows,totalDecisions:3,previewRows:3,counts:{keep:1,review_mapping:2}}}
+    report={report} onDownload={vi.fn()} onHelp={vi.fn()} onSearch={onSearch}/>)
+  expect(screen.getByRole('button',{name:'Needs review 1'})).toHaveAttribute('aria-pressed','true')
+  fireEvent.click(screen.getByRole('button',{name:'Review mapping 1 2 total'}))
+  expect(screen.getByText('Exact label: inactive')).toBeVisible()
+  expect(screen.getByText('OHDSI:NA0000 (OMOP concept ID 0)')).toBeVisible()
+  expect(screen.queryByText(/Ligation of artery/)).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button',{name:'Evidence'}))
+  expect(screen.getByText('Mapping path: '+review.mapping_path)).toBeVisible()
+  expect(screen.getByText('Suggested only: Ligation of artery (OHDSI:4101470)')).toBeVisible()
+  fireEvent.click(screen.getByRole('button',{name:'Inspect suggestion'}))
+  expect(onSearch).toHaveBeenCalledWith({database:'ohdsi',column:'concept_id',query:'4101470'})
+})
+
+it('does not present a replacement when the matching label has no single target', () => {
+  const row = {...audit.rows[0],source_value:'kg',review_action:'review_mapping' as const,
+    decision_reason:'non_standard_exact_label',mapping_path:'Test:1; Test:2'}
+  render(<TerminologyReview audit={{...audit,rows:[row],counts:{review_mapping:1}}}
+    report={report} onDownload={vi.fn()} onHelp={vi.fn()} onSearch={vi.fn()}/>)
+  fireEvent.click(screen.getByRole('button',{name:'Evidence'}))
+  expect(screen.getByText('No single standard replacement found.')).toBeVisible()
+  expect(screen.queryByRole('button',{name:'Inspect suggestion'})).not.toBeInTheDocument()
+})
+
 it('shows preserved source values separately from failed lookups and needs review', () => {
   const preserved = {...audit.rows[0], source_field:'geographicOrigin', source_value:'England', converted_term_label:'England', converted_term_id:'', lookup_query:'', review_action:'preserve_source' as const, decision_reason:'source_value_preserved'}
   const unresolved = {...audit.rows[0], review_action:'resolve_or_accept_fallback' as const, decision_reason:'no_standard_concept'}
@@ -34,8 +68,8 @@ it('groups repeated terms by default but retains separate contexts and individua
 })
 it('does not present preview group counts as complete totals', () => {
   render(<TerminologyReview audit={{...audit, truncated: true, totalDecisions: 1000, counts: {...audit.counts, keep: 1000}}} report={report} onDownload={vi.fn()} onHelp={vi.fn()}/>)
-  expect(screen.getByText(/Unique-term counts and their occurrence lists cover only retained rows/)).toBeInTheDocument()
-  expect(screen.getByText('unique in preview · 1,000 total occurrences')).toBeInTheDocument()
+  expect(screen.getByText('Preview: 1 of 1,000 decisions. Excel includes all decisions.')).toBeVisible()
+  expect(screen.getByRole('button',{name:'Keep 1 1,000 total'})).toBeVisible()
   expect(screen.getByRole('columnheader', {name: 'Occurrences in preview'})).toBeInTheDocument()
 })
 it('groups cached repetitions but keeps different source values and queries separate', () => {
@@ -46,6 +80,7 @@ it('groups cached repetitions but keeps different source values and queries sepa
   fireEvent.click(screen.getAllByRole('button',{name:'Evidence'})[0])
   expect(screen.getByText(/Row 2 .*cache/)).toBeInTheDocument()
   expect(screen.getByText(/Row 1 .*fallback_na/)).toBeInTheDocument()
+  expect(screen.getByText('Fallback × 1 · Cache × 1')).toBeVisible()
 })
 it('shows one unresolved lookup across different individuals and raw values', () => {
   const row = {...audit.rows[0],review_action:'resolve_or_accept_fallback' as const,source_field:'nancy_index_acute',source_value:'2',source_label:'mild',lookup_query:'nancy_index_acute',converted_term_id:'NCIT:NA0000',converted_term_label:'NA',decision_reason:'no_candidate'}

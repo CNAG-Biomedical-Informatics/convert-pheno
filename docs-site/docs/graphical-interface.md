@@ -175,6 +175,27 @@ for dataset metadata and [Terminology Search](terminology-search) for matching.
 
 </details>
 
+## Editing a mapping
+
+Open **Mapping** to edit a loaded mapping file. Validate your edits before
+rerunning the conversion; **Save as...** saves a separate copy without changing
+the original file.
+
+<details>
+<summary>Visual mapping editor (from 0.36)</summary>
+
+**Visual editor** and **YAML editor** edit the same mapping. Start with
+**All mappings** to see a table or diagram, or browse by source field or Beacon
+destination. Select a rule to edit its supported fields in the side panel.
+Use YAML for options the visual editor does not expose.
+
+Undo and redo work across both views. **Validate mapping** checks the edits
+with the core engine and uses them for the next conversion without requiring
+you to save a file. The diagram describes the mapping rules, not a preview of
+converted records.
+
+</details>
+
 ## Output folders and run history
 
 :::info[Background conversions, including long-running jobs]
@@ -218,9 +239,9 @@ active downloads and conversions to finish first.
 
 ## Terminology review
 
-Enable **Create terminology audit** before converting. It is **off by default**
-and adds processing time. Open **Terminology Review** on the completed run;
-**Unique terms** groups repeated decisions across individuals.
+Check **Create terminology audit** before converting. Synthetic examples
+enable it automatically when available. Open **Terminology Review** on the
+completed run; **Unique terms** groups repeated decisions across individuals.
 
 <details>
 <summary>Example: CSV input, Beacon output, and terminology review</summary>
@@ -230,7 +251,7 @@ both the data and its mapping. Select the CSV under **Sources** to inspect it:
 
 ![Synthetic CSV input with participant and visit columns](../static/img/desktop-csv-input.png)
 
-Select **Back to conversion**, enable **Create terminology audit**, then run.
+Select **Run conversion** with **Create terminology audit** checked.
 **Outputs** contains the converted individuals and the Excel report:
 
 ![Beacon individuals and audit files produced by the same CSV conversion](../static/img/desktop-csv-output.png)
@@ -247,9 +268,12 @@ For mapping corrections, edit **Mapping**, select **Validate and use copy**,
 then rerun. **Save as...** saves the edited mapping separately.
 
 <details>
-<summary>What do Fallback, Unresolved, and Preserved mean?</summary>
+<summary>What do the review actions mean?</summary>
 
 - **Source fallback:** a source-derived term was retained without a lookup.
+- **Review mapping:** the label matched an inactive or non-standard OMOP concept.
+  Open **Evidence** to see possible replacements. **Inspect suggestion** opens
+  the suggested ID in terminology search without changing the output.
 - **Unresolved:** a lookup found no accepted match; review the fallback or mapping.
 - **Preserved:** source text was deliberately retained without needing a lookup.
 

@@ -9,7 +9,28 @@ use Test::Exception;
 use Test::Warn;
 use Convert::Pheno::BFF::ToOMOP qw(do_bff2omop);
 use File::Temp qw(tempdir);
-use Test::ConvertPheno qw(build_convert);
+use Test::ConvertPheno qw(build_convert test_ohdsi_db_dir);
+
+subtest 'Phenopacket onset timestamps and sub-year ages reach OMOP without a birth date' => sub {
+    my $convert = build_convert(
+        method           => 'pxf2omop',
+        in_textfile      => 0,
+        ohdsi_db         => 1,
+        path_to_ohdsi_db => test_ohdsi_db_dir(),
+        data => [{
+            subject => { id => 'example' },
+            phenotypicFeatures => [
+                { type => { label => 'Fever' }, onset => { timestamp => '2021-02-01T05:00:00Z' } },
+                { type => { label => 'Seizure' }, onset => { age => { iso8601duration => 'P9M' } } },
+            ],
+        }],
+    );
+    my $tables;
+    warning_like { $tables = $convert->pxf2omop } qr/Unsupported duration format: P9M/,
+      'unsupported age is reported';
+    is_deeply( [ map { $_->{observation_date} } @{ $tables->{OBSERVATION} } ],
+        ['2021-02-01', '1900-01-01'], 'keeps the timestamp date and defaults only the unsupported age' );
+};
 
 subtest 'geographicOrigin preservation is not an ethnicity lookup failure' => sub {
     my $tmp = tempdir(CLEANUP => 1);
@@ -71,10 +92,14 @@ subtest 'geographicOrigin preservation is not an ethnicity lookup failure' => su
         measures => [
             {
                 assayCode        => { label => 'Scalar measure' },
+                date             => '2017-05-04',
+                observationMoment => '2020-03-20T00:00:00Z',
                 measurementValue => 7,
             },
             {
                 assayCode => { label => 'Quantity measure' },
+                date => '',
+                observationMoment => '2020-03-20T00:00:00Z',
                 measurementValue => {
                     quantity => {
                         value => 10,
@@ -94,6 +119,8 @@ subtest 'geographicOrigin preservation is not an ethnicity lookup failure' => su
             },
             {
                 assayCode => { label => 'Categorical measure' },
+                date => '  ',
+                observationMoment => { iso8601duration => 'P3Y' },
                 measurementValue => {
                     id    => 'CDISC:LBSTRESC.NEGATIVE',
                     label => 'Negative',
@@ -149,6 +176,11 @@ subtest 'geographicOrigin preservation is not an ethnicity lookup failure' => su
     is( $got->{PROCEDURE_OCCURRENCE}[0]{procedure_date}, '1900-01-01', 'uses default procedure date when missing' );
     is( $got->{PROCEDURE_OCCURRENCE}[0]{procedure_datetime}, '1900-01-01T00:00:00Z', 'uses default procedure timestamp when missing' );
 
+    is_deeply( [ map { $_->{measurement_date} } @{ $got->{MEASUREMENT} } ],
+        [ '2017-05-04', '2020-03-20', '1900-01-01', '1900-01-01' ],
+        'uses the measurement date, then the observation timestamp, then the required date fallback' );
+    ok( !defined $got->{MEASUREMENT}[2]{measurement_datetime}
+        && !defined $got->{MEASUREMENT}[2]{measurement_time}, 'leaves optional measurement times empty' );
     is( $got->{MEASUREMENT}[0]{value_as_number}, 7, 'maps scalar measurement value' );
     is( $got->{MEASUREMENT}[0]{measurement_type_concept_id}, 0, 'uses default measurement type without procedure' );
     is( $got->{MEASUREMENT}[1]{value_as_number}, 10, 'maps quantity measurement value' );

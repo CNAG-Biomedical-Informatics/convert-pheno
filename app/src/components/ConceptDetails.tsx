@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import { Database } from 'lucide-react'
 import { lookupConcept } from '../api'
 import type { ConceptLookup } from '../types'
+import InspectorSearch from './InspectorSearch'
+import type { TermSearchRequest } from './TermSearch'
 
 const labels: Record<string, string> = {
   concept_id: 'Concept ID', id: 'Vocabulary identifier', vocabulary_id: 'Vocabulary',
@@ -14,7 +16,7 @@ function display(field: string, value: string | number | null): string {
   return value == null || value === '' ? 'Not recorded' : String(value)
 }
 
-export default function ConceptDetails({ id }: { id: string }) {
+export default function ConceptDetails({ id, onSearch }: { id: string; onSearch?:(request:TermSearchRequest)=>void }) {
   const [state, setState] = useState<{ id: string; result?: ConceptLookup; error?: string }>()
   useEffect(() => {
     let current = true
@@ -27,6 +29,7 @@ export default function ConceptDetails({ id }: { id: string }) {
     <header><span className="format-label format-omop"><Database aria-hidden="true" />OHDSI</span><span className="read-only-label">Exact ID lookup</span></header>
     {!selected ? <p role="status">Looking up concept {id}...</p> : selected.error ? <p role="alert">Concept lookup failed: {selected.error}</p> : selected.result?.state !== 'found' ? <p role="status">{selected.result?.message}</p> : <>
       <h3>{selected.result.concept?.label || 'Label not recorded'}</h3>
+      {onSearch && <InspectorSearch value={selected.result.concept?.label} onSearch={onSearch}/>}
       <dl>{Object.entries(labels).filter(([field]) => Object.hasOwn(selected.result?.concept || {}, field)).map(([field, label]) => <div key={field}><dt>{label}</dt><dd>{display(field, selected.result!.concept![field])}</dd></div>)}</dl>
     </>}
     <p className="concept-note">From the installed vocabulary. Inspection does not alter or validate the converted record.</p>

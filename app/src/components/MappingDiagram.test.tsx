@@ -6,6 +6,29 @@ import { parse } from 'yaml'
 import MappingDiagram, { mappingDiagram } from './MappingDiagram'
 
 const text = readFileSync('../t/redcap2bff/in/redcap_mapping.yaml', 'utf8')
+it('distinguishes record fields, absent and unreferenced columns and shows sampled values', () => {
+  const value = `mappingVersion: 2
+records:
+  visitId: {sourceField: visit}
+beacon:
+  individuals:
+    sex: {sourceField: gender, query: {from: value, aliases: {F: Female}}}
+    ethnicity: {sourceField: ancestry}
+`
+  const sample = {fields: ['visit','gender','extra'], rows: [{visit:'003',gender:'F',extra:'0'}], limited: true}
+  render(<MappingDiagram value={value} disabled={false} onYaml={vi.fn()} onChange={vi.fn()} initialField="gender" sample={sample}/>)
+  expect(screen.getByText('2 of 3 input columns referenced')).toBeInTheDocument()
+  expect(screen.getByLabelText('Sample for gender')).toHaveTextContent('F (1)')
+  fireEvent.click(screen.getByText('2 of 3 input columns referenced'))
+  fireEvent.click(screen.getByRole('button', {name:'extra'}))
+  expect(screen.getByText(/No rule references/)).toBeInTheDocument()
+  expect(screen.getByLabelText('Sample for extra')).toHaveTextContent('0 (1)')
+  fireEvent.click(screen.getByRole('button', {name:'ancestry'}))
+  expect(screen.getByText('Not in the input header')).toBeInTheDocument()
+  fireEvent.change(screen.getByLabelText('Source field'), {target:{value:'visit'}})
+  expect(screen.getByText(/outside an explicit rule/)).toBeInTheDocument()
+})
+
 it('shows nested sources, conditions and aliases without treating aliases as source fields', () => {
   const sections = mappingDiagram(text)
   const disease = sections.find(section => section.path.endsWith('.diseases'))!
@@ -13,7 +36,7 @@ it('shows nested sources, conditions and aliases without treating aliases as sou
   expect(disease.rules[0].sources).toEqual(['diagnosis', 'age_first_diagnosis', 'family_history'])
   expect(disease.rules[0].summary).toBe('Conditional rule · Search with aliases')
   expect(disease.rules[0].connections).toEqual([
-    { source: 'diagnosis', target: 'individuals.diseases[].diseaseCode', kind: 'Search with aliases', detail: undefined },
+    { source: 'diagnosis', target: 'individuals.diseases[].diseaseCode', kind: 'Search with aliases', database: 'ncit', detail: 'Source label' },
     { source: 'age_first_diagnosis', target: 'individuals.diseases[].ageOfOnset', kind: 'Source value' },
     { source: 'family_history', target: 'individuals.diseases[].familyHistory', kind: 'Source value' },
   ])
@@ -99,8 +122,9 @@ beacon:
           value: { literal: 12 }
 `)
   expect(sections[0].rules[0].connections).toEqual([
-    { source: 'Body Weight', target: 'individuals.measurements[].assayCode', kind: 'Fixed search text', detail: undefined },
+    { source: 'Body Weight', target: 'individuals.measurements[].assayCode', kind: 'Fixed search text', database: '', detail: 'Same text for every row' },
     { source: '12', target: 'individuals.measurements[].value', kind: 'Fixed value' },
   ])
   expect(sections[0].defaultsYaml).toContain('Gram')
+  expect(sections[0].rules[0].inherited[0]).toMatchObject({source:'Gram',target:'individuals.measurements[].unit'})
 })

@@ -275,6 +275,14 @@ sub _map_exposures {
     $omop_ref->{OBSERVATION} = \@observations if @observations;
 }
 
+# A Beacon time element may be an age or a range rather than a calendar date.
+sub _required_date_from_moment {
+    my ($moment) = @_;
+    return $DEFAULT->{date}
+      unless defined $moment && !ref($moment) && $moment =~ /\A\d{4}-\d{2}-\d{2}(?:T|\s|\z)/;
+    return map_iso8601_timestamp2date($moment);
+}
+
 # Convert BFF phenotypicFeatures into additional OMOP OBSERVATION rows.
 sub _map_phenotypicFeatures {
     my ( $self, $bff, $omop_ref, $person_id ) = @_;
@@ -299,15 +307,16 @@ sub _map_phenotypicFeatures {
           inverse_map( 'phenotypicFeature', $feature->{featureType},
             'label', $self );
 
-        # Date
-        if ( $feature->{onset}{iso8601duration} ) {
+        # Phenopackets can supply either an age object or a timestamp.
+        my $onset = $feature->{onset};
+        if ( ref($onset) eq 'HASH' && $onset->{iso8601duration} ) {
             $obs->{observation_date} = get_date_at_age(
-                $feature->{onset}{iso8601duration},
+                $onset->{iso8601duration},
                 $omop_ref->{PERSON}{year_of_birth}
             );
         }
         else {
-            $obs->{observation_date} = $DEFAULT->{date};
+            $obs->{observation_date} = _required_date_from_moment($onset);
         }
 
         # BFF only accepts numeric
@@ -397,7 +406,10 @@ sub _map_measurements {
             $m->{measurement_source_concept_id}
           ) =
           inverse_map( 'measurement', $measure->{assayCode}, 'label', $self );
-        $m->{measurement_date} = $measure->{date};
+        my $date = $measure->{date};
+        $m->{measurement_date} = defined $date && $date =~ /\S/
+          ? $date
+          : _required_date_from_moment( $measure->{observationMoment} );
 
         # Determine measurement value. Beacon permits either a quantity or an
         # ontology term; the latter maps to OMOP value_as_concept_id.

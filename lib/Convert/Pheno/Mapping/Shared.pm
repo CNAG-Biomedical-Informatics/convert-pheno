@@ -157,6 +157,7 @@ sub record_term_audit {
             best_candidate_id         => $evidence->{best_candidate_id},
             best_candidate_score      => $evidence->{best_candidate_score},
             score_margin              => $evidence->{score_margin},
+            mapping_path              => $evidence->{mapping_path},
         }
     );
 
@@ -564,8 +565,8 @@ sub get_date_at_age {
         $years = $1;
     }
     else {
-        warn
-"Unsupported duration format: $duration_iso. Only durations in full years (P<number>Y) are supported.";
+        warn "Unsupported duration format: $duration_iso. Only durations in full years (P<number>Y) are supported. Using $DEFAULT->{date}.\n";
+        return $DEFAULT->{date};
     }
 
     # Create a duration object for the extracted number of years.
