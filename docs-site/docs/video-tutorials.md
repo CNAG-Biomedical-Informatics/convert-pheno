@@ -23,16 +23,20 @@ You can also visit the
 
 [Download the CSV and both mapping files (ZIP)](/examples/csv-to-omop.zip)
 
-Use the downloaded files instead of **Load synthetic example**. Only the
-tutorial CSV misspells `Asthma` as `Ashtma`.
+Use the downloaded files instead of **Load synthetic example**. All three
+fictional patients have the same misspelling in `Diagnosis`: `Ashtma`.
 
 1. Install [ohdsi.db](graphical-interface#ohdsi-terminology-database) if needed.
 2. Unzip the files. Select **CSV → OMOP-CDM**, then open `patients.csv` and `mapping-before.yaml`.
 3. Enable **Create terminology audit** and run the conversion.
-4. Add the alias shown in the video or load `mapping-after.yaml`. Run again with the same CSV.
+4. Open **Terminology Review**. Compare **Unique terms** with **All occurrences** to see how many records share the unresolved diagnosis.
+5. In **Terminology search**, select `ncit.db` and **Label starts with**. Look up `Asthma` to check the intended label.
+6. Add the alias shown in the video or load `mapping-after.yaml`. Run again with the same CSV.
 
 In `CONDITION_OCCURRENCE.csv`, `condition_concept_id` should change from
-`0` to `317009` (Asthma).
+`0` to `317009` (Asthma) for all three patients. The separate
+[omop-csv-validator](https://github.com/CNAG-Biomedical-Informatics/omop-csv-validator)
+checks the exported columns and data types, not whether the diagnosis is correct.
 
 For installation and written instructions, see the
 [Desktop guide](graphical-interface). The [mapping guide](mapping-files) and

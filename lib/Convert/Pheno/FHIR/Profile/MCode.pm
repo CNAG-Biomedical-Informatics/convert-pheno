@@ -17,7 +17,7 @@ our @EXPORT_OK = qw(
 );
 
 my $CANONICAL = 'http://hl7.org/fhir/us/mcode';
-my $VERSION   = '4.0.0';
+my $MCODE_VERSION = '4.0.0';
 my $PROFILE_PREFIX = "$CANONICAL/StructureDefinition/";
 
 sub has_profile {
@@ -89,7 +89,7 @@ sub detected_profile_metadata {
     return unless keys %profiles;
     return {
         canonical       => $CANONICAL,
-        supportedVersion => $VERSION,
+        supportedVersion => $MCODE_VERSION,
         detectedProfiles => [ sort keys %profiles ],
     };
 }
@@ -99,7 +99,7 @@ sub _supported_profile_identity {
     return if !defined $profile || ref($profile);
 
     my ( $canonical, $version ) = split /\|/, $profile, 2;
-    return if defined $version && $version ne $VERSION;
+    return if defined $version && $version ne $MCODE_VERSION;
     return $canonical;
 }
 
