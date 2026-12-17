@@ -36,7 +36,7 @@ export default function Home() {
                 <Link className={styles.action} to="/use-as-a-command-line-interface">
                   Command-Line Interface
                 </Link>
-                <Link className={styles.action} to="/graphical-interface#install">
+                <Link className={styles.action} to="/download-and-installation#desktop-application">
                   Desktop App
                 </Link>
               </div>

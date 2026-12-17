@@ -32,6 +32,11 @@ const sidebars: SidebarsConfig = {
       },
       items: [
         {
+          type: 'link',
+          href: '/download-and-installation?interface=desktop#desktop-application',
+          label: 'Desktop Application',
+        },
+        {
           type: 'category',
           label: 'Command-Line Interface',
           items: [
@@ -47,11 +52,6 @@ const sidebars: SidebarsConfig = {
             },
           ],
         },
-        {
-          type: 'doc',
-          id: 'graphical-interface',
-          label: 'Desktop Application',
-        },
       ],
     },
     {
@@ -60,13 +60,13 @@ const sidebars: SidebarsConfig = {
       items: [
         {
           type: 'doc',
-          id: 'use-as-a-command-line-interface',
-          label: 'Command-Line Interface',
+          id: 'graphical-interface',
+          label: 'Desktop Application',
         },
         {
           type: 'doc',
-          id: 'graphical-interface',
-          label: 'Desktop Application',
+          id: 'use-as-a-command-line-interface',
+          label: 'Command-Line Interface',
         },
         {
           type: 'link',

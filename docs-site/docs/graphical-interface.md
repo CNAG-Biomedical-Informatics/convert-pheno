@@ -4,14 +4,20 @@ title: Desktop Application
 slug: /graphical-interface
 ---
 
-import Tabs from '@theme/Tabs';
-import TabItem from '@theme/TabItem';
-
 Convert files locally with the **same core engine as the CLI**. Available from
 Convert-Pheno 0.35. Participant data stays on your computer.
 
-[Install Desktop](#install) or try the example below. You can also watch the
-[video tutorials](video-tutorials).
+import Link from '@docusaurus/Link';
+
+<div id="install">
+  Install Desktop for{' '}
+  <Link id="macos" to="/download-and-installation?platform=macos#desktop-application">macOS</Link>,{' '}
+  <Link id="windows" to="/download-and-installation?platform=windows#desktop-application">Windows</Link> or{' '}
+  <Link id="linux" to="/download-and-installation?platform=linux#desktop-application">Linux</Link>.{' '}
+  <Link id="update-or-uninstall-desktop" to="/download-and-installation#update-or-uninstall-desktop">Update or uninstall Desktop</Link>.
+</div>
+
+Follow the example below or watch the [video tutorials](video-tutorials).
 
 ## First conversion
 
@@ -41,117 +47,6 @@ that conversion. Use **Browse...** for each required file.
 
 Select a file under **Sources** to inspect it. Select a previous run under
 **Runs** to see its results. **Conversion** takes you back to the current setup.
-
-## Install
-
-Download the installer for your operating system and processor from
-[GitHub Releases](https://github.com/CNAG-Biomedical-Informatics/convert-pheno/releases).
-The engine and runtime are included; no separate CPAN or Node.js installation is needed.
-
-<Tabs defaultValue="macos">
-<TabItem value="macos" label="macOS">
-
-### macOS
-
-Choose the Apple Silicon or Intel DMG to match **About This Mac**. Drag
-**Convert-Pheno** into **Applications**, then launch it there.
-
-:::warning[First launch on macOS]
-The macOS build is not Apple-notarized. If macOS blocks its first launch, open
-**System Settings > Privacy & Security** and approve the application using
-**Open Anyway** after attempting to open it.
-:::
-
-</TabItem>
-<TabItem value="windows" label="Windows">
-
-### Windows
-
-Download and run `convert-pheno-windows-x86_64-setup.exe`,
-then open Convert-Pheno from the Start menu. An unsigned installer may trigger
-SmartScreen; check the download source before selecting **More info > Run anyway**.
-
-</TabItem>
-<TabItem value="linux" label="Linux">
-
-### Linux
-
-Choose `linux-x86_64` for Intel/AMD or `linux-aarch64` for ARM64. For example:
-
-```bash
-chmod +x convert-pheno-linux-x86_64.AppImage
-./convert-pheno-linux-x86_64.AppImage
-```
-
-:::warning[Older Linux systems]
-Build baselines are Ubuntu 22.04 for x86_64 and Ubuntu 24.04 for ARM64.
-AppImages still depend on the host's glibc. If an older installation reports
-`GLIBC_x.xx not found`, use a compatible OS or the
-[containerized CLI](download-and-installation/docker-based).
-Do not replace system glibc manually.
-:::
-
-</TabItem>
-</Tabs>
-
-<details className="alert alert--info">
-<summary><strong>Optional checksum verification</strong></summary>
-
-Download `SHA256SUMS` from the same release as the installer. Run the command
-for your platform, replacing `FILE` with the installer filename:
-
-| Platform | Command |
-|---|---|
-| Linux | `sha256sum FILE` |
-| macOS | `shasum -a 256 FILE` |
-| Windows PowerShell | `Get-FileHash FILE -Algorithm SHA256` |
-
-Compare the result with the matching filename in `SHA256SUMS`. Checksums detect
-damaged or changed downloads; they do not replace code signing.
-
-</details>
-
-<details className="alert alert--info">
-<summary><strong>Where Desktop stores application data</strong></summary>
-
-Convert-Pheno Desktop stores run history, generated outputs, its engine log,
-settings, and the default resource folder separately from the application:
-
-- **Linux:** `~/.local/share/org.cnag.convert-pheno/` (or `$XDG_DATA_HOME/org.cnag.convert-pheno/` when configured)
-- **macOS:** `~/Library/Application Support/org.cnag.convert-pheno/`
-- **Windows:** `%LOCALAPPDATA%\org.cnag.convert-pheno\`
-
-If you choose another resource folder, `ohdsi.db` is stored there instead.
-Saved `.cpheno` projects and their `.cpheno.data` folders stay in the location
-you choose. Original input files remain external and are not modified. Quit the
-app before manually removing its application-data folder.
-
-</details>
-
-### Update or uninstall Desktop
-
-Quit Convert-Pheno before updating. Replace the app in **Applications** on
-macOS, run the newer setup executable on Windows, or replace the AppImage on
-Linux.
-
-To uninstall, delete the AppImage on Linux, remove Convert-Pheno from
-**Applications** on macOS, or run the Convert-Pheno uninstaller from the Windows
-Start menu or **Settings > Apps > Installed apps**.
-
-On Windows, the uninstaller asks whether to **Delete app data**. Leave this
-unchecked to preserve settings and run history for a later reinstall. Select it
-only when you also want to remove generated outputs and resources in
-`%LOCALAPPDATA%\org.cnag.convert-pheno\`. The separately selected resource
-folder, saved projects, and original inputs are not removed.
-
-On Linux and macOS, uninstalling the application leaves the application-data
-folder listed above in place. Delete it manually only when you also want to
-reset local settings and history.
-
-:::caution[Save before removing application data]
-Deleting application data permanently removes its local run history and
-application-managed outputs. Save projects and copy required outputs first.
-:::
 
 ## Projects
 

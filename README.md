@@ -32,7 +32,7 @@
 
 ## Desktop Application
 
-[Install Desktop](https://cnag-biomedical-informatics.github.io/convert-pheno/graphical-interface#install)
+[Install Desktop](https://cnag-biomedical-informatics.github.io/convert-pheno/download-and-installation#desktop-application)
 on macOS, Windows or Linux. Conversions run locally. No separate CLI installation is needed.
 
 Try the example shown above:
