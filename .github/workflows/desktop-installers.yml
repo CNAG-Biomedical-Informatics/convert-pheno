@@ -276,7 +276,7 @@ jobs:
           "$hash  $(Split-Path $download -Leaf)" | Set-Content "$download.sha256" -Encoding ascii
           Get-AuthenticodeSignature $download | Format-List Status, StatusMessage
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: convert-pheno-${{ matrix.artifact }}-test
           path: |
@@ -297,7 +297,7 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/download-artifact@v5
+      - uses: actions/download-artifact@v7
         with:
           pattern: convert-pheno-*-test
           path: release-assets

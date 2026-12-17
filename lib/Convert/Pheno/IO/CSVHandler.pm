@@ -67,6 +67,15 @@ sub read_mapping_file {
     return $data_mapping_file;
 }
 
+sub _open_sql_dump {
+    my ($path) = @_;
+    return open_filehandle( $path, 'r' ) if $path =~ /\.gz$/;
+    # Windows newline translation can shift COPY offsets between tell and
+    # seek. Keep the same byte positions in both passes and trim CRLF below.
+    open my $fh, '<:raw:encoding(UTF-8)', $path;
+    return $fh;
+}
+
 sub read_sqldump {
     my $arg      = shift;
     my $filepath = $arg->{in};
@@ -92,7 +101,7 @@ sub read_sqldump {
     say "Reading the SQL dump...\n" if $self->{verbose};
 
     # Start reading the SQL dump
-    my $fh = open_filehandle( $filepath, 'r' );
+    my $fh = _open_sql_dump($filepath);
 
     # Determine the print interval based on file size
     my $print_interval = get_print_interval($filepath);
@@ -165,7 +174,7 @@ sub read_sqldump {
         # Loading the data if $switch
         if ($switch) {
 
-            chomp $line;
+            $line =~ s/\r?\n\z//;
 
             # Order matters. We exit before loading
             if ( $local_count == $max_lines_sql || $line =~ /^\\\.$/ ) {
@@ -260,7 +269,7 @@ sub read_sqldump_stream {
     my $max_lines_sql = $self->{max_lines_sql};
 
     # Open filehandles
-    my $fh_in  = open_filehandle( $filein,  'r' );
+    my $fh_in  = _open_sql_dump($filein);
     my $fh_out =
       $entity_stream_mode ? undef : open_filehandle( $self->{out_file}, 'a' );
 
@@ -270,7 +279,7 @@ sub read_sqldump_stream {
     my @headers = _stream_table_headers( $fh_in, $table_name, $self->{_omop_stream_index} );
     my $count = 0;
     while ( @headers && defined( my $line = <$fh_in> ) ) {
-        chomp $line;
+        $line =~ s/\r?\n\z//;
         last if $line =~ /^\\\.$/;
         my $hash_slice = {};
         @{$hash_slice}{@headers} = map { dotify_and_coerce_number($_) } split /\t/, $line;

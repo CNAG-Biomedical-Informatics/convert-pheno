@@ -30,7 +30,7 @@ jobs:
           make manifest
           make dist
           sha256sum Convert-Pheno-*.tar.gz
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: cpan-distribution
           path: Convert-Pheno-*.tar.gz
@@ -65,7 +65,7 @@ jobs:
         with:
           perl-version: ${{ matrix.perl }}
           distribution: ${{ matrix.distribution }}
-      - uses: actions/download-artifact@v5
+      - uses: actions/download-artifact@v7
         with:
           name: cpan-distribution
           path: distribution
@@ -93,7 +93,7 @@ jobs:
           cpanm --verbose --configure-timeout 300 distribution/Convert-Pheno-*.tar.gz
       - name: Preserve dependency and distribution logs
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: cpan-logs-${{ matrix.os }}-${{ matrix.perl }}
           path: ${{ runner.temp }}/cpanm/work/**/build.log

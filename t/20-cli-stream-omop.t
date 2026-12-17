@@ -100,15 +100,16 @@ subtest 'SQL streaming keeps requested order and per-table limits' => sub {
       'COPY test.concept (concept_id, concept_name, concept_code, vocabulary_id) FROM stdin;',
       "8532\tFemale\tF\tGender", '\.', '';
 
-    for my $suffix (qw(.sql .sql.gz)) {
+    for my $suffix (qw(.sql .sql.gz .crlf.sql .crlf.sql.gz)) {
+        my $bytes = $suffix =~ /crlf/ ? $dump =~ s/\n/\r\n/gr : $dump;
         my $in  = temp_output_file( suffix => $suffix, dir => $tmpdir );
         my $out = temp_output_file( dir => $tmpdir );
-        if ( $suffix eq '.sql.gz' ) {
-            gzip \$dump => $in or die $GzipError;
+        if ( $suffix =~ /\.gz$/ ) {
+            gzip \$bytes => $in or die $GzipError;
         }
         else {
             open my $fh, '>:raw', $in or die $!;
-            print {$fh} $dump;
+            print {$fh} $bytes;
             close $fh or die $!;
         }
         my ( $status, $message ) = run_cli(
