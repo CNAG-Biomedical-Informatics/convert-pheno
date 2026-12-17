@@ -1,0 +1,29 @@
+mappingVersion: 2
+source:
+  profile: csv
+target:
+  model: beacon
+  schemaVersion: '2.0.0'
+defaults:
+  ontology: ncit
+project:
+  id: fictional-audit-tutorial
+  version: '1'
+records: {}
+beacon:
+  individuals:
+    id:
+      sourceFields: [PatientId]
+      primaryKey: PatientId
+    sex:
+      sourceField: Sex
+      query: { from: value }
+    diseases:
+      rules:
+        - sourceField: Diagnosis
+          when: { nonEmpty: true }
+          diseaseCode:
+            query:
+              from: value
+              aliases:
+                Ashtma: Asthma

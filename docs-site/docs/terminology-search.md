@@ -3,34 +3,28 @@ title: Terminology Search
 sidebar_label: Terminology Search
 ---
 
-Convert-Pheno searches a bundled terminology database only when a mapping rule
-requests it. The search compares text; it does not determine whether two
-clinical concepts are semantically equivalent.
-
-For most conversions, start with `exact`, write a terminology audit, and add
-reviewed aliases for source values that do not resolve.
+If you have labels, start with `exact`. If you already have ontology codes,
+look them up by ID. A match tells you what the database contains. Check
+that it means the same thing as the source value.
 
 ## Recommended Workflow
 
-1. Run the conversion with `--term-audit terminology.tsv`.
-2. Check unresolved terms and suggested replacements in `review_action`.
-3. If the intended database label is known, add it as an alias in the mapping
-   file and run again.
-4. Use `mixed` or `fuzzy` only when reviewed aliases are not practical.
-5. Treat every similarity match as a proposed lexical match that still needs
-   domain review.
+1. Try a sample in Desktop or run the CLI with `--term-audit terminology.tsv`.
+2. Review distinct values. Look up unfamiliar codes and check suggested matches.
+3. Edit the mapping, not the source file. Run again and check the results.
+4. For repeat runs, save reviewed ID and label pairs in `terms`, or look up
+   approved IDs if you want labels from the installed database.
 
 ## What Is Searched
 
-Mapping rules can resolve terminology in three ways:
+| Mapping rule | What happens during conversion |
+| --- | --- |
+| `term` | Use one ID and label for every row selected by the rule |
+| `terms` | Use the saved pair for each listed value, before any query |
+| `query: {from: value, column: id}` | Match an identifier exactly and read the database label |
+| `query: {from: value}` | Search labels using `--search`. This is the same as `column: label` |
 
-- A configured `term` or `terms` entry is used directly and does not search a
-  database.
-- An `id` or OMOP `concept_id` is always looked up exactly. The database
-  supplies the canonical label.
-- A label `query` uses the selected `--search` mode.
-
-An alias translates a source value into the reviewed database label to query:
+For example, this SDTM rule translates one local code before looking up its label:
 
 ```yaml
 terminology:
@@ -41,13 +35,25 @@ terminology:
         MILD_GRADE: Mild
 ```
 
-Here, `MILD_GRADE` is a local source value and `Mild` is the reviewed label
-searched in the terminology database. The `aliases` object is selective, not
-an exhaustive list of allowed values: an unlisted value such as `SEVERE` is
-queried using its original source label. Searches are case-insensitive, so an
-alias that changes only capitalization would be unnecessary. Add an alias only
-when the source text and intended database label genuinely differ. See
-[Mapping Files](mapping-files) for direct terms and complete rule syntax.
+Only `MILD_GRADE` changes. An unlisted value such as `SEVERE` is searched
+as written. Label search ignores case. See [Mapping Files](mapping-files#from-search-to-a-reviewed-mapping)
+for the same diagnosis mapped by label, by ID and by direct assignment.
+
+<details>
+<summary>Which identifiers can I use?</summary>
+
+- Select the database with `ontology`. NCIT accepts `C28397` or `NCIT:C28397`.
+  HPO uses `HP:`, and CDISC uses `NCIT:`. Quote codes such as `'0001250'`
+  in YAML to keep leading zeros.
+- For OHDSI, supply the vocabulary and code, for example `SNOMED:195967001`,
+  not the numeric OMOP `concept_id`. Install `ohdsi.db` in Desktop or use
+  `--ohdsi-db` on the CLI.
+- With `from: value`, a REDCap ID query uses the stored code rather than the
+  dictionary label. An alias can translate the displayed label or code first.
+- ID queries never try similar spellings. Check the audit for missing codes,
+  incorrect prefixes and IDs with conflicting labels.
+
+</details>
 
 ## Choose a Search Mode
 
@@ -256,16 +262,10 @@ confidence.
 
 ## Correct a Result
 
-When the source value and intended concept are known, prefer a mapping-file
-change over repeatedly lowering the global threshold:
-
-- Add an alias when the database already contains the intended label.
-- Add a direct `term` or `terms` entry when the identifier and label have been
-  curated.
-- Keep the fallback when no justified terminology mapping exists.
-
-This makes the decision reproducible and prevents one permissive search setting
-from affecting unrelated fields.
+Correct a single value with an alias or a reviewed `terms` entry rather
+than lowering the threshold for every field. If no concept fits, leave the
+fallback for review. On routes to OMOP, saving a Beacon term does not skip
+the separate [OMOP concept lookup](bff2omop).
 
 <details>
 <summary>Scoring formulas and worked NCIT example</summary>

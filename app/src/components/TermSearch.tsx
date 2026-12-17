@@ -10,7 +10,11 @@ import PaneHeader from './PaneHeader'
 
 export type TermSearchRequest = {
   database: string; query?: string; column?: LookupColumn
-  edit?: {description: string; apply: (label:string)=>void}
+  edit?: {
+    description: string
+    apply: (value:string)=>void
+    saveTerm?: (term:{id:string;label:string})=>void
+  }
 }
 
 function conceptStatus(term: Term) {
@@ -37,7 +41,7 @@ export function TerminologyPane({request={database:'all',column:'id'}, onClose, 
   const [query,setQuery] = useState(request.query || '')
   const [result,setResult] = useState<LookupResults>()
   const input = useRef<HTMLInputElement>(null)
-  const [candidate,setCandidate] = useState('')
+  const [candidate,setCandidate] = useState<{value:string; label?:string}>()
   const [busy,setBusy] = useState(false)
   const [problem,setProblem] = useState('')
   const [resourceError,setResourceError] = useState('')
@@ -58,8 +62,10 @@ export function TerminologyPane({request={database:'all',column:'id'}, onClose, 
   const databases = selection ? available.filter(id=>selection.includes(id)) : available
   const database = databases.length===1 ? databases[0] : undefined
   const edit = database === request.database ? request.edit : undefined
+  // The lookup mode in this pane is independent of the mapping rule.
+  const useId = request.column === 'id'
   const showConcept = database === 'ohdsi' || result?.rows.some(row=>row.database==='ohdsi')
-  function reset() {setProblem('');setCandidate('');setResult(undefined)}
+  function reset() {setProblem('');setCandidate(undefined);setResult(undefined)}
   function chooseDatabases(next?: string[]) {
     setSelection(next)
     if (column==='concept_id' && !(next?.length===1 && next[0]==='ohdsi')) setColumn('id')
@@ -85,7 +91,7 @@ export function TerminologyPane({request={database:'all',column:'id'}, onClose, 
         {database==='ohdsi' && <option value="concept_id">OMOP concept ID</option>}
       </select></label>
       <label>Search text<input ref={input} type="search" maxLength={256} readOnly={busy} value={query} onChange={event=>{setQuery(event.target.value);reset()}}
-        placeholder={column==='label'?'e.g. asthma':column==='id'?'Code without prefix':'Numeric ID'}/></label>
+        placeholder={column==='label'?'e.g. asthma':column==='id'?'Code or prefix:code':'Numeric ID'}/></label>
       <button className="primary" disabled={!databases.length || !query.trim() || busy}><Search/>{busy?'Searching...':'Search'}</button>
     </form>
     {resources && !databases.length && <p role="alert">{available.length && !selection?.length ? 'Select at least one database.' : 'Database not installed. Check Resources.'}</p>}
@@ -128,12 +134,23 @@ export function TerminologyPane({request={database:'all',column:'id'}, onClose, 
             <td>{term.domain_id}</td>
             <td title={statusHints[conceptStatus(term)]}>{conceptStatus(term)}</td>
           </>}
-          {edit && <td><button disabled={result.rows.filter(other=>other.term.label.toLowerCase()===term.label.toLowerCase()).length>1} onClick={()=>setCandidate(term.label)}>Use label</button></td>}
+          {edit && <td><span>
+            <button disabled={useId ? !term.curie : result.rows.filter(other=>other.term.label.toLowerCase()===term.label.toLowerCase()).length>1}
+              onClick={()=>setCandidate({value:useId ? term.curie! : term.label})}>{useId?'Use ID':'Use label'}</button>
+            {edit.saveTerm && term.curie && <button onClick={()=>setCandidate({value:term.curie!,label:term.label})}>Save term</button>}
+          </span></td>}
         </tr>}/>
       {candidate && edit && <div className="term-confirm">
-        <p>{edit.description} <ArrowRight/><strong>{candidate}</strong></p>
-        <small>This changes the search text, not the term ID. Test the sample to check the result.</small>
-        <button className="primary" onClick={()=>{try {edit.apply(candidate);onClose()} catch (error) {setProblem((error as Error).message)}}}>Apply to draft</button>
+        <p>{edit.description} <ArrowRight/><strong>{candidate.value}{candidate.label && ' · '+candidate.label}</strong></p>
+        <small>{candidate.label ? 'Use this ID and label without searching for this value. Other values keep their rules.'
+          : useId ? 'Look up this exact ID and read its label from the database.' : 'Search for this label. Test the sample to check the result.'}</small>
+        <button className="primary" onClick={()=>{
+          try {
+            if (candidate.label && edit.saveTerm) edit.saveTerm({id:candidate.value,label:candidate.label})
+            else edit.apply(candidate.value)
+            onClose()
+          } catch (error) {setProblem((error as Error).message)}
+        }}>Apply to draft</button>
       </div>}
     </>}
   </section>

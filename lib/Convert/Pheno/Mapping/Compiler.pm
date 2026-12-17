@@ -15,6 +15,7 @@ our @EXPORT_OK = qw(
   compile_mapping
   is_metadata_profile
   load_mapping_document
+  mapping_uses_ohdsi
 );
 
 use constant MAPPING_VERSION       => 2;
@@ -135,6 +136,36 @@ sub _compile_sdtm_mapping {
           _normalize_term_target( $compiled->{terminology}{$field} );
     }
     return $compiled;
+}
+
+sub mapping_uses_ohdsi {
+    my ($mapping) = @_;
+    return 0 unless $mapping;
+    return _queries_ohdsi(
+        $mapping->{terminology} // $mapping->{beacon},
+        $mapping->{defaults}{ontology} // q{},
+    );
+}
+
+# Inspect compiled rules, after collection defaults have been applied. Direct
+# assignments and values in alias dictionaries do not require a connection.
+sub _queries_ohdsi {
+    my ( $node, $default ) = @_;
+    if ( ref($node) eq 'HASH' ) {
+        return 0 if exists $node->{term};
+        return ( $node->{ontology} // $default ) eq 'ohdsi'
+          if exists $node->{query};
+        for my $key ( keys %$node ) {
+            next if $key eq 'terms';
+            return 1 if _queries_ohdsi( $node->{$key}, $default );
+        }
+    }
+    elsif ( ref($node) eq 'ARRAY' ) {
+        for my $item (@$node) {
+            return 1 if _queries_ohdsi( $item, $default );
+        }
+    }
+    return 0;
 }
 
 sub _compile_authoring_mapping {
@@ -290,6 +321,18 @@ sub _deep_merge {
             && ref( $overrides->{$key} ) eq 'HASH'
           )
         {
+            # A fixed query replaces a dynamic one. Aliases for labels must
+            # not become identifier aliases when a rule switches columns.
+            if ( $key eq 'query' ) {
+                my ( $base, $rule ) = ( $merged->{$key}, $overrides->{$key} );
+                if ( exists $base->{literal} || exists $rule->{literal}
+                    || ( exists $rule->{column}
+                        && $rule->{column} ne ( $base->{column} // 'label' ) ) )
+                {
+                    $merged->{$key} = _clone($rule);
+                    next;
+                }
+            }
             $merged->{$key} = _deep_merge(
                 $merged->{$key},
                 $overrides->{$key},

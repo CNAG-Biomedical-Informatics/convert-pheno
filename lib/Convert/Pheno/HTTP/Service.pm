@@ -15,6 +15,7 @@ use DBD::SQLite::Constants qw(SQLITE_OPEN_READONLY);
 
 use Convert::Pheno;
 use Convert::Pheno::DB::Bundle qw(bundle_manifest bundled_database_path);
+use Convert::Pheno::DB::SQLite qw(identifier_predicate identifier_bindings identifier_curie);
 use Convert::Pheno::Execution::Files qw(execute_file_conversion);
 use Convert::Pheno::IO::CSVHandler qw(get_headers);
 use Convert::Pheno::OMOP::Definitions qw($omop_headers @omop_supported_tables);
@@ -68,6 +69,10 @@ sub search_terms {
     _throw(503, 'resource_error', 'The selected database could not be queried') unless $rows;
     my $more = @$rows > 25;
     pop @$rows if $more;
+    for my $row (@$rows) {
+        my $curie = identifier_curie( $db, $row->{id}, $row->{vocabulary_id} );
+        $row->{curie} = $curie if defined $curie;
+    }
     return { database => $db, rows => $rows, truncated => $more ? JSON::XS::true : JSON::XS::false };
 }
 
@@ -88,6 +93,7 @@ sub _inspect_terms {
             push @fields, grep { $columns{$_} } qw(concept_id vocabulary_id domain_id concept_class_id standard_concept valid_start_date valid_end_date invalid_reason);
         }
         my $where = $column eq 'concept_id' ? 'concept_id = ?' : 'id = ? COLLATE NOCASE';
+        my @bindings;
         if ($column eq 'label') {
             # Treat user-entered wildcards literally. The NOCASE index can
             # serve the prefix range and the ordering, even for large OHDSI.
@@ -95,7 +101,18 @@ sub _inspect_terms {
             $query .= '%';
             $where = q{label LIKE ? ESCAPE '!' ORDER BY label COLLATE NOCASE};
         }
-        $rows = $dbh->selectall_arrayref('SELECT '.join(', ', @fields)." FROM $table WHERE $where LIMIT 26", {Slice => {}}, $query);
+        # A bare OHDSI code may be explored across vocabularies, but a
+        # qualified ID from the audit must only show its own vocabulary.
+        if ($column eq 'id' && $query =~ /:/) {
+            $where = identifier_predicate($db);
+            @bindings = identifier_bindings($db, $query);
+        }
+        else {
+            @bindings = ($query);
+        }
+        $rows = @bindings
+          ? $dbh->selectall_arrayref('SELECT '.join(', ', @fields)." FROM $table WHERE $where LIMIT 26", {Slice => {}}, @bindings)
+          : [];
         1;
     };
     $dbh->disconnect if $dbh;
@@ -368,6 +385,10 @@ sub _execute_arguments {
     if ( $resource_paths->{ohdsi} ) {
         $arguments->{ohdsi_db} = 1;
         $arguments->{path_to_ohdsi_db} = dirname( $resource_paths->{ohdsi} );
+    }
+    elsif ( $arguments->{mapping_file} ) {
+        my ( $installed, undef, $paths ) = _availability( ['ohdsi'], $metadata );
+        $arguments->{path_to_ohdsi_db} = dirname( $paths->{ohdsi} ) if $installed;
     }
     if ( $spec->{source} eq 'omop' && !$delivery->{native} ) {
         $arguments->{max_archive_uncompressed_bytes} =

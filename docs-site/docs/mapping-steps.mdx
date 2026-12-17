@@ -421,9 +421,8 @@ If the input files contain ontology terms, the **ontologies will be preserved** 
 
 **Terminology search**
    
-For input types that do not contain ontology identifiers, such as `CSV`,
-_REDCap_, and _CDISC-ODM_, mapping rules can search bundled terminology
-databases. The data owner controls which source fields and labels are queried.
+For CSV, REDCap and CDISC-ODM, a [mapping rule](mapping-files#from-search-to-a-reviewed-mapping)
+can supply a reviewed term or search a local database by label or exact ID.
 Supported databases include:
   
 * [Athena-OHDSI](https://athena.ohdsi.org/search-terms/start) standardized vocabulary, which includes multiple terminologies, such as _SNOMED, RxNorm or LOINC_
@@ -435,7 +434,7 @@ Supported databases include:
 
 Dataset-JSON and Dataset-XML have a built-in structural SDTM mapping. Their
 optional compact mapping file controls terminology only: direct terms,
-reviewed label queries, and aliases. Supported NCI identifiers in Define-XML
+label or ID queries, and aliases. Supported NCI identifiers in Define-XML
 are resolved exactly. Values that remain unresolved use a source-derived
 `CDISC:` identifier. See [Dataset-JSON to BFF](datasetjson2bff) and
 [Dataset-XML to BFF](datasetxml2bff).

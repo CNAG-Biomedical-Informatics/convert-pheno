@@ -51,7 +51,7 @@ export type Preview = { text: string; data?: unknown; truncated: boolean; kind?:
 export type Resource = { id: string; installed: boolean; bundled: boolean; contentVersion: string; byteSize?: number; source?: string }
 export type ConceptLookup = { state: 'found' | 'not_found' | 'not_assigned' | 'unavailable'; message?: string; database?: string; concept?: Record<string, string | number | null> }
 export type Term = {
-  id: string; label: string; concept_id?: number; vocabulary_id?: string; domain_id?: string
+  id: string; label: string; curie?: string; concept_id?: number; vocabulary_id?: string; domain_id?: string
   standard_concept?: string; invalid_reason?: string
 }
 export type TermSearchResult = { database: string; rows: Term[]; truncated: boolean }

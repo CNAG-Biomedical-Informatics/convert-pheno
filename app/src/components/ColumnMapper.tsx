@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowRight, ArrowRightLeft, Braces, Check, ChevronDown, Columns3, Combine, Database, FilePlus2, GitBranch, ListFilter, Search, Table2, X } from 'lucide-react'
 import { changeColumn, columnTracks, type ColumnTrack, type Link } from '../mappingColumns'
-import { assignColumn, starterMapping, type TableSource } from '../mappingEdits'
+import { assignColumn, starterMapping, type QueryColumn, type TableSource } from '../mappingEdits'
 import { profileField, type Sample } from '../sample'
 import { ACTIONABLE } from '../terminology'
 import type { MappingTestResult, TerminologyAuditRow } from '../types'
@@ -48,7 +48,10 @@ function via(link: Link) {
   if (link.kind === 'identifier') return link.also.length ? 'Combine columns' : 'Use as ID'
   if (link.kind === 'term') {
     const lookup = link.lookups[0]
+    if (!lookup) return link.assignments.length === 1 && link.assignments[0].kind === 'term' ? 'Fixed term' : 'Reviewed terms'
+    if (link.assignments.length) return 'Terms + lookup'
     if (link.lookups.length > 1) return 'Multiple terms'
+    if (lookup.column === 'id') return lookup.ontology ? 'ID in '+lookup.ontology+'.db' : 'Exact ID'
     return lookup.ontology ? 'Search '+lookup.ontology+'.db' : 'Database lookup'
   }
   return 'Read value'
@@ -71,7 +74,7 @@ function ColumnLane({track,selected,choose,review}: {track: ColumnTrack; selecte
     <span className="track-middle">
       <Cable/>
       <span className="track-effect">{!track.present ? <><ListFilter/>Not in file</> : !link ? 'No rule'
-        : <>{link.kind === 'term' ? <Search/> : link.kind === 'identifier' ? <Combine/> : <ArrowRight/>}{via(link)}</>}</span>
+        : <>{link.lookups.length ? <Search/> : link.assignments.length ? <Check/> : link.kind === 'identifier' ? <Combine/> : <ArrowRight/>}{via(link)}</>}</span>
       <Cable/>
     </span>
     <span className="track-target"><span title={link?.target}>{link ? destination(link) : 'Connect a field'}</span>
@@ -81,9 +84,10 @@ function ColumnLane({track,selected,choose,review}: {track: ColumnTrack; selecte
   </button>
 }
 
-function ConnectField({onConnect,disabled}: {onConnect:(property:string,ontology:string)=>void;disabled:boolean}) {
+function ConnectField({onConnect,disabled}: {onConnect:(property:string,ontology:string,column:QueryColumn)=>void;disabled:boolean}) {
   const [property,setProperty] = useState('')
   const [ontology,setOntology] = useState('ncit')
+  const [column,setColumn] = useState<QueryColumn>('label')
   return <div className="connect-field">
     <label>Beacon field<select disabled={disabled} value={property} onChange={event => {
       setProperty(event.target.value)
@@ -95,10 +99,13 @@ function ConnectField({onConnect,disabled}: {onConnect:(property:string,ontology
       <option value="diseases">diseases · diseaseCode</option>
       <option value="phenotypicFeatures">phenotypicFeatures · featureType</option>
     </select></label>
-    <label>Look up each label in<select disabled={disabled} value={ontology} onChange={event=>setOntology(event.target.value)}>
+    <label>Database<select disabled={disabled} value={ontology} onChange={event=>setOntology(event.target.value)}>
       {['ncit','hpo','icd10','cdisc'].map(id=><option key={id} value={id}>{id.toUpperCase()}</option>)}
     </select></label>
-    <button className="primary" disabled={disabled || !property} onClick={()=>onConnect(property,ontology)}><GitBranch/>Connect</button>
+    <label>Match by<select disabled={disabled} value={column} onChange={event=>setColumn(event.target.value as QueryColumn)}>
+      <option value="label">Label</option><option value="id">Exact ID</option>
+    </select></label>
+    <button className="primary" disabled={disabled || !property} onClick={()=>onConnect(property,ontology,column)}><GitBranch/>Connect</button>
   </div>
 }
 
@@ -132,8 +139,13 @@ function LinkDetails({track, sample, value, disabled, onYaml, onDetails, onSelec
         {link.kind === 'record' && <p>Used in the record settings, not as a separate Beacon field.</p>}
         {link.condition && <p>Only when {link.condition}.</p>}
         {link.optional && <p>Optional column.</p>}
+        {link.assignments.map(item=><div key={JSON.stringify(item.path)} className="mapping-lookup">
+          <Check/><span>{item.target.split('.').at(-1)}: {item.kind === 'term'
+            ? 'use the same term for every matching row'
+            : 'use the saved ID and label for each listed value'}</span>
+        </div>)}
         {link.lookups.map(query=><div key={JSON.stringify(query.path)} className="mapping-lookup">
-          <Database/><span>{query.target.split('.').at(-1)}: search {query.ontology ? query.ontology+'.db' : 'the local database'} for {query.literal ? '“'+query.literal+'”' : query.from === 'field' ? 'the column name' : query.from === 'fieldNote' ? 'the field note' : 'each source label'}{Object.keys(query.aliases).length>0 && ' or its alias'}{query.shared && ' · shared rule'}</span>
+          <Database/><span>{query.target.split('.').at(-1)}: {query.reviewed.length > 0 && 'for unlisted values, '}search {query.ontology ? query.ontology+'.db' : 'the local database'}{query.column==='id' && ' by exact ID'} for {query.literal ? '“'+query.literal+'”' : query.from === 'field' ? 'the column name' : query.from === 'fieldNote' ? 'the field note' : query.column==='id' ? 'each code' : 'each source label'}{Object.keys(query.aliases).length>0 && ' or its alias'}{query.shared && ' · shared rule'}</span>
         </div>)}
         {!editing && track.present ? <button className="change-source" disabled={disabled} onClick={()=>setEditing(true)}><ArrowRightLeft/>Change source</button>
         : <label className="change-column">Read from<select disabled={disabled} value={track.name} onChange={event=>select(event.target.value)}>
@@ -141,7 +153,7 @@ function LinkDetails({track, sample, value, disabled, onYaml, onDetails, onSelec
           {sample.fields.map(name=><option key={name}>{name}</option>)}
         </select></label>}
       </>}
-      {!link && <ConnectField disabled={disabled} onConnect={(property,ontology)=>change(()=>assignColumn(value,track.name,property,ontology),track.name)}/>}
+      {!link && <ConnectField disabled={disabled} onConnect={(property,ontology,column)=>change(()=>assignColumn(value,track.name,property,ontology,column),track.name)}/>}
       {link && link.kind !== 'record' ? <button className="go-yaml" onClick={()=>{onSelect(track.name);onDetails()}}><GitBranch/>Rule details</button> : <button className="go-yaml" onClick={onYaml}><Braces/>Edit in YAML</button>}
     </section>
   </div>

@@ -177,7 +177,7 @@
             "required": ["from", "aliases"],
             "properties": {
               "from": { "enum": ["value", "id"] },
-              "column": { "enum": ["label", "id"], "default": "label" },
+              "column": { "$ref": "#/$defs/queryColumn" },
               "aliases": {
                 "type": "object",
                 "minProperties": 1,
@@ -210,12 +210,18 @@
         "label": { "$ref": "#/$defs/nonEmptyString" }
       }
     },
+    "queryColumn": {
+      "enum": ["label", "id"],
+      "default": "label",
+      "description": "Match labels using the selected search mode, or look up identifiers exactly."
+    },
     "dynamicQuery": {
       "type": "object",
       "additionalProperties": false,
       "required": ["from"],
       "properties": {
         "from": { "enum": ["field", "value", "fieldNote"] },
+        "column": { "$ref": "#/$defs/queryColumn" },
         "aliases": {
           "type": "object",
           "additionalProperties": { "$ref": "#/$defs/nonEmptyString" }
@@ -225,7 +231,16 @@
     "query": {
       "oneOf": [
         { "$ref": "#/$defs/nonEmptyString" },
-        { "$ref": "#/$defs/dynamicQuery" }
+        { "$ref": "#/$defs/dynamicQuery" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["literal", "column"],
+          "properties": {
+            "literal": { "$ref": "#/$defs/nonEmptyString" },
+            "column": { "$ref": "#/$defs/queryColumn" }
+          }
+        }
       ]
     },
     "termTarget": {

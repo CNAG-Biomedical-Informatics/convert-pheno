@@ -4,3 +4,4 @@ node_modules
 static/examples/bff-individuals.json
 static/examples/pxf-biosamples.json
 static/examples/omop/
+static/examples/csv-to-omop.zip

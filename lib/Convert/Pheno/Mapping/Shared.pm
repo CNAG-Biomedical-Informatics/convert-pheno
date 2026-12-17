@@ -48,6 +48,8 @@ sub _term_decision_reason {
     return 'direct_mapping'
       if $status eq 'configured' || $resolution eq 'direct_term';
     return 'not_searched' if $status eq 'not_searched';
+    return 'invalid_identifier'   if $evidence->{invalid_identifier};
+    return 'identifier_ambiguous' if $evidence->{ambiguous_identifier};
     return 'score_below_threshold'
       if $status eq 'not_found'
       && defined $evidence->{best_candidate_score};
@@ -562,6 +564,9 @@ sub get_age_from_date_and_birthday {
 
 sub get_date_at_age {
     my ( $duration_iso, $birthdate_iso ) = @_;
+
+    # The missing-age placeholder is not an elapsed duration.
+    return $DEFAULT->{date} if defined $duration_iso && $duration_iso eq $DEFAULT->{duration};
 
     # BFF-to-OMOP passes year_of_birth. DateTime interprets a bare year as
     # January 1, so a whole-year age needs no calendar arithmetic or objects.

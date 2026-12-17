@@ -61,6 +61,8 @@ is( convert2boolean('maybe'), undef, 'returns undef for unknown boolean string' 
 
 is( get_age_from_date_and_birthday( { birth_day => '2000-05-03', date => '2010-05-02' } ), 'P9Y', 'computes age before birthday' );
 is( get_age_from_date_and_birthday( { birth_day => '2000-05-03', date => '2010-05-03' } ), 'P10Y', 'computes age on birthday' );
+is( get_date_at_age( 'P999Y', 1900 ), '1900-01-01', 'does not add the missing age to the default birth year' );
+is( get_date_at_age( 'P999Y', '1984-05-06' ), '1900-01-01', 'uses the default date for missing age even with a known birth date' );
 is( get_date_at_age( 'P31Y', '1984' ), '2015-01-01', 'uses January 1 when OMOP provides only a birth year' );
 is( get_date_at_age( 'P0Y', 2000 ), '2000-01-01', 'handles age zero and a numeric birth year' );
 is( get_date_at_age( 'P2Y', '2000-01-01' ), '2002-01-01', 'computes date at age for full-year duration' );

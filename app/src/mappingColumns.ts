@@ -1,16 +1,18 @@
 import { isScalar, isSeq, parseDocument } from 'yaml'
-import { patchMapping, type MappingPath } from './mappingEdits'
+import { patchMapping, type MappingPath, type QueryColumn } from './mappingEdits'
 
 type Entry = Record<string, unknown>
+type Assignment = {path: MappingPath; target: string; kind: 'term' | 'terms'}
 export type Lookup = {
   path: MappingPath
   from: string
+  column: QueryColumn
   ontology: string
   literal?: string
   aliases: Record<string, string>
   shared: boolean
   target: string
-  direct: boolean
+  reviewed: string[]
 }
 export type Link = {
   path: MappingPath
@@ -19,6 +21,7 @@ export type Link = {
   kind: 'value' | 'identifier' | 'record' | 'term' | 'missing' | 'unused'
   also: string[]
   lookups: Lookup[]
+  assignments: Assignment[]
   condition?: string
   optional?: boolean
 }
@@ -38,20 +41,26 @@ export function whenText(when: unknown) {
 
 // Describe written selectors, not evaluated results. Shared queries are shown
 // separately and cannot be changed from a single column's value editor.
-function queries(node: Entry, path: MappingPath, target: string, database: string, shared: boolean): Lookup[] {
-  const result: Lookup[] = []
+function selectors(node: Entry, path: MappingPath, target: string, database: string, shared: boolean) {
+  const lookups: Lookup[] = []
+  const assignments: Assignment[] = []
   function walk(value: Entry, at: MappingPath, name: string) {
+    if (map(value.term) || map(value.terms)) {
+      const kind = map(value.term) ? 'term' : 'terms'
+      assignments.push({path:[...at,kind], target:name, kind})
+    }
     const query = value.query
     if (field(query) || map(query)) {
       const aliases: Record<string,string> = Object.create(null)
       if (map(query) && map(query.aliases)) {
         for (const [key,label] of Object.entries(query.aliases)) if (field(label)) aliases[key] = label
       }
-      result.push({
-        path: [...at,'query'], from: map(query) ? String(query.from || '') : 'literal',
-        literal: field(query) ? query : undefined, target:name, aliases, shared,
+      lookups.push({
+        path: [...at,'query'], from: map(query) && field(query.from) ? query.from : 'literal',
+        column: map(query) && query.column === 'id' ? 'id' : 'label',
+        literal: field(query) ? query : field(query.literal) ? query.literal : undefined, target:name, aliases, shared,
         ontology: field(value.ontology) ? value.ontology : database,
-        direct: !!(value.terms || value.term),
+        reviewed: map(value.terms) ? Object.keys(value.terms) : [],
       })
     }
     for (const [key,child] of Object.entries(value)) {
@@ -61,7 +70,7 @@ function queries(node: Entry, path: MappingPath, target: string, database: strin
     }
   }
   walk(node,path,target)
-  return result
+  return {lookups, assignments}
 }
 
 export function columnTracks(text: string, columns: string[]) {
@@ -81,18 +90,17 @@ export function columnTracks(text: string, columns: string[]) {
     if (field(node.sourceField)) fields.push(node.sourceField)
     if (field(node.primaryKey) && !fields.includes(node.primaryKey)) fields.push(node.primaryKey)
     if (fields.length) {
-      const lookups = queries(node,path,target,database,false)
+      const {lookups, assignments} = selectors(node,path,target,database,false)
       if (defaults) {
-        const shared = queries(defaults,[...path.slice(0,-2),'defaults'],target,database,true)
-        for (const item of shared) {
-          const key = item.path[path.length-1]
-          if (!Object.hasOwn(node,key)) lookups.push(item)
-        }
+        const shared = selectors(defaults,[...path.slice(0,-2),'defaults'],target,database,true)
+        const inherited = (item: Lookup | Assignment) => !Object.hasOwn(node,item.path[path.length-1])
+        lookups.push(...shared.lookups.filter(inherited))
+        assignments.push(...shared.assignments.filter(inherited))
       }
       const kind = path[0] === 'records' ? 'record' : target === 'individuals.id' ? 'identifier' :
-        lookups.length ? 'term' : 'value'
+        lookups.length || assignments.length ? 'term' : 'value'
       for (const column of new Set(fields)) {
-        add({column, path, target, kind, also: fields.filter(name => name !== column), lookups,
+        add({column, path, target, kind, also: fields.filter(name => name !== column), lookups, assignments,
           condition:whenText(node.when), optional:node.optional === true})
       }
     }
@@ -117,18 +125,25 @@ export function columnTracks(text: string, columns: string[]) {
   return rows
 }
 
-export function uniqueValueQuery(links: Link[], ontology?: string) {
+export function uniqueValueQuery(links: Link[], ontology?: string, key?: string) {
   const choices = links.flatMap(link => link.lookups).filter(item => item.from === 'value' &&
     (!ontology || item.ontology === ontology))
-  if (choices.length === 1 && !choices[0].shared && !choices[0].direct) return choices[0]
+  if (choices.length !== 1 || choices[0].shared) return
+  const [query] = choices
+  if (!query.reviewed.length || (key && !query.reviewed.includes(key))) return query
 }
 
-export function changeAlias(text: string, query: Lookup, key: string, label: string) {
-  if (query.from !== 'value' || query.shared || query.direct || !key || !label.trim()) throw new Error('Edit this query in YAML.')
-  const aliases = [...query.path,'aliases']
-  return patchMapping(text, [parseDocument(text).hasIn(aliases)
-    ? {path:[...aliases,key], value:label}
-    : {path:aliases, value:{[key]:label}}])
+export function changeAlias(text: string, query: Lookup, key: string, value: string) {
+  if (!value.trim()) throw new Error('Enter a search value.')
+  return editValue(text,query,key,value)
+}
+
+export function editValue(text: string, query: Lookup, key: string, value: string | {id:string; label:string}) {
+  if (query.from !== 'value' || query.shared || !key || query.reviewed.includes(key)) throw new Error('Edit this query in YAML.')
+  const parent = typeof value === 'string' ? [...query.path,'aliases'] : [...query.path.slice(0,-1),'terms']
+  return patchMapping(text, [parseDocument(text).hasIn(parent)
+    ? {path:[...parent,key], value}
+    : {path:parent, value:{[key]:value}}])
 }
 
 export function changeColumn(text: string, link: Link, name: string) {

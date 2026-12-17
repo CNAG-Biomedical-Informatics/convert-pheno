@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import { parse } from 'yaml'
 import { assignColumn, patchMapping, starterMapping } from './mappingEdits'
-import { changeAlias, changeColumn, columnTracks, uniqueValueQuery } from './mappingColumns'
+import { changeAlias, changeColumn, columnTracks, editValue, uniqueValueQuery } from './mappingColumns'
 
 const base = starterMapping('csv','Project #1','pid','sex','visit')
 
@@ -48,4 +48,33 @@ it('does not apply single-column changes to shared or ambiguous queries', () => 
   expect(uniqueValueQuery(direct[0].links)).toBeUndefined()
   expect(()=>patchMapping(base.replace('sourceField: "sex"','sourceField: &key "sex"'),
     [{path:['beacon','individuals','sex','sourceField'],value:'changed'}])).toThrow('YAML editor')
+})
+
+it('distinguishes a fixed term and a reviewed dictionary from database lookups', () => {
+  const text = base + `    diseases:
+      rules:
+        - sourceField: asthma
+          diseaseCode: {term: {id: 'NCIT:C28397', label: Asthma}}
+        - sourceField: diagnosis
+          diseaseCode: {terms: {Ashtma: {id: 'NCIT:C28397', label: Asthma}}}
+`
+  const [fixed, listed] = columnTracks(text,['asthma','diagnosis'])
+  expect(fixed.links[0]).toMatchObject({kind:'term', assignments:[{kind:'term'}], lookups:[]})
+  expect(listed.links[0]).toMatchObject({kind:'term', assignments:[{kind:'terms'}], lookups:[]})
+})
+
+it('saves reviewed terms one value at a time without replacing the ID lookup for other rows', () => {
+  const original = assignColumn(base,'diagnosis','diseases','ncit','id')
+  const lookup = (text:string,key:string) => uniqueValueQuery(columnTracks(text,['diagnosis'])[0].links,'ncit',key)
+  const query = lookup(original,'Ashtma')!
+  expect(query.column).toBe('id')
+  const alias = changeAlias(original,query,'local','NCIT:C2985')
+  const asthma = {id:'NCIT:C28397',label:'Asthma'}
+  const first = editValue(alias,query,'Ashtma',asthma)
+  expect(lookup(first,'Ashtma')).toBeUndefined()
+  const second = editValue(first,lookup(first,'Other')!,'Other',{id:'NCIT:C2985',label:'Diabetes Mellitus'})
+  expect(parse(second).beacon.individuals.diseases.rules[0].diseaseCode).toEqual({
+    ontology:'ncit', query:{from:'value',column:'id',aliases:{local:'NCIT:C2985'}},
+    terms:{Ashtma:asthma,Other:{id:'NCIT:C2985',label:'Diabetes Mellitus'}},
+  })
 })

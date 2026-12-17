@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {zipSync} from 'fflate';
 
 const __filename = fileURLToPath(import.meta.url);
 const docsSiteDir = path.resolve(path.dirname(__filename), '..');
@@ -30,3 +31,11 @@ for (const example of examples) {
   fs.mkdirSync(path.dirname(example.target), {recursive: true});
   fs.copyFileSync(example.source, example.target);
 }
+
+// Video 03 uses a deliberate spelling mistake, not Desktop's built-in CSV.
+const tutorialFiles = ['patients.csv', 'mapping-before.yaml', 'mapping-after.yaml'];
+const tutorial = Object.fromEntries(tutorialFiles.map(name => [
+  name, fs.readFileSync(path.join(examplesDir, 'csv-to-omop', name)),
+]));
+fs.writeFileSync(path.join(examplesDir, 'csv-to-omop.zip'),
+  zipSync(tutorial, {mtime: new Date(1980, 0, 1)}));

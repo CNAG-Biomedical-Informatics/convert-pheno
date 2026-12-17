@@ -194,9 +194,17 @@ Select **PatientId** and open **Rule details**. This example combines
 
 ![PatientId and EventName mapped to individuals.id](../static/img/desktop-mapping-rules.png)
 
-Use **YAML** for settings not shown in the form. All views share the same
-draft and undo history. **Test sample** converts up to five rows to Beacon
-individuals, including terminology lookups.
+For a terminology rule, set **Match by** to **Label** or **Exact ID**.
+**Test sample** converts up to five rows to Beacon individuals. In the
+results, select a database to check a match.
+
+When a value belongs to one editable rule, **Use label** or **Use ID**
+changes the lookup for that value. **Save term** keeps both the ID and
+label without searching next time. Select **Apply to draft** and test again.
+See [Mapping Files](mapping-files#from-search-to-a-reviewed-mapping) for examples.
+
+Use **YAML** for shared rules and other settings not shown in the form.
+All views share the same draft and undo history.
 
 </details>
 

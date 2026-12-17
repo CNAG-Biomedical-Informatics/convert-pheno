@@ -16,7 +16,7 @@ import { useMappingSample } from './MappingSample'
 import {post} from '../api'
 import {auditLookup} from '../termLookup'
 import type {Preview, MappingTestResult, TerminologyAuditRow} from '../types'
-import {columnTracks, uniqueValueQuery, changeAlias} from '../mappingColumns'
+import {columnTracks, uniqueValueQuery, changeAlias, editValue} from '../mappingColumns'
 import MappingResults, {reviewCount, sampleSummary} from './MappingResults'
 import type {TermSearchRequest} from './TermSearch'
 
@@ -113,16 +113,25 @@ export default function MappingEditor({ value, filename, dirty, onChange, onVali
     let query
     try {
       const track = columnTracks(value,sample.fields).find(track=>track.name===column)
-      query = track && uniqueValueQuery(track.links,row.ontology)
+      query = track && uniqueValueQuery(track.links,row.ontology,label)
     } catch { /* An unsupported YAML structure still permits read-only searches. */ }
     // Never infer an alias from a raw REDCap code. Use the label and query
     // recorded by the engine, and only for a single unambiguous selector.
-    const safe = query && label && (query.aliases[label] ?? label)===row.lookup_query && row.lookup_column==='label'
+    const raw = String(row.source_value ?? '')
+    const expected = query?.aliases[label] ?? (query?.column==='id' ? raw : label)
+    const safe = query && label && expected===row.lookup_query && row.lookup_column===query.column
     onSearch?.({...auditLookup(row),
-      edit: safe && column && query ? {description:column+' label “'+label+'”', apply:replacement=>{
-        editVisual(changeAlias(value,query,label,replacement))
-        showColumn(column)
-      }} : undefined})
+      edit: safe && column && query ? {
+        description:column+' = “'+label+'”',
+        apply:replacement=>{
+          editVisual(changeAlias(value,query,label,replacement))
+          showColumn(column)
+        },
+        saveTerm:term=>{
+          editVisual(editValue(value,query,label,term))
+          showColumn(column)
+        },
+      } : undefined})
   }
   async function action(kind: 'check'|'save'|'test') {
     if (busy) return

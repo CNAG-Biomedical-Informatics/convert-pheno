@@ -29,6 +29,24 @@ it('starts a new search with Exact code and keeps leading zeroes', async ()=>{
   expect(post).toHaveBeenCalledWith(url,{database:'hpo',column:'id',query:'0002099'})
 })
 
+it('can store a reviewed pair or an ID alias without changing how the rule matches', async ()=>{
+  const edit = {description:'Diagnosis = Ashtma', apply:vi.fn(), saveTerm:vi.fn()}
+  vi.mocked(post).mockResolvedValue({...match,rows:[{...match.rows[0],curie:'NCIT:C28397'}]})
+  const user = userEvent.setup()
+  render(<TerminologyPane active request={{database:'ncit',column:'id',query:'Asthma',edit}} onClose={vi.fn()}/>)
+  await user.selectOptions(screen.getByLabelText('Match by'),'label')
+  await user.click(screen.getByRole('button',{name:'Search'}))
+  await user.click(await screen.findByRole('button',{name:'Use ID'}))
+  expect(edit.apply).not.toHaveBeenCalled()
+  await user.click(screen.getByText('Apply to draft'))
+  expect(edit.apply).toHaveBeenCalledWith('NCIT:C28397')
+  await user.click(screen.getByRole('button',{name:'Save term'}))
+  expect(edit.saveTerm).not.toHaveBeenCalled()
+  await user.click(screen.getByText('Apply to draft'))
+  expect(edit.saveTerm).toHaveBeenCalledWith({id:'NCIT:C28397',label:'Asthma'})
+  expect(edit.apply).toHaveBeenCalledOnce()
+})
+
 it('preserves the query when switching modes and limits an OMOP ID to OHDSI', async ()=>{
   const user = userEvent.setup()
   const request = auditLookup({review_action:'keep',ontology:'ohdsi',lookup_column:'concept_id',lookup_query:'9201'})

@@ -878,7 +878,7 @@
     "/api/ontology/search": {
       "post": {
         "summary": "Inspect local terms by label prefix, exact code or OMOP concept ID",
-        "description": "Read-only. Use an installed database ID from /api/resources. Codes do not include a vocabulary prefix. Results do not change conversion settings.",
+        "description": "Read-only. Choose an installed database from /api/resources. For column id, enter a local code or a qualified identifier such as NCIT:C28397. An unqualified OHDSI code searches all vocabularies.",
         "requestBody": {
           "required": true,
           "content": {
@@ -919,6 +919,7 @@
                             "required": ["id", "label"],
                             "properties": {
                               "id": {"type": "string"},
+                              "curie": {"type": "string", "example": "NCIT:C28397", "description": "Qualified identifier for a mapping rule."},
                               "label": {"type": "string"},
                               "concept_id": {"type": "integer"},
                               "vocabulary_id": {"type": "string"},

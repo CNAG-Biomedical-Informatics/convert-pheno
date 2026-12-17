@@ -78,10 +78,10 @@ See [Dataset-XML to BFF](datasetxml2bff) for transport details and
 
 ## Terminology
 
-When Define-XML provides an `nci:ExtCodeID`, Convert-Pheno looks up that NCIT
-identifier exactly and uses its canonical label. An optional Mapping V2 file
-with `source.profile: sdtm` can add reviewed direct terms, aliases, or label
-queries for fields without an authoritative identifier:
+An optional [SDTM mapping](mapping-files#compact-sdtm-terminology-mapping)
+can assign reviewed terms directly. For other values, Convert-Pheno looks up
+a supported Define-XML `nci:ExtCodeID` in NCIT. If there is no such ID,
+the mapping can request a search by label or ID:
 
 ```bash
 convert-pheno \

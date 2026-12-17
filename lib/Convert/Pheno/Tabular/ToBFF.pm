@@ -152,7 +152,9 @@ sub _apply_baseline {
     my $cache = $self->{_mapping_baseline}{ $mapping->{project}{id} }{$id} ||= {};
     for my $field ( @{ $baseline->{sourceFields} } ) {
         my $value = $record->value($field);
-        $cache->{$field} = $value
+        # Propagate the original code so each rule can still read either the
+        # code or its dictionary label on later visits.
+        $cache->{$field} = $record->working_value($field)
           if _has_value($value) && !exists $cache->{$field};
         $record->set_value( $field, $cache->{$field} )
           if !_has_value($value) && exists $cache->{$field};
@@ -750,14 +752,22 @@ sub _map_term {
         return $term;
     }
 
-    $query = $query_rule->{aliases}{$query}
-      if exists $query_rule->{aliases}
-      && exists $query_rule->{aliases}{$query};
+    my $column = $query_rule->{column} // 'label';
+    my $aliases = $query_rule->{aliases} || {};
+    if ( exists $aliases->{$query} ) {
+        $query = $aliases->{$query};
+    }
+    elsif ( $column eq 'id' && ( $query_rule->{from} // q{} ) eq 'value' ) {
+        # A REDCap choice can display a label even when its stored value
+        # is the code. Keep baseline propagation, but skip label decoding.
+        my $code = $ctx->{record}->working_value($source_field);
+        $query = $aliases->{$code} // $code;
+    }
 
     return map_ontology_term(
         {
             query    => $query,
-            column   => 'label',
+            column   => $column,
             ontology => $ontology,
             self     => $ctx->{self},
             source_field => $source_field,

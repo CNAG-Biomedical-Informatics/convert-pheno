@@ -2,6 +2,7 @@ import { isMap, isScalar, isSeq, parseDocument } from 'yaml'
 
 export type MappingPath = Array<string | number>
 export type TableSource = 'csv' | 'redcap'
+export type QueryColumn = 'label' | 'id'
 
 export function starterMapping(profile: TableSource, project: string, id: string, sex: string, visit?: string) {
   if (!project.trim() || !id || !sex || new Set([id, sex, visit].filter(Boolean)).size !== (visit ? 3 : 2)) {
@@ -49,7 +50,8 @@ export function patchMapping(text: string, changes: Change[]) {
     }
     const encoded = JSON.stringify(value)
     if (node !== undefined) {
-      if (!isScalar(node) || typeof node.value !== 'string' || !node.range || node.anchor || node.tag || typeof value !== 'string') throw new Error(unsafe)
+      if (!isScalar(node) || typeof node.value !== 'string' || !node.range || node.anchor || node.tag) throw new Error(unsafe)
+      if (typeof value !== 'string' && key !== 'query') throw new Error(unsafe)
       target[key] = value
       return {from:node.range[0], to:node.range[1], insert:encoded}
     }
@@ -81,11 +83,20 @@ export function patchMapping(text: string, changes: Change[]) {
   return result
 }
 
-export function assignColumn(text: string, source: string, property: string, ontology: string) {
+export function changeQueryColumn(text: string, path: MappingPath, column: QueryColumn) {
+  const query = parseDocument(text).getIn(path, true)
+  if (isScalar(query)) {
+    return patchMapping(text, [{path, value:{literal:query.value, column}}])
+  }
+  if (!isMap(query)) throw new Error(unsafe)
+  return patchMapping(text, [{path:[...path,'column'], value:column}])
+}
+
+export function assignColumn(text: string, source: string, property: string, ontology: string, column: QueryColumn = 'label') {
   const base = ['beacon','individuals']
   const doc = parseDocument(text)
   const current = doc.getIn([...base,property],true)
-  const target = {ontology, query:{from:'value'}}
+  const target = {ontology, query:{from:'value', ...(column==='id' ? {column} : {})}}
   if (property === 'ethnicity' || property === 'geographicOrigin') {
     if (current) throw new Error('This field already has a rule. Select its existing link instead.')
     return patchMapping(text,[{path:[...base,property], value:{sourceField:source,...target}}])

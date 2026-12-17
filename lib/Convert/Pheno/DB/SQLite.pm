@@ -14,6 +14,7 @@ use Convert::Pheno::DB::Bundle qw(bundled_database_path);
 use Convert::Pheno::DB::Similarity;
 our @EXPORT =
   qw( $VERSION open_connections_SQLite close_connections_SQLite get_ontology_terms);
+our @EXPORT_OK = qw(identifier_predicate identifier_bindings identifier_curie);
 my @matches = qw(exact_match full_text_search relaxed_full_text_search);
 
 use constant DEVEL_MODE => 0;
@@ -32,6 +33,41 @@ sub _ontology_prefix {
     return 'HP'   if $ontology eq 'hpo';
     return 'NCIT' if $ontology eq 'cdisc';
     return uc($ontology);
+}
+
+sub identifier_curie {
+    my ( $ontology, $code, $vocabulary ) = @_;
+    my $prefix = $ontology eq 'ohdsi' ? $vocabulary : _ontology_prefix($ontology);
+    return unless defined $prefix && length $prefix;
+    $prefix =~ tr/ /_/;
+    return "$prefix:$code";
+}
+
+sub identifier_predicate {
+    my ($ontology) = @_;
+    my $where = 'id = ? COLLATE NOCASE';
+    # OHDSI stores concept_code in id. The same code can occur in several
+    # vocabularies, and BFF replaces spaces in vocabulary prefixes with "_".
+    $where .= q{ AND replace(vocabulary_id, ' ', '_') = ? COLLATE NOCASE}
+      if $ontology eq 'ohdsi';
+    return $where;
+}
+
+sub identifier_bindings {
+    my ( $ontology, $query ) = @_;
+    $query =~ s/^\s+|\s+$//g;
+    return unless length $query;
+    if ( $query =~ /\A([^:]+):(.+)\z/ ) {
+        my ( $prefix, $code ) = ( $1, $2 );
+        if ( $ontology eq 'ohdsi' ) {
+            $prefix =~ tr/ /_/;
+            return ( $code, $prefix );
+        }
+        return unless uc($prefix) eq _ontology_prefix($ontology);
+        return $code;
+    }
+    return if $ontology eq 'ohdsi' || $query =~ /:/;
+    return $query;
 }
 
 sub _db_profile_enabled {
@@ -391,7 +427,8 @@ sub build_query {
     my $db     = uc($ontology) . '_table';
     my $db_fts = uc($ontology) . '_fts';
     my $exact_predicate =
-      $COLUMN_MATCH_CONFIG{$column}{exact_collate_nocase}
+        $column eq 'id' ? identifier_predicate($ontology)
+      : $COLUMN_MATCH_CONFIG{$column}{exact_collate_nocase}
       ? qq($column = ? COLLATE NOCASE)
       : qq($column = ?);
 
@@ -504,6 +541,7 @@ sub get_ontology_terms {
       execute_query_SQLite(
         {
             sth                       => $sth_column_ref->{exact_match},    # IMPORTANT STEP
+            column                    => $column,
             query                     => $query,
             ontology                  => $ontology,
             databases                 => $databases,
@@ -518,7 +556,7 @@ sub get_ontology_terms {
 
     # mixed/fuzzy
     unless ( defined $id && defined $label ) {
-        if ( $search eq 'mixed' || $search eq 'fuzzy' ) {
+        if ( $column eq 'label' && ( $search eq 'mixed' || $search eq 'fuzzy' ) ) {
             print "EXECUTING SEARCH <$search> on QUERY <$query>\n"
               if DEVEL_MODE;
             my $strict_query = build_strict_fts_query($query);
@@ -617,10 +655,19 @@ sub execute_query_SQLite {
     return ( $id, $label, $concept_id, $search_resolution, $search_evidence )
       if $query eq '';
 
-    # Preprocess query for execution
-    $query = prune_problematic_chars( $query, $match_type )
-      unless $arg->{query_is_fts_expression};
-    $scoring_query = prune_problematic_chars( $scoring_query, 'full_text_search' );
+    # Never strip an arbitrary prefix or REDCap label decoration from a code.
+    my $by_id = ( $arg->{column} // 'label' ) eq 'id';
+    my @bindings;
+    if ($by_id) {
+        @bindings = identifier_bindings( $ontology, $query );
+        return ( undef, undef, undef, undef, { invalid_identifier => 1 } )
+          unless @bindings;
+    }
+    else {
+        @bindings = ( $arg->{query_is_fts_expression}
+            ? $query : prune_problematic_chars( $query, $match_type ) );
+        $scoring_query = prune_problematic_chars( $scoring_query, 'full_text_search' );
+    }
 
     #  Columns in DBs
     #     *<ncit.db>, <icd10.db> and <cdisc.db> were pre-processed to have "id" and "label" columns only
@@ -643,7 +690,7 @@ sub execute_query_SQLite {
     my $concept_id_column = 2;
 
     # Execute the query
-    $sth->bind_param( 1, $query );
+    $sth->bind_param( $_ + 1, $bindings[$_] ) for 0 .. $#bindings;
     _db_profile_inc( $self, 'sql', 'match_type', $match_type, 'executions' );
 
     my $execute_started_at = _db_profile_enabled($self) ? time : undef;
@@ -663,15 +710,22 @@ sub execute_query_SQLite {
         my ( $runner_up_id, $runner_up_label );
         while ( my $row = $sth->fetchrow_arrayref ) {
             _db_profile_inc( $self, 'sql', 'rows_fetched' );
+            my $candidate = $by_id
+              ? identifier_curie( $ontology, $row->[$id_column], $row->[3] )
+              : _candidate_id( $ontology, $row, $id_column );
+            # CDISC can repeat an identical entry. Distinct labels for an
+            # identifier (e.g. in OMIM) require review, not a row-order tie break.
+            next if $by_id && defined $id && $label eq $row->[$label_column]
+              && $id eq $candidate;
             $candidate_rows++;
             if ( !defined $id ) {
-                $id = _candidate_id( $ontology, $row, $id_column );
+                $id                = $candidate;
                 $label             = $row->[$label_column];
                 $concept_id        = $row->[$concept_id_column];
                 $search_resolution = 'exact';
             }
             elsif ( !defined $runner_up_id ) {
-                $runner_up_id    = _candidate_id( $ontology, $row, $id_column );
+                $runner_up_id    = $candidate;
                 $runner_up_label = $row->[$label_column];
             }
         }
@@ -695,6 +749,10 @@ sub execute_query_SQLite {
               )
             : (),
         };
+        if ( $by_id && defined $runner_up_id ) {
+            $search_evidence->{ambiguous_identifier} = 1;
+            ( $id, $label, $concept_id, $search_resolution ) = ();
+        }
     }
     else {
         say "MATCH_TYPE: <full_text_search>" if DEVEL_MODE;

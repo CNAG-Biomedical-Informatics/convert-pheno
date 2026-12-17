@@ -128,3 +128,39 @@ beacon:
   expect(sections[0].defaultsYaml).toContain('Gram')
   expect(sections[0].rules[0].inherited[0]).toMatchObject({source:'Gram',target:'individuals.measurements[].unit'})
 })
+
+it('changes only the selected query column and opens the corresponding search', () => {
+  const onSearch = vi.fn(), changed = vi.fn()
+  const original = `mappingVersion: 2
+defaults: {ontology: ncit}
+beacon:
+  individuals:
+    diseases:
+      rules:
+        - sourceField: diagnosis
+          diseaseCode:
+            query: {from: value} # retained
+        - sourceField: other
+          diseaseCode: {query: Asthma}
+`
+  function Harness() {
+    const [value,setValue] = useState(original)
+    return <MappingDiagram value={value} disabled={false} onYaml={vi.fn()} onSearch={onSearch}
+      initialField="diagnosis" onChange={next=>{setValue(next);changed(next)}}/>
+  }
+  render(<Harness/>)
+  const select = screen.getByLabelText('Match by')
+  expect(select).toHaveValue('label')
+  fireEvent.change(select,{target:{value:'id'}})
+  expect(changed.mock.lastCall![0]).toContain('# retained')
+  const rules = parse(changed.mock.lastCall![0]).beacon.individuals.diseases.rules
+  expect(rules[0].diseaseCode.query).toEqual({from:'value',column:'id'})
+  expect(rules[1].diseaseCode.query).toEqual('Asthma')
+  fireEvent.click(screen.getByText('Search ncit.db now'))
+  expect(onSearch).toHaveBeenCalledWith(expect.objectContaining({database:'ncit',column:'id'}))
+  fireEvent.change(screen.getByLabelText('Source field'),{target:{value:'other'}})
+  fireEvent.change(screen.getByLabelText('Match by'),{target:{value:'id'}})
+  fireEvent.change(screen.getByLabelText('beacon.individuals.diseases.rules.2.diseaseCode.query.literal'),{target:{value:'NCIT:C28397'}})
+  expect(parse(changed.mock.lastCall![0]).beacon.individuals.diseases.rules[1].diseaseCode.query)
+    .toEqual({literal:'NCIT:C28397',column:'id'})
+})

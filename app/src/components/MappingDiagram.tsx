@@ -2,6 +2,7 @@ import { useId, useState } from 'react'
 import { isMap, isNode, isScalar, isSeq, parseDocument } from 'yaml'
 import { Database, FileInput, Search } from 'lucide-react'
 import { whenText } from '../mappingColumns'
+import { changeQueryColumn, type QueryColumn } from '../mappingEdits'
 import RuleForm from './RuleForm'
 import type {TermSearchRequest} from './TermSearch'
 import { ActionLabel, actionFor } from './MappingAction'
@@ -10,7 +11,10 @@ import MappingGraph from './MappingGraph'
 import { FieldSample, MappingCoverage } from './MappingSample'
 import type { Sample } from '../sample'
 
-type Connection = { source: string; target: string; kind: string; detail?: string; database?: string }
+type Connection = {
+  source: string; target: string; kind: string; detail?: string; database?: string
+  column?: QueryColumn; reviewed?: number
+}
 export type Rule = { path: string; sources: string[]; summary: string; yaml: string; connections: Connection[]; inherited: Connection[]; condition: string }
 export type Section = { path: string; target: string; rules: Rule[]; defaults: boolean; defaultsYaml: string }
 
@@ -22,8 +26,10 @@ function connectionsFor(node: unknown, target: string, database: string, source?
     if (!isMap(value)) return
     const source = value.get('sourceField')
     const selected = typeof source === 'string' ? source : inherited
-    if (value.has('term') || (value.has('terms') && !value.has('query'))) {
-      connections.push({source:selected, target:destination, kind:'Fixed value',detail:'Term supplied by the mapping'})
+    const terms = value.get('terms', true)
+    if (value.has('term') || (isMap(terms) && !value.has('query'))) {
+      connections.push({source:selected, target:destination, kind:'Fixed value',
+        detail:isMap(terms) ? 'Reviewed terms by value' : 'One fixed term'})
       return
     }
     const query: unknown = value.get('query', true)
@@ -31,10 +37,13 @@ function connectionsFor(node: unknown, target: string, database: string, source?
       const from = isMap(query) ? query.get('from') : undefined
       const literal = isScalar(query) ? query.value : isMap(query) ? query.get('literal') : undefined
       const aliases = isMap(query) ? query.get('aliases', true) : undefined
+      const byId = isMap(query) && query.get('column') === 'id'
       connections.push({ source: literal !== undefined ? String(literal) : selected, target: destination,
         kind: literal !== undefined ? 'Fixed search text' : isMap(aliases) ? 'Search with aliases' : 'Terminology search',
         database: String(value.get('ontology') || database),
-        detail: value.has('terms') ? 'Only if no term is supplied' : literal !== undefined ? 'Same text for every row' : from === 'field' ? 'Column name' : from === 'fieldNote' ? 'Field note' : 'Source label' })
+        ...(byId ? {column:'id'} : {}),
+        ...(isMap(terms) ? {reviewed:terms.items.length} : {}),
+        detail: literal !== undefined ? 'Same text for every row' : from === 'field' ? 'Column name' : from === 'fieldNote' ? 'Field note' : byId ? 'Source code' : 'Source label' })
       return
     }
     if (value.has('literal')) {
@@ -213,7 +222,7 @@ export default function MappingDiagram({ value, disabled, onChange, onYaml, samp
             <span className="mapping-node mapping-source"><FileInput aria-hidden="true" /><span><code>{connection.source}</code></span></span>
             <Arrow />
             <span className={`mapping-node mapping-transform mapping-action-${actionFor(connection.kind)}`}><span>
-              <ActionLabel action={actionFor(connection.kind)} description={connection.database ? 'Search '+connection.database+'.db' : undefined}/>
+              <ActionLabel action={actionFor(connection.kind)} description={connection.database ? 'Search '+connection.database+'.db'+(connection.column==='id' ? ' by ID' : '') : undefined}/>
               {connection.detail && <small>{connection.detail}{connection.kind === 'Search with aliases' && ' or alias'}</small>}
               {connection.kind === 'Multiple source fields' && <small>Combine values</small>}
             </span></span>
@@ -223,6 +232,11 @@ export default function MappingDiagram({ value, disabled, onChange, onYaml, samp
         </div>
         {rule && ruleSection && <RuleForm key={rule.path} rule={rule} section={ruleSection} sample={columns} editable={editable}
           defaults={fields.filter(field => field.path.startsWith(ruleSection.path+'.defaults.'))}
+          onColumn={(path,column) => {
+            // Rule paths use 1-based positions for display, YAML sequences use 0-based indexes.
+            const parts = path.split('.').map((part,i,all) => all[i-1] === 'rules' ? Number(part)-1 : part)
+            onChange(changeQueryColumn(value,[...parts,'query'],column))
+          }}
           disabled={disabled} onYaml={onYaml} onSearch={onSearch} onEdit={(field,next) => {
             if (browse === 'source' && field.path.endsWith('.sourceField') && field.value === source) chooseField(next)
             onChange(replaceMappingField(value,field,next))

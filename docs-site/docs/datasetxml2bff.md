@@ -99,12 +99,10 @@ includes `datasetXMLVersion`, `defineXMLVersion`, `studyOID`,
 `metaDataVersionOID`, and the Define reference when supplied. Unmapped subject
 domains are named in `info.datasetXml.unmappedDomains`.
 
-Supported NCI identifiers from Define-XML take precedence over mapping-file
-queries and are always looked up exactly. An optional Mapping V2 file with
-`source.profile: sdtm` can supply direct terms or reviewed label queries for
-other term-bearing fields. When neither source metadata nor the mapping
-resolves a term, source-derived `CDISC:` identifiers preserve SDTM field/value
-identity without claiming an ontology crosswalk.
+Direct assignments in the [SDTM mapping](mapping-files#compact-sdtm-terminology-mapping)
+come first. Otherwise, a supported NCI identifier from Define-XML takes
+precedence over a mapping-file query by label or ID. If the lookup fails,
+the `CDISC:` identifier records the source field and value.
 
 Use `--term-audit` to distinguish Define-XML identifiers, direct mapping
 terms, database matches, and source fallbacks. Use `--no-source-info` to omit

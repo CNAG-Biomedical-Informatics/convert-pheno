@@ -17,6 +17,7 @@ use Convert::Pheno::CDISC::SDTM::ToBFF ();
 use Convert::Pheno::ClinicalCDM::ToBFF ();
 use Convert::Pheno::ExecutionContext;
 use Convert::Pheno::FHIR::ToBFF ();
+use Convert::Pheno::Mapping::Compiler qw(mapping_uses_ohdsi);
 use Convert::Pheno::Model::Bundle;
 use Convert::Pheno::OMOP::ToBFF ();
 use Convert::Pheno::OpenEHR::ToBFF ();
@@ -146,6 +147,17 @@ sub run_operation {
 
     my $connections_open = 0;
     my ( $ok, $error );
+
+    # Desktop supplies an installed directory, not a blanket request to open
+    # OHDSI. Limit a mapping's resource choice to this conversion stage.
+    local $self->{ohdsi_db} = $self->{ohdsi_db};
+    local $self->{databases} = $self->{databases};
+    if ( !$self->{ohdsi_db} && $self->{path_to_ohdsi_db}
+        && mapping_uses_ohdsi( $self->{data_mapping_file} // $self->{sdtm_terminology_mapping} ) )
+    {
+        $self->{ohdsi_db} = 1;
+        $self->{databases} = [ @{ $self->{databases} }, 'ohdsi' ];
+    }
 
     $ok = eval {
         if ( $operation->{requires_sqlite} || $self->{terminology_lookup_required} ) {

@@ -5,7 +5,6 @@ slug: /video-tutorials
 ---
 
 Short demonstrations of **Convert-Pheno Desktop**, using synthetic data.
-The series was recorded with version 0.35.
 
 [Watch the Desktop tutorial playlist on YouTube](https://www.youtube.com/playlist?list=PLIMAoZdq9jK0).
 You can also visit the
@@ -19,6 +18,21 @@ You can also visit the
 | Phenopackets to Beacon | Open Desktop, load an example and inspect individuals and biosamples |
 | OMOP to Beacon | Select a folder of OMOP tables, inspect output and find the OHDSI resource controls |
 | CSV to OMOP | Load a mapping, review terminology, correct an alias and check the generated tables |
+
+## Video 03: CSV to OMOP
+
+[Download the CSV and both mapping files (ZIP)](/examples/csv-to-omop.zip)
+
+Use the downloaded files instead of **Load synthetic example**. Only the
+tutorial CSV misspells `Asthma` as `Ashtma`.
+
+1. Install [ohdsi.db](graphical-interface#ohdsi-terminology-database) if needed.
+2. Unzip the files. Select **CSV → OMOP-CDM**, then open `patients.csv` and `mapping-before.yaml`.
+3. Enable **Create terminology audit** and run the conversion.
+4. Add the alias shown in the video or load `mapping-after.yaml`. Run again with the same CSV.
+
+In `CONDITION_OCCURRENCE.csv`, `condition_concept_id` should change from
+`0` to `317009` (Asthma).
 
 For installation and written instructions, see the
 [Desktop guide](graphical-interface). The [mapping guide](mapping-files) and

@@ -119,13 +119,66 @@ convert-pheno \
   -obff output/individuals.json
 ```
 
-`individuals.json` is the BFF result. `terminology.tsv` explains how each
-ontology decision was made. In this example, Female, Male, and Asthma should be
-exact database matches. If a term is unresolved, correct the alias or mapping
-and run the command again; do not lower the search threshold merely to obtain a
-result.
+`individuals.json` contains the converted records. Check `terminology.tsv`:
+does `ASTHMA_LOCAL` mean **Asthma** (`NCIT:C28397`) in your project?
+Correct the mapping and rerun the same command until the results match
+what the source records mean.
 
 ::::
+
+## From Search to a Reviewed Mapping
+
+Start with a small sample. In Desktop, use **Mapping → Test sample**. On the
+CLI, use `--term-audit terminology.tsv`. Review the distinct values, then
+choose what you want to keep for future runs.
+
+**Keep the ID and label you approved.** Replace the `diseaseCode` block in
+the example above with:
+
+```yaml
+diseaseCode:
+  terms:
+    ASTHMA_LOCAL: {id: 'NCIT:C28397', label: Asthma}
+  query: {from: value}
+```
+
+`terms` is a dictionary. Only `ASTHMA_LOCAL` gets this ID and label without
+a search. The optional `query` searches by label for other diagnoses. For a
+closed list, omit `query` and check the audit for new, unlisted values.
+
+**Keep the ID but read the label from the database.** If the column already
+contains codes, use `query: {from: value, column: id}`. If it contains local
+codes, translate them first:
+
+```yaml
+diseaseCode:
+  ontology: ncit
+  query:
+    from: value
+    column: id
+    aliases: {ASTHMA_LOCAL: 'NCIT:C28397'}
+```
+
+This looks up `C28397` in `ncit.db` and returns its label. **Every value in
+this query is treated as an ID**, including those without an alias. An
+unknown ID never triggers a label search.
+
+**Use one term for every matching row.** Unlike `terms`, `term` is a single
+assignment. Use it only when the rule itself identifies the concept, for
+example a column that records whether asthma was diagnosed:
+
+```yaml
+diseases:
+  rules:
+    - sourceField: asthma_diagnosed
+      when: {values: ['Yes']}
+      diseaseCode:
+        term: {id: 'NCIT:C28397', label: Asthma}
+```
+
+Don't use this last rule for a column that can contain different diagnoses.
+Neither `term` nor `terms` checks the supplied ID and label against a database.
+Run the full dataset with the audit enabled before reusing the mapping.
 
 <details>
 <summary>Advanced: tool-assisted terminology validation</summary>
@@ -315,13 +368,11 @@ terminology:
       Asthma: { id: 'NCIT:C28397', label: Asthma }
 ```
 
-The alias key is the source value; its value is the reviewed database label.
-Aliases are selective: this example translates `MILD_GRADE`, while an unlisted
-value such as `SEVERE` is queried unchanged. Case-only aliases are unnecessary
-because lookup is case-insensitive. `terms` bypasses lookup for known values.
-Define-XML `nci:ExtCodeID` identifiers take precedence over a label query and
-are looked up exactly to obtain the canonical NCIT display. See
-[Terminology Search](terminology-search) for the full precedence and audit fields.
+Here, `MILD_GRADE` becomes the label `Mild`; `SEVERE` is searched as written.
+To use codes instead, set `column: id` and supply IDs such as `NCIT:C70666`.
+Direct assignments come first. If Define-XML supplies a supported
+`nci:ExtCodeID`, Convert-Pheno looks it up in NCIT before considering a
+mapping-file query. See [Terminology Search](terminology-search).
 
 ## Compact Dataset And Cohort Metadata
 
@@ -433,20 +484,19 @@ Ontology queries can come from different places:
 
 | Form | Use |
 | --- | --- |
-| `query: { from: value }` | Search using the recorded value |
+| `query: { from: value }` | Search by label (the default) |
+| `query: { from: value, column: id }` | Look up the recorded code exactly and read its label |
 | `query: { from: field }` | Search using the source column name |
 | `query: { from: fieldNote }` | Search using the REDCap dictionary field note |
 | `query: Hemoglobin Measurement` | Search a fixed label |
-| `term: { id: 'NCIT:C...', label: ... }` | Use a known ontology term without a database search |
+| `query: { literal: 'NCIT:C28397', column: id }` | Look up a fixed identifier |
+| `term: { id: 'NCIT:C28397', label: Asthma }` | Assign the same term to all rows that satisfy the rule |
 | `terms` | Select reviewed terms by source value without a database search |
 
-The location of `from` changes its meaning. Inside `query`, it selects the text
-used for ontology lookup. A direct value mapping such as
-`id: { from: sourceValue }` copies a scalar value and does not query an
-ontology database.
-
-Use exact terms when the identifier is already curated. Otherwise, use a
-query and review terminology resolution with `--term-audit`.
+`query.from` selects the input. `query.column` selects the database column
+(`label` or `id`). Set `ontology` beside `query` to override `defaults.ontology`
+for just that target. For example, a measurement can use NCIT for its assay
+and a different database for its unit.
 
 Scalar targets do not perform terminology lookup:
 

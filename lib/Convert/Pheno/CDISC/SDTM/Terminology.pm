@@ -161,6 +161,7 @@ sub resolve_sdtm_term {
 
     if ( ref($rule) eq 'HASH' && ref( $rule->{query} ) eq 'HASH' ) {
         my $query_rule = $rule->{query};
+        my $column = $query_rule->{column} // 'label';
         my $query;
         if ( exists $query_rule->{literal} ) {
             $query = $query_rule->{literal};
@@ -172,7 +173,7 @@ sub resolve_sdtm_term {
             $query = $arg->{field_label} // $field;
         }
         else {
-            $query = $source_label;
+            $query = $column eq 'id' ? $source_value : $source_label;
         }
 
         if ( ref( $query_rule->{aliases} ) eq 'HASH' ) {
@@ -188,7 +189,7 @@ sub resolve_sdtm_term {
             ontology      => $rule->{ontology}
               // $self->{sdtm_terminology_mapping}{defaults}{ontology},
             query         => $query,
-            column        => 'label',
+            column        => $column,
             source_field  => $source_field,
             source_value  => $source_value,
             source_label  => $source_label,

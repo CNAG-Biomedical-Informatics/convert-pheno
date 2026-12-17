@@ -1,4 +1,6 @@
+import { useState } from 'react'
 import { ArrowRight, Braces, Database, ListFilter, Search } from 'lucide-react'
+import type { QueryColumn } from '../mappingEdits'
 import type { Field } from './MappingFields'
 import type { Sample } from '../sample'
 import type { Rule, Section } from './MappingDiagram'
@@ -8,10 +10,12 @@ import type { TermSearchRequest } from './TermSearch'
 type Props = {
   rule: Rule; section: Section; editable: Field[]; defaults: Field[]; sample?: Sample; disabled: boolean
   onEdit: (field: Field, next: string) => void; onYaml: () => void
+  onColumn: (path: string, column: QueryColumn) => void
   onSearch?: (request: TermSearchRequest)=>void
 }
 
-export default function RuleForm({rule, section, editable, defaults, sample, disabled, onEdit, onYaml, onSearch}: Props) {
+export default function RuleForm({rule, section, editable, defaults, sample, disabled, onEdit, onColumn, onYaml, onSearch}: Props) {
+  const [problem,setProblem] = useState('')
   const sources = editable.filter(field => field.parts.at(-1) === 'sourceField' && field.parts.at(-2) !== 'aliases')
   const target = section.target.replace('[]','')
   const lookups = [...rule.connections, ...rule.inherited].filter(item => item.database || item.kind.includes('search') || item.kind === 'Search with aliases')
@@ -39,7 +43,8 @@ export default function RuleForm({rule, section, editable, defaults, sample, dis
       const shared = rule.inherited.includes(item)
       const part = item.target.slice(section.target.length)
       const path = rule.path + part
-      const fixed = fieldFor(path+'.query')
+      const byId = item.column === 'id'
+      const fixed = fieldFor(path+'.query') || fieldFor(path+'.query.literal')
       const database = fieldFor(path+'.ontology')
       const owner = shared ? section.path+'.defaults'+part : path
       const aliases = (shared ? defaults : editable).filter(field =>
@@ -47,21 +52,31 @@ export default function RuleForm({rule, section, editable, defaults, sample, dis
       return <section className="rule-lookup" key={item.target}>
         <h3><Database/>{item.target.split('.').at(-1)}{shared && <small>Shared setting</small>}</h3>
         {database && <label className="rule-control"><span>Local database</span>{control(database)}</label>}
-        <p>{item.detail==='Only if no term is supplied' && 'If no term is supplied, '}{item.detail==='Only if no term is supplied' ? 'search' : 'Search'} <strong>{item.database ? item.database+'.db' : 'the configured database'}</strong> for {item.kind === 'Fixed search text'
-          ? <>the same text for every included row{!fixed && <>: <strong>{item.source}</strong></>}</>
-          : item.detail === 'Column name' ? 'the column name' : item.detail === 'Field note' ? 'the field note' : <>each label from <strong>{item.source}</strong></>}.</p>
-        {fixed && <label className="rule-control"><span>Search text</span>{control(fixed)}</label>}
+        {!shared && <label className="rule-control"><span>Match by</span>
+          <select disabled={disabled} value={item.column ?? 'label'} onChange={event=>{
+            try { onColumn(path,event.target.value as QueryColumn); setProblem('') }
+            catch (reason) { setProblem((reason as Error).message) }
+          }}><option value="label">Label</option><option value="id">Exact ID</option></select>
+        </label>}
+        {!!item.reviewed && <p>Use reviewed terms first. Search only for unlisted values.</p>}
+        <p>Search <strong>{item.database ? item.database+'.db' : 'the configured database'}</strong> for {item.kind === 'Fixed search text'
+          ? <>the same {byId?'ID':'label'} for every included row{!fixed && <>: <strong>{item.source}</strong></>}</>
+          : item.detail === 'Column name' ? 'the column name' : item.detail === 'Field note' ? 'the field note' : <>each {byId?'code':'label'} from <strong>{item.source}</strong></>}.
+          {byId && ' Use the database label for an exact ID match.'}</p>
+        {byId && item.database==='ohdsi' && <small>Include the vocabulary, e.g. SNOMED:195967001.</small>}
+        {fixed && <label className="rule-control"><span>{byId?'Identifier':'Search text'}</span>{control(fixed)}</label>}
         {aliases.length > 0 && <div className="rule-aliases">
-          <div><span>When the label is</span><span/><span>Search instead for</span></div>
+          <div><span>Source value</span><span/><span>{byId?'Look up ID':'Look up label'}</span></div>
           {aliases.map(alias => <div key={alias.path}><span>{alias.parts.at(-1)}</span><ArrowRight/>{shared ? <span>{alias.value}</span> : control(alias)}</div>)}
-          <small>Other labels are searched as written.</small>
+          <small>{byId ? 'All aliases and unlisted codes must be IDs.' : 'Other labels are searched as written.'}</small>
         </div>}
         {onSearch && item.database && <button className="inspect-terms" disabled={disabled}
-          onClick={()=>onSearch({database:item.database!,query:fixed?.value || (item.kind==='Fixed search text'?item.source:undefined),
-            edit:fixed ? {description:'Replace “'+fixed.value+'”', apply:label=>onEdit(fixed,label)} : undefined})}>
+          onClick={()=>onSearch({database:item.database!,column:item.column,query:fixed?.value || (item.kind==='Fixed search text'?item.source:undefined),
+            edit:fixed ? {description:'Replace “'+fixed.value+'”', apply:value=>onEdit(fixed,value)} : undefined})}>
           <Search/>Search {item.database}.db now</button>}
       </section>
     })}
+    {problem && <p role="alert">{problem}</p>}
     {!!lookups.length && <p className="rule-lookup-note">During conversion, the first lookup uses SQLite. Repeated lookups reuse the result.</p>}
     {sample && rule.sources.length > 0 && <details className="rule-samples" open={!lookups.length}>
       <summary>Values in the input</summary>

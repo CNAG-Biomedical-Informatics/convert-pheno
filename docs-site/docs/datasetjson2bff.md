@@ -60,15 +60,13 @@ Term-bearing SDTM fields use the following precedence:
 
 1. A curated mapping `term` or matching entry in `terms`
 2. A supported NCI identifier from optional Define-XML metadata
-3. A mapping-file label query, including reviewed aliases
+3. A mapping-file query by label or exact ID, including reviewed aliases
 4. A source-derived CDISC term
 
-The compact mapping uses `source.profile: sdtm` and a top-level `terminology`
-object keyed by `DOMAIN.FIELD`. Structural SDTM-to-BFF fields are not
-redeclared. In an alias such as `MILD_GRADE: Mild`, the left side is a local
-source value and the right side is the database label selected by the data
-owner. Aliases are selective; values that already match a database label do
-not need to be listed.
+The [SDTM mapping](mapping-files#compact-sdtm-terminology-mapping) uses
+`source.profile: sdtm`. List the fields to look up under `terminology`.
+For example, `LB.LBTESTCD` can map the local code `ALT` to the label
+`Alanine Aminotransferase` or, with `column: id`, to `NCIT:C25293`.
 
 If no configured or source-authoritative resolution applies, field/value pairs
 are encoded as source-derived CURIEs such as `CDISC:LBTESTCD.ALT` or
