@@ -326,7 +326,11 @@ jobs:
 
           # Platform jobs retain sidecars as an internal transfer check. The
           # release exposes one checksum manifest generated from final files.
-          checksum_file=release-assets/SHA256SUMS
+          # Artifact downloads retain bundle subdirectories. Stage the flat
+          # layout users download, rejecting duplicate filenames with ln.
+          mkdir publish
+          checksum_file=publish/SHA256SUMS
+          assets=()
           : > "$checksum_file"
           for installer in "${installers[@]}"; do
             sidecar="$installer.sha256"
@@ -334,10 +338,13 @@ jobs:
             read -r recorded_digest _ < "$sidecar"
             actual_digest="$(sha256sum "$installer" | awk '{print $1}')"
             test "${recorded_digest,,}" = "$actual_digest"
-            printf '%s  %s\n' "$actual_digest" "$(basename "$installer")" >> "$checksum_file"
+            name="$(basename "$installer")"
+            ln "$installer" "publish/$name"
+            assets+=("publish/$name")
+            printf '%s  %s\n' "$actual_digest" "$name" >> "$checksum_file"
           done
-          (cd release-assets && sha256sum --check SHA256SUMS)
-          assets=("${installers[@]}" "$checksum_file")
+          (cd publish && sha256sum --check SHA256SUMS)
+          assets+=("$checksum_file")
           if [[ "$RELEASE_EVENT" == push ]]; then
             if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
               test "$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" = true
