@@ -5,45 +5,38 @@ sidebar_label: Future Plans
 
 # Future Plans
 
-Convert-Pheno already supports a broad set of clinical and phenotypic data
-formats. The next steps are mainly about learning from more real datasets and
-improving the parts that users find most useful. These are priorities rather
-than promises for a particular release.
+The next change we plan to investigate is support for more than one version
+of the Beacon v2 schemas. Other work depends on the examples available for testing.
 
 <div className="roadmap-grid">
   <article className="roadmap-card roadmap-card--active">
-    <span className="roadmap-kicker">CDISC ODM</span>
-    <h2>Work with more EDC exports</h2>
-    <p>Test files produced by REDCap, OpenClinica, and other ODM-based systems so differences between real exports are handled clearly.</p>
+    <span className="roadmap-kicker">Beacon v2</span>
+    <h2>Compare schema versions</h2>
+    <p>Check existing output against the 2.3.0 schemas, starting with identifiers and required fields. The aim is to let users choose a version while keeping 2.0.0 as the default.</p>
   </article>
   <article className="roadmap-card roadmap-card--active">
-    <span className="roadmap-kicker">Recent inputs</span>
-    <h2>Learn from more datasets</h2>
-    <p>Use cBioPortal, FHIR and mCODE, Dataset-JSON, Dataset-XML, openEHR, i2b2, PCORnet, and Sentinel data from independent projects and refine the mappings from their feedback.</p>
+    <span className="roadmap-kicker">CDISC ODM</span>
+    <h2>Compare exports from different systems</h2>
+    <p>Our first ODM mapping came from a REDCap export. Examples from OpenClinica and other systems would help us check how repeated visits and forms are recorded.</p>
   </article>
   <article className="roadmap-card">
     <span className="roadmap-kicker">Mappings</span>
-    <h2>Fill useful gaps</h2>
-    <p>Add fields and records when source datasets contain meaningful information that has a clear place in the target format.</p>
+    <h2>Check mappings against expected results</h2>
+    <p>For newer inputs such as FHIR and openEHR, a small synthetic example and the record a data owner expects to see are especially useful. A schema check alone cannot tell us whether we chose the right clinical term.</p>
   </article>
   <article className="roadmap-card">
     <span className="roadmap-kicker">Large studies</span>
-    <h2>Reduce memory use</h2>
-    <p>Improve how large FHIR and CDISC datasets are processed when representative files show where the current in-memory approach becomes limiting.</p>
+    <h2>Measure memory use</h2>
+    <p>CDISC Dataset-JSON and Dataset-XML conversions group rows by participant in memory. We want to measure how much memory this takes when a study has many visits per participant.</p>
   </article>
   <article className="roadmap-card">
     <span className="roadmap-kicker">Beacon v2</span>
-    <h2>Support more BFF records</h2>
-    <p>Add entities such as analyses and runs when an input format provides enough information to create useful, valid records.</p>
+    <h2>Assess additional entities</h2>
+    <p>Before adding analyses or runs, we need examples that identify the experiment and link it to a biosample. A list of participants alone is not enough.</p>
   </article>
   <article className="roadmap-card">
     <span className="roadmap-kicker">Additional formats</span>
-    <h2>Follow real use cases</h2>
-    <p>Consider formats such as SAS XPORT and C-CDA when there is a concrete user need and representative data for testing.</p>
-  </article>
-  <article className="roadmap-card">
-    <span className="roadmap-kicker">Validation</span>
-    <h2>Keep examples and checks current</h2>
-    <p>Add representative datasets and continue checking generated files with the validators available for each target format.</p>
+    <h2>SAS XPORT and C-CDA</h2>
+    <p>Both are possible inputs, but neither is scheduled. If you use one of them, tell us which records you need to convert and what output you expect.</p>
   </article>
 </div>

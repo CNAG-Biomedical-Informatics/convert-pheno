@@ -10,7 +10,37 @@ import TabItem from '@theme/TabItem';
 Convert files locally with the **same core engine as the CLI**. Available from
 Convert-Pheno 0.35. Participant data stays on your computer.
 
-See [Video Tutorials](video-tutorials) for demonstrations with synthetic data.
+[Install Desktop](#install) or try the example below. You can also watch the
+[video tutorials](video-tutorials).
+
+## First conversion
+
+Try **Beacon v2 to CSV** first. You don't need your own files, a mapping or
+an extra database.
+
+1. In **Conversion**, choose **Beacon v2** as the source and **CSV** as the target.
+2. Select **Load synthetic example**. The input is ready. To see the original
+   records, select **Preview input**, then **Back to conversion**.
+3. Check **Output location**. To write the results elsewhere, select **Choose folder...**.
+4. Select **Run conversion**. Follow the run in **Runs** on the left.
+5. In **Outputs**, open the CSV and compare the identifiers with the input.
+   Use **Open containing folder** to find the file or **Save a copy...** to put a copy elsewhere.
+
+![A completed synthetic BFF-to-CSV conversion](../static/img/desktop-output-preview.png)
+
+## Use your own files
+
+Choose the source and target first. **Add your input** lists the files for
+that conversion. Use **Browse...** for each required file.
+
+| Starting with | What to select |
+|---|---|
+| Phenopackets | Choose a JSON file or **Paste JSON**. For Beacon output, select **biosamples** as well as **individuals** if you need both collections. |
+| OMOP-CDM | Choose a SQL export, a ZIP archive or **Folder...** for CSV tables. To produce Beacon biosamples, include the `SPECIMEN` table. |
+| CSV or REDCap | Select the data file and any required dictionary. Load a mapping or [create one from your columns](#editing-a-mapping). |
+
+Select a file under **Sources** to inspect it. Select a previous run under
+**Runs** to see its results. **Conversion** takes you back to the current setup.
 
 ## Install
 
@@ -123,16 +153,6 @@ Deleting application data permanently removes its local run history and
 application-managed outputs. Save projects and copy required outputs first.
 :::
 
-## First conversion
-
-1. Choose **Beacon v2** as the source and **CSV** as the target.
-2. Select **Load synthetic example**. Required example files load together.
-3. To inspect the records, select **Preview input**, then **Back to conversion**.
-4. Check the output folder and select **Run conversion**.
-5. Inspect **Outputs**. Use **Save a copy...** or **Open containing folder**.
-
-![A completed synthetic BFF-to-CSV conversion](../static/img/desktop-output-preview.png)
-
 ## Projects
 
 Use **File > Save Project** and **Open Project...** to keep and reopen a setup.
@@ -177,15 +197,24 @@ for dataset metadata and [Terminology Search](terminology-search) for matching.
 
 ## Editing a mapping
 
-Open **Mapping** to edit a loaded mapping. **Check mapping** checks the rules
-and available column names without converting records. The next run uses the
-checked draft. **Save as...** writes a separate copy.
+For CSV and REDCap, the mapping tells Desktop which columns to use for each
+Beacon field. You can start with your own file or explore the built-in example.
 
-<details>
-<summary>Visual mapping editor (from 0.36)</summary>
+### Create a mapping from your columns
 
-Load the **CSV → Beacon v2** example. In **Mapping**, start with **Columns**
-to see which Beacon fields use each CSV column.
+1. Add your CSV or REDCap data under **Conversion** and select **Create mapping**.
+2. Enter a **Project ID** for the mapping. For **Individual ID** and **Sex**,
+   choose the corresponding columns in your file.
+3. If each row represents a visit, choose **Visit ID** to combine the person
+   and visit identifiers. Leave it empty for one record per person.
+4. Select **Create draft**. The initial rule looks up sex labels in NCIT.
+   Check how your values are interpreted before converting the full file.
+
+### Follow a field from input to output
+
+In Desktop 0.36 or later, choose **CSV → Beacon v2** and **Load synthetic example**.
+This loads both the CSV and its mapping. Open **Mapping → Columns** to see
+which Beacon fields use each CSV column.
 
 ![Source columns, mapping actions and Beacon destinations](../static/img/desktop-mapping.png)
 
@@ -194,19 +223,23 @@ Select **PatientId** and open **Rule details**. This example combines
 
 ![PatientId and EventName mapped to individuals.id](../static/img/desktop-mapping-rules.png)
 
+**Columns**, **Rule details** and **YAML** edit the same draft. Use YAML for
+shared rules and settings not shown in the form. Undo and redo work across views.
+
+### Check a draft before a full run
+
+- **Check mapping** checks the rules and available column names. It does not convert records or verify terminology matches.
+- **Test sample** converts up to five rows to Beacon individuals, including terminology lookups. Select a database in the results to investigate a match.
+
 For a terminology rule, set **Match by** to **Label** or **Exact ID**.
-**Test sample** converts up to five rows to Beacon individuals. In the
-results, select a database to check a match.
 
 When a value belongs to one editable rule, **Use label** or **Use ID**
 changes the lookup for that value. **Save term** keeps both the ID and
 label without searching next time. Select **Apply to draft** and test again.
 See [Mapping Files](mapping-files#from-search-to-a-reviewed-mapping) for examples.
 
-Use **YAML** for shared rules and other settings not shown in the form.
-All views share the same draft and undo history.
-
-</details>
+Select **Check mapping** after editing. The next conversion uses the checked
+draft. **Save as...** writes a separate mapping file for reuse.
 
 ## Output folders and run history
 
@@ -249,14 +282,25 @@ Already have the file? Use **Install from file**.
 The folder is remembered. Changing it does not move existing files; wait for
 active downloads and conversions to finish first.
 
+## Search local terminology databases
+
+Open **Terminology search** in the left panel. You can search without
+starting a conversion. Try selecting `ncit.db` under **Local databases**:
+
+1. Set **Match by** to **Label starts with**, enter `asthma` and select **Search**.
+2. Switch to **Exact code** and search for `NCIT:C28397` to check that specific entry.
+
+Use **Databases** to search several installed vocabularies at once. For a
+numeric OMOP identifier, select only `ohdsi.db` and choose **OMOP concept ID**.
+Searching here does not change your mapping or previous results.
+
 ## Terminology review
 
 Check **Create terminology audit** before converting. Synthetic examples
 enable it automatically when available. Open **Terminology Review** on the
 completed run; **Unique terms** groups repeated decisions across individuals.
 
-<details>
-<summary>Example: CSV input, Beacon output, and terminology review</summary>
+### Check a term in the CSV example
 
 Choose **CSV → Beacon v2** and **Load synthetic example**. The example loads
 both the data and its mapping. Select the CSV under **Sources** to inspect it:
@@ -268,12 +312,11 @@ Select **Back to conversion**, then **Run conversion** with **Create terminology
 
 ![Beacon individuals and audit files produced by the same CSV conversion](../static/img/desktop-csv-output.png)
 
-Open **Terminology Review** to inspect the lookup decisions. **Unique terms**
-groups repeated decisions; the complete report retains all occurrences.
+Open **Terminology Review** and find `Asthma`. Select **Evidence** to see
+which query matched `NCIT:C28397`. If the same term occurs in many records,
+use **Unique terms** to review it once.
 
 ![Terminology decisions from the same synthetic CSV conversion](../static/img/desktop-terminology-review.png)
-
-</details>
 
 The preview is limited. **Save Excel report...** exports the complete report.
 For mapping corrections, edit **Mapping**, select **Check mapping**,
