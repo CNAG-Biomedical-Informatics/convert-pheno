@@ -1,8 +1,11 @@
 Revision history for Perl distribution Convert-Pheno
 
-0.36 2026-XX-XXT00:00:00Z (Manuel Rueda <mrueda@cpan.org>)
+0.36 2026-12-17T00:00:00Z (Manuel Rueda <mrueda@cpan.org>)
 
- - Added visual mapping editing in Desktop with diagrams, validation and undo/redo, and improved interface controls
+ - Added a visual mapping editor in Desktop with diagrams, validation and undo/redo
+ - Added Desktop terminology search across local databases, including OMIM
+ - Fixed exact matching of labels with vocabulary prefixes and handling of required dates in BFF-to-OMOP conversions
+ - Sped up OMOP SQL input and Phenopackets output
 
 0.35 2026-09-19T00:00:00Z (Manuel Rueda <mrueda@cpan.org>)
 

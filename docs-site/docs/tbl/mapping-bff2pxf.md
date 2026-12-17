@@ -3,7 +3,7 @@ title: BFF to PXF Mapping
 sidebar_label: BFF to PXF Mapping
 ---
 
-#### Version 0.35
+#### Version 0.36
 
 **Output model:** Phenopackets v2
 

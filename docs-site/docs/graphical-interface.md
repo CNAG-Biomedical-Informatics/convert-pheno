@@ -127,7 +127,7 @@ application-managed outputs. Save projects and copy required outputs first.
 
 1. Choose **Beacon v2** as the source and **CSV** as the target.
 2. Select **Load synthetic example**. Required example files load together.
-3. Inspect the input, then select the blue **Back to conversion** button.
+3. To inspect the records, select **Preview input**, then **Back to conversion**.
 4. Check the output folder and select **Run conversion**.
 5. Inspect **Outputs**. Use **Save a copy...** or **Open containing folder**.
 
@@ -177,22 +177,26 @@ for dataset metadata and [Terminology Search](terminology-search) for matching.
 
 ## Editing a mapping
 
-Open **Mapping** to edit a loaded mapping file. Validate your edits before
-rerunning the conversion; **Save as...** saves a separate copy without changing
-the original file.
+Open **Mapping** to edit a loaded mapping. **Check mapping** checks the rules
+and available column names without converting records. The next run uses the
+checked draft. **Save as...** writes a separate copy.
 
 <details>
 <summary>Visual mapping editor (from 0.36)</summary>
 
-**Visual editor** and **YAML editor** edit the same mapping. Start with
-**All mappings** to see a table or diagram, or browse by source field or Beacon
-destination. Select a rule to edit its supported fields in the side panel.
-Use YAML for options the visual editor does not expose.
+Load the **CSV → Beacon v2** example. In **Mapping**, start with **Columns**
+to see which Beacon fields use each CSV column.
 
-Undo and redo work across both views. **Validate mapping** checks the edits
-with the core engine and uses them for the next conversion without requiring
-you to save a file. The diagram describes the mapping rules, not a preview of
-converted records.
+![Source columns, mapping actions and Beacon destinations](../static/img/desktop-mapping.png)
+
+Select **PatientId** and open **Rule details**. This example combines
+`PatientId` and `EventName` to make the individual ID.
+
+![PatientId and EventName mapped to individuals.id](../static/img/desktop-mapping-rules.png)
+
+Use **YAML** for settings not shown in the form. All views share the same
+draft and undo history. **Test sample** converts up to five rows to Beacon
+individuals, including terminology lookups.
 
 </details>
 
@@ -251,7 +255,7 @@ both the data and its mapping. Select the CSV under **Sources** to inspect it:
 
 ![Synthetic CSV input with participant and visit columns](../static/img/desktop-csv-input.png)
 
-Select **Run conversion** with **Create terminology audit** checked.
+Select **Back to conversion**, then **Run conversion** with **Create terminology audit** checked.
 **Outputs** contains the converted individuals and the Excel report:
 
 ![Beacon individuals and audit files produced by the same CSV conversion](../static/img/desktop-csv-output.png)
@@ -264,7 +268,7 @@ groups repeated decisions; the complete report retains all occurrences.
 </details>
 
 The preview is limited. **Save Excel report...** exports the complete report.
-For mapping corrections, edit **Mapping**, select **Validate and use copy**,
+For mapping corrections, edit **Mapping**, select **Check mapping**,
 then rerun. **Save as...** saves the edited mapping separately.
 
 <details>

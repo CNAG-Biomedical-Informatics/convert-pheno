@@ -3,7 +3,7 @@ title: BFF to OMOP Mapping
 sidebar_label: BFF to OMOP Mapping
 ---
 
-#### Version 0.35
+#### Version 0.36
 
 **Output model:** OMOP CDM
 

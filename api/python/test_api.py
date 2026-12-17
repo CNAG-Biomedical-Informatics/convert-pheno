@@ -28,7 +28,15 @@ class PythonApiTests(unittest.TestCase):
 
         catalog = self.client.get("/api/conversions")
         self.assertEqual(catalog.status_code, 200, catalog.text)
-        self.assertEqual(catalog.json()["meta"]["count"], 17)
+        registry = main.CONVERSION_REGISTRY
+        expected = [
+            name for name, spec in registry["conversions"].items()
+            if spec["http_enabled"]
+            and "json" in registry["input_definitions"][spec["source"]]["transports"]
+        ]
+        body = catalog.json()
+        self.assertCountEqual([route["id"] for route in body["data"]], expected)
+        self.assertEqual(body["meta"]["count"], len(expected))
 
     def test_conversion_returns_serialized_artifacts(self):
         fixture = Path(__file__).resolve().parents[2] / "t" / "pxf2bff" / "in" / "pxf.json"

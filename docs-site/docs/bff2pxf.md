@@ -14,7 +14,7 @@ equivalent. Parentheses in the mapping tables mark values added to satisfy
 those requirements.
 
 :::
-#### Version 0.35
+#### Version 0.36
 
 **Output model:** Phenopackets v2
 

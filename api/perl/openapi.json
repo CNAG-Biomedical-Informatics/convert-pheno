@@ -3,7 +3,7 @@
   "info": {
     "title": "Convert-Pheno Job API",
     "description": "Authenticated local service used by Convert-Pheno Desktop. Upload files or supply JSON, submit a job, poll its status, then preview or download outputs. Requests run asynchronously; a 202 response is not a completed conversion. Native-only endpoints require an additional local token and must not be exposed to remote clients.",
-    "version": "0.35"
+    "version": "0.36"
   },
   "servers": [
     {
