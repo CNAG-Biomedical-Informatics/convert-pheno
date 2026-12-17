@@ -265,7 +265,9 @@ confidence.
 Correct a single value with an alias or a reviewed `terms` entry rather
 than lowering the threshold for every field. If no concept fits, leave the
 fallback for review. On routes to OMOP, saving a Beacon term does not skip
-the separate [OMOP concept lookup](bff2omop).
+the separate [OMOP concept lookup](bff2omop). The
+[CSV-to-OMOP example](video-tutorials#how-the-two-lookups-work) shows when
+each step reads a database, reuses a cached match or takes a term from the mapping file.
 
 <details>
 <summary>Scoring formulas and worked NCIT example</summary>
