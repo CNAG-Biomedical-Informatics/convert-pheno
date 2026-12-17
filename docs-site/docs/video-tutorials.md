@@ -23,18 +23,24 @@ You can also visit the
 
 [Download the CSV and both mapping files (ZIP)](/examples/csv-to-omop.zip)
 
-Use the downloaded files instead of **Load synthetic example**. All three
-fictional patients have the same misspelling in `Diagnosis`: `Ashtma`.
+Use the downloaded files instead of **Load synthetic example**. The three
+fictional patients have the same diagnosis, written three different ways.
+
+| Diagnosis in the CSV | How `mapping-after.yaml` handles it |
+|---|---|
+| `Asthma` | Looks up the English label in NCIT. |
+| `Ashtma` | Uses an alias to look up `Asthma`. You could also correct this typo at the source. |
+| `Asma` | Assigns the reviewed ID `NCIT:C28397` and label `Asthma` directly. The Spanish spelling is correct. |
 
 1. Install [ohdsi.db](graphical-interface#ohdsi-terminology-database) if needed.
 2. Unzip the files. Select **CSV → OMOP-CDM**, then open `patients.csv` and `mapping-before.yaml`.
 3. Enable **Create terminology audit** and run the conversion.
-4. Open **Terminology Review**. Compare **Unique terms** with **All occurrences** to see how many records share the unresolved diagnosis.
+4. Open **Terminology Review**. Switch from **Unique terms** to **All occurrences**. Two different inputs reached the OMOP lookup with the same placeholder, `NCIT:NA0000`.
 5. In **Terminology search**, select `ncit.db` and **Label starts with**. Look up `Asthma` to check the intended label.
-6. Add the alias shown in the video or load `mapping-after.yaml`. Run again with the same CSV.
+6. Load `mapping-after.yaml` and run again with the same CSV. The `terms` entry skips the NCIT search for `Asma`, but all three records still go through the OMOP lookup.
 
-In `CONDITION_OCCURRENCE.csv`, `condition_concept_id` should change from
-`0` to `317009` (Asthma) for all three patients. The separate
+In `CONDITION_OCCURRENCE.csv`, the first patient already had `condition_concept_id`
+`317009` (Asthma). The other two should now change from `0` to `317009`. The separate
 [omop-csv-validator](https://github.com/CNAG-Biomedical-Informatics/omop-csv-validator)
 checks the exported columns and data types, not whether the diagnosis is correct.
 

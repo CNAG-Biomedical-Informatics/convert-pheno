@@ -23,6 +23,8 @@ beacon:
         - sourceField: Diagnosis
           when: { nonEmpty: true }
           diseaseCode:
+            terms:
+              Asma: { id: 'NCIT:C28397', label: Asthma }
             query:
               from: value
               aliases:
