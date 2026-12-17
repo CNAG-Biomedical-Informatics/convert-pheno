@@ -78,6 +78,57 @@ sub uploaded_file {
     return { path => $path, filename => $filename || path($path)->basename };
 }
 
+sub rejects_request {
+    my ( $call, $message, $description ) = @_;
+    eval { $call->() };
+    my $error = $@;
+    ok( is_service_error($error) && $error->status == 422 && $error->message =~ $message,
+        $description ) or diag( $error || 'Request unexpectedly succeeded' );
+}
+
+subtest 'invalid requests identify the field to correct' => sub {
+    for my $case (
+        ['missing input',     {},                                       qr/'input'/],
+        ['missing data',      {input => {}},                            qr/input.data/],
+        ['extra input key',   {input => {data => [], path => 'x'}},      qr/'path'/],
+        ['scalar data',       {input => {data => 'not a document'}},     qr/object or array/],
+        ['output type',       {output => []},                           qr/'output'/],
+        ['unknown output',    {output => {directory => 'x'}},            qr/'directory'/],
+        ['entities type',     {output => {entities => 'individuals'}},  qr/'entities'/],
+        ['empty selection',   {output => {entities => []}},             qr/at least one/i],
+        ['unsupported entity',{output => {entities => ['variants']}},   qr/variants/],
+        ['metadata type',     {output => {derived_entity_overrides => []}}, qr/derived_entity_overrides/],
+    ) {
+        my ($name, $request, $message) = @$case;
+        rejects_request( sub { execute('pxf2bff', $request) }, $message, $name );
+    }
+    for my $case (
+        [search => 'automatic'], [separator => []], [min_text_similarity_score => -0.01],
+        [min_text_similarity_score => 1.01], [levenshtein_weight => 'high'],
+    ) {
+        my ($name, $value) = @$case;
+        rejects_request( sub { execute_files('csv2bff', {options => {$name => $value}}, {}) },
+            qr/\Q$name\E/, "invalid $name rejected before reading files" );
+    }
+};
+
+subtest 'CSV uploads require one source file and its mapping' => sub {
+    my $source = uploaded_file('t/csv2bff/in/csv_data.csv');
+    my $mapping = uploaded_file('t/csv2bff/in/csv_mapping.yaml');
+    for my $case (
+        ['missing mapping', {source => [$source]}, qr/'mapping'.*missing/],
+        ['missing source', {mapping => [$mapping]}, qr/'source'.*missing/],
+        ['duplicate source', {source => [$source, $source]}, qr/'source'.*at most 1/],
+        ['wrong file type', {source => [$mapping]}, qr/not accepted.*source/],
+        ['unknown role', {unknown => [$source]}, qr/role 'unknown'/],
+        ['file list required', {source => $source}, qr/'source'.*array/],
+        ['invalid file', {source => [{}]}, qr/'source'.*invalid file/],
+    ) {
+        my ($name, $files, $message) = @$case;
+        rejects_request( sub { execute_files('csv2bff', {}, $files) }, $message, $name );
+    }
+};
+
 sub zip_directory {
     my ( $directory, $destination ) = @_;
     my @files;

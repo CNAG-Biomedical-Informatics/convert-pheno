@@ -332,4 +332,62 @@ subtest 'openehr2bff accepts administrative gender values beyond male and female
     is( $individual->{sex}{label}, 'Other', 'preserves the expected Beacon sex label' );
 };
 
+subtest 'laboratory results distinguish zero, missing and one-sided ranges' => sub {
+    my $assay = {
+        _type => 'OBSERVATION', name => {value => 'Synthetic assay'},
+        archetype_node_id => 'openEHR-EHR-OBSERVATION.laboratory_test_result.v1',
+    };
+    my $result = {
+        _type => 'ELEMENT', name => {value => 'Result value'},
+        value => {
+            _type => 'DV_QUANTITY', magnitude => 0, units => 'mg/L',
+            normal_range => {upper => {magnitude => 5, units => 'mg/L'}},
+        },
+    };
+    my $composition = {
+        _type => 'COMPOSITION',
+        content => [
+            {%$assay, data => {items => [{%$result, value => undef}]}},
+            {%$assay, data => {items => [$result], origin => {value => '2025-01-02T10:00:00Z'}}},
+            {%$assay, data => {items => [
+                {%$result, value => {_type => 'DV_QUANTITY', magnitude => 3, units => 'mg/L',
+                    normal_range => {lower => {magnitude => 0, units => 'mg/L'}}}},
+            ]}},
+        ],
+    };
+    my $person = build_convert(
+        method => 'openehr2bff', in_textfile => 0, source_info => 0,
+        data => {id => 'lab', compositions => [$gender, $composition]},
+    )->openehr2bff;
+    my $measures = $person->{measures};
+    is( scalar @$measures, 2, 'missing result is not a measurement' );
+    is( $measures->[0]{assayCode}{label}, 'Synthetic assay', 'falls back to the observation name' );
+    is( $measures->[0]{timeObserved}{timestamp}, '2025-01-02T10:00:00Z', 'keeps the observation origin' );
+    ok( !exists $measures->[1]{timeObserved}, 'does not reuse a previous timestamp' );
+    my ($first, $second) = map { $_->{measurementValue}{quantity} } @$measures;
+    is( $first->{value}, 0, 'zero result is retained' );
+    is_deeply( $first->{referenceRange}, {high => 5, unit => {label => 'mg/L'}},
+        'no inferred lower bound' );
+    is_deeply( $second->{referenceRange}, {low => 0, unit => {label => 'mg/L'}},
+        'zero lower bound retained without an inferred upper bound' );
+};
+
+subtest 'unknown symptom status is neither positive nor negative' => sub {
+    my $screen = {
+        _type => 'OBSERVATION', name => {value => 'Symptom A'},
+        archetype_node_id => 'openEHR-EHR-OBSERVATION.symptom_sign_screening.v0',
+        data => {items => [{
+            _type => 'ELEMENT', name => {value => 'Vorhanden?'},
+            value => {_type => 'DV_TEXT', value => 'Unknown'},
+        }]},
+    };
+    my $person = build_convert(
+        method => 'openehr2bff', in_textfile => 0,
+        data => {id => 'screen', compositions => [$gender, {_type => 'COMPOSITION', content => [$screen]}]},
+    )->openehr2bff;
+    my $feature = $person->{phenotypicFeatures}[0];
+    is( $feature->{featureType}{label}, 'Symptom A', 'preserves the symptom name' );
+    ok( !exists $feature->{excluded}, 'does not infer presence or absence' );
+};
+
 done_testing;

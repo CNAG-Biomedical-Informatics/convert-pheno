@@ -55,6 +55,16 @@ sub mapped_lookup {
     return $result;
 }
 my $term = {id => 'LOCAL:test', label => 'Acute viral pharyngitis'};
+subtest 'a partial alias list leaves unlisted values alone' => sub {
+    my $query = {from => 'id', column => 'id', aliases => {'LOCAL:other' => 'OHDSI:4112343'}};
+    my $result = mapped_lookup($query, {id => 'ICD10CM:E11', label => 'Original label'});
+    is($result->{concept_id}, 201826, 'unlisted ID still follows Maps to');
+    is($result->{source_concept_id}, 1567956, 'original ICD10CM concept is retained');
+    is($result->{decision_reason}, 'identifier_maps_to_standard', 'not attributed to the mapping');
+    my $by_label = mapped_lookup($query, $term);
+    is($by_label->{decision_reason}, 'domain_label_exact', 'unlisted local ID can still use its label');
+};
+
 for my $id ('OHDSI:4163872', 'OHDSI:999999999', 'SNOMED:428251008') {
     my $result = mapped_lookup({from => 'id', column => 'id', aliases => {'LOCAL:test' => $id}}, $term);
     is($result->{concept_id}, 0, "invalid or wrong-domain ID $id cannot be rescued by the source label");

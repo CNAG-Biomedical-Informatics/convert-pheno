@@ -18,6 +18,26 @@ ok($grant->{id},'file selection receives a handle');
 ok(!exists $grant->{path},'public handle does not expose a filesystem path');
 eval {$jobs->resolve_grant('../../etc/passwd')};
 like($@,qr/Unknown or expired/,'unregistered paths cannot be used as handles');
+
+subtest 'invalid input never enters the run queue' => sub {
+    my $folder = path(tempdir(CLEANUP => 1));
+    my $selected = $folder->child('example.json');
+    $selected->spew_utf8('[]');
+    my $handle = $jobs->register_file("$selected")->{id};
+    $selected->remove;
+    my $files = {source => [$grant->{id}]};
+    for my $case (
+        [{input => {files => {source => [$handle]}}}, qr/no longer available/, 'missing file'],
+        [{input => {files => $files, data => []}}, qr/JSON data or selected input files/, 'two input modes'],
+        [{input => {files => $files}, destination => $grant->{id}}, qr/destination must be a directory/, 'file as destination'],
+    ) {
+        my ($request, $message, $description) = @$case;
+        eval { $jobs->submit({conversion => 'pxf2bff', %$request}) };
+        like($@, $message, $description);
+    }
+    is_deeply($jobs->list, [], 'no run history after rejected requests');
+};
+
 my $job=$jobs->submit({conversion=>'pxf2bff',input=>{files=>{source=>[$grant->{id}]}},
   output=>{entities=>['individuals','biosamples']},options=>{test=>JSON::XS::true}});
 my $deadline=time()+30;

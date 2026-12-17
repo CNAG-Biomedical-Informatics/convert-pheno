@@ -326,4 +326,118 @@ ok(
     );
 }
 
+sub collection {
+    return {
+        resourceType => 'Bundle', type => 'collection',
+        entry => [map { +{resource => $_} } @_],
+    };
+}
+
+subtest 'results and vital status stay with their own patient' => sub {
+    my $data = collection(
+        { resourceType => 'Patient', id => 'a', deceasedBoolean => JSON::XS::false },
+        { resourceType => 'Patient', id => 'b', deceasedDateTime => '2020-03-15T12:00:00Z' },
+        {
+            resourceType => 'Observation', status => 'final', code => {text => 'Panel'},
+            subject => {reference => 'https://example.org/Patient/a/_history/2'},
+            effectivePeriod => {start => '2019-10-12'}, method => {text => 'Manual'},
+            component => [
+                {code => {text => 'Count'}, valueInteger => 0},
+                {code => {text => 'Detected'}, valueBoolean => JSON::XS::false},
+                {code => {text => 'Comment'}, valueString => 'No change'},
+                {code => {text => 'Not recorded'}, dataAbsentReason => {text => 'Unknown'}},
+            ],
+        },
+        {
+            resourceType => 'Observation', status => 'final', subject => {reference => 'Patient/b'},
+            code => {text => 'Finding'}, issued => '2019-09-10T12:00:00Z',
+            valueCodeableConcept => {coding => [{code => 'HP_0001250', display => 'Seizure'}]},
+        },
+        {
+            resourceType => 'Observation', status => 'final', subject => {reference => 'Patient/missing'},
+            code => {text => 'Unlinked'}, valueInteger => 9,
+        },
+    );
+    my $individuals = Convert::Pheno->new({method => 'fhir2bff', data => $data, test => 1})->fhir2bff;
+    my %person = map { $_->{id} => $_ } @$individuals;
+    is_deeply( [sort keys %person], [qw(a b)], 'an unknown reference does not create a patient' );
+    is( $person{a}{info}{phenopacket}{vitalStatus}{status}, 'ALIVE', 'false is explicit' );
+    is_deeply( $person{b}{info}{phenopacket}{vitalStatus},
+        {status => 'DECEASED', timeOfDeath => {timestamp => '2020-03-15T12:00:00Z'}},
+        'death timestamp is preserved' );
+    my $measures = $person{a}{measures};
+    is_deeply( [map { $_->{assayCode}{label} } @$measures], [qw(Count Detected Comment)],
+        'only components with values become measurements' );
+    is( $measures->[0]{measurementValue}{quantity}{value}, 0, 'a zero count is a result' );
+    is( $measures->[1]{measurementValue}{label}, 'false', 'a negative result is not missing' );
+    is( $measures->[2]{measurementValue}{label}, 'No change', 'retains a text result' );
+    is( $measures->[0]{date}, '2019-10-12', 'components inherit the panel date' );
+    is( $measures->[0]{procedure}{procedureCode}{label}, 'Manual', 'components inherit the method' );
+    ok( !exists $person{b}{measures}, 'neither the panel nor the unlinked result leaks to patient b' );
+    my $feature = $person{b}{phenotypicFeatures}[0];
+    is( $feature->{featureType}{id}, 'HP:0001250', 'HPO in the value identifies a finding' );
+    is( $feature->{onset}, '2019-09-10T12:00:00Z', 'keeps the timestamp without a birth date' );
+};
+
+subtest 'reference ranges, local medication references and event dates' => sub {
+    my $subject = {reference => 'Patient/a'};
+    my $data = collection(
+        {resourceType => 'Patient', id => 'a'},
+        {
+            resourceType => 'Observation', status => 'final', subject => $subject,
+            code => {text => 'Synthetic assay'}, valueQuantity => {value => 2, unit => 'mg/L'},
+            referenceRange => [
+                {low => {value => 1}},
+                {low => {value => 0}, high => {value => 4}},
+            ],
+        },
+        {
+            resourceType => 'MedicationAdministration', status => 'completed', subject => $subject,
+            contained => [{resourceType => 'Medication', id => 'local', code => {text => 'Example drug'}}],
+            medicationReference => {reference => '#local'}, dosage => {route => {text => 'Oral'}},
+            effectivePeriod => {start => '2020-02-01'},
+        },
+        {
+            resourceType => 'MedicationStatement', status => 'active', subject => $subject,
+            medicationReference => {reference => '#local'},
+        },
+        {
+            resourceType => 'Procedure', status => 'completed', subject => $subject,
+            code => {text => 'Examination'}, bodySite => [{text => 'Knee'}],
+            performedPeriod => {start => '2020-02-02'},
+        },
+    );
+    my $person = Convert::Pheno->new({method => 'fhir2bff', data => $data, test => 1})->fhir2bff->[0];
+    my $quantity = $person->{measures}[0]{measurementValue}{quantity};
+    is_deeply( $quantity->{referenceRange}, {low => 0, high => 4, unit => $quantity->{unit}},
+        'uses the complete range with the original unit and zero lower bound' );
+    is( scalar @{$person->{treatments}}, 1, 'a contained medication cannot be resolved outside its owner' );
+    my $drug = $person->{treatments}[0];
+    is( $drug->{treatmentCode}{label}, 'Example drug', 'resolves a contained medication' );
+    is( $drug->{routeOfAdministration}{label}, 'Oral', 'uses the administration route' );
+    is( $drug->{ageOfOnset}, '2020-02-01T00:00:00Z', 'preserves period start without inventing age' );
+    my $procedure = $person->{interventionsOrProcedures}[0];
+    is( $procedure->{dateOfProcedure}, '2020-02-02', 'uses the procedure period start' );
+    is( $procedure->{bodySite}{label}, 'Knee', 'keeps the body site' );
+};
+
+subtest 'incomplete and ambiguous FHIR identities' => sub {
+    my $patient = {resourceType => 'Patient', identifier => [{value => 'local-id'}]};
+    my $person = Convert::Pheno->new({
+        method => 'fhir2bff', data => collection($patient), test => 1,
+    })->fhir2bff->[0];
+    is( $person->{id}, 'local-id', 'identifier.value can supply the missing Patient.id' );
+    for my $case (
+        [collection({resourceType => 'Patient'}), qr/neither id nor identifier.value/],
+        [collection($patient, {resourceType => 'Observation', id => 'dup'},
+            {resourceType => 'Observation', id => 'dup'}), qr/duplicate resource reference/],
+        [collection($patient, {}), qr/entry 2 is missing resourceType/],
+        [collection($patient, undef), qr/entry 2 is missing its resource object/],
+    ) {
+        throws_ok {
+            source_adapter(Convert::Pheno->new({method => 'fhir2bff', data => $case->[0]}), 'fhir')->load;
+        } $case->[1], 'rejects invalid Bundle before mapping';
+    }
+};
+
 done_testing();

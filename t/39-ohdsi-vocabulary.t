@@ -101,6 +101,36 @@ subtest 'identifier prefix aliases are supported' => sub {
         domain => 'Condition',
     );
     is( $result->{concept_id}, 4112343, 'normalizes SNOMEDCT to the OHDSI SNOMED vocabulary' );
+    my $extension = resolve(
+        term   => { id => 'OMOP_Extension:OMOP5165859' },
+        domain => 'Observation',
+    );
+    is( $extension->{concept_id}, 1340204, 'resolves a vocabulary with an escaped space' );
+};
+
+subtest 'missing or malformed identifiers cannot supply a source concept' => sub {
+    for my $id ( 'OHDSI:NA0000', '195967001', 'SNOMED:' ) {
+        my $result = resolve( term => { id => $id, label => 'Asthma' }, domain => 'Condition' );
+        is( $result->{source_concept_id}, 0, "does not infer an ID from $id" );
+        is( $result->{concept_id}, 317009, 'an eligible label can still supply the target' );
+    }
+    my $empty = resolve( term => { label => '  ' }, domain => 'Condition' );
+    is( $empty->{resolution}, 'not_searched', 'whitespace is not a terminology query' );
+};
+
+subtest 'the relationship distinguishes an observation from its value' => sub {
+    my $term = { id => 'SNOMED:428251008', label => 'History of appendectomy' };
+    my $value = resolve( term => $term, domain => 'Procedure', relationships => ['Maps to value'] );
+    is( $value->{concept_id}, 4198190, 'Maps to value selects appendectomy' );
+    my $both = resolve_standard_concept({
+        self          => $convert,
+        term          => $term,
+        domains       => [qw(Observation Procedure)],
+        relationships => ['Maps to', 'Maps to value'],
+    });
+    is( $both->{concept_id}, 0, 'does not choose between two eligible targets' );
+    is( $both->{decision_reason}, 'mapping_ambiguous', 'reports a relationship conflict' );
+    is( $both->{source_concept_id}, 4323208, 'keeps the original source concept' );
 };
 
 subtest 'exact label retry handles export formatting, not clinical qualifiers' => sub {
@@ -155,6 +185,26 @@ subtest 'fuzzy fallback remains constrained to the target domain' => sub {
 };
 
 close_connections_SQLite($fuzzy_convert);
+
+subtest 'mixed search rejects ties and does not relax a misspelt token' => sub {
+    my $mixed = build_convert(
+        method => 'bff2omop', ohdsi_db => 1, path_to_ohdsi_db => test_ohdsi_db_dir(),
+        search => 'mixed',
+    );
+    open_connections_SQLite($mixed);
+    for my $case (
+        ['pharyngitis viral acute',    'Condition',   4112343, 'domain_label_similarity'],
+        ['Streptococal sore throat',   'Condition',   0,       'no_standard_concept'],
+        ['Oral!',                      'Observation', 0,       'similarity_ambiguous'],
+        ['---',                        'Condition',   0,       'no_standard_concept'],
+    ) {
+        my ($label, $domain, $id, $reason) = @$case;
+        my $result = resolve_standard_concept({ self => $mixed, term => $label, domain => $domain });
+        is( $result->{concept_id}, $id, "mixed result for $label" );
+        is( $result->{decision_reason}, $reason, "mixed reason for $label" );
+    }
+    close_connections_SQLite($mixed);
+};
 
 subtest 'exact label evidence never changes the assigned OMOP concept' => sub {
     my $tmp = tempdir(CLEANUP => 1);
