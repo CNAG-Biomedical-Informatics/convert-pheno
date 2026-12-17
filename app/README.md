@@ -29,6 +29,10 @@ active worker. Run history is stored in the platform application-data directory.
 
 ## Appearance And Menus
 
+The Desktop toolbar, About dialog and repository README use
+`public/convert-pheno-mark.svg`. After editing it, run `npm run icons` here to
+regenerate the native icons and the PNG used by the documentation site.
+
 Settings offers Light, Dark, and Follow system themes, plus visibility controls
 for the explorer, inspector, and task panel. Preferences persist on this device.
 Open Settings from the application menu on macOS or the Edit menu elsewhere.

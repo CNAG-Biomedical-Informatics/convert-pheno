@@ -138,6 +138,14 @@
 .desk-modal td .cell-link { border:none; background:none; padding:3px 0; color:var(--desk-accent); text-align:left; font-size:12px; white-space:normal; overflow-wrap:anywhere; }
 .desk-modal td .cell-link:hover { text-decoration:underline; }
 .desk-modal .cell-link svg { width:13px; height:13px; }
+.about-dialog { width:min(440px,94vw); }
+.about-identity { display:flex; align-items:center; gap:16px; padding:16px 0; border-bottom:1px solid var(--desk-line); }
+.about-identity strong { font-size:16px; }
+.about-identity p { margin:4px 0 0; }
+.about-dialog h3 { margin:16px 0 10px; font-size:14px; }
+.about-dialog dl { display:grid; grid-template-columns:max-content 1fr; gap:6px 20px; margin:0; }
+.about-dialog dd { margin:0; color:var(--desk-muted); }
+.about-dialog footer { margin-top:16px; padding-top:12px; border-top:1px solid var(--desk-line); line-height:1.6; }
 .sample-results-tools { gap:6px; flex-wrap:wrap; padding:6px 0; }
 .sample-results-tools button,.sample-results-tools select { font-size:12px; padding:7px 10px; }
 .sample-results-tools select { margin-left:auto; max-width:250px; padding-right:25px; }

@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
+import { version } from '../package.json'
 import * as api from './api'
 import { selectPaths, confirmAction, revealRun, installOhdsi, downloadOhdsi, cancelOhdsiDownload, chooseResourceDirectory, projectFile, finishQuit } from './desktop'
 import type { Conversion, Job, OptionDefinition } from './types'
@@ -69,6 +70,16 @@ describe('native desktop workspace', () => {
     await start()
     expect(screen.getByRole('link', { name: 'Documentation' })).toHaveAttribute('href', 'https://cnag-biomedical-informatics.github.io/convert-pheno/')
     expect(screen.getByRole('link', { name: 'GitHub' })).toHaveAttribute('href', 'https://github.com/CNAG-Biomedical-Informatics/convert-pheno')
+  })
+  it('opens About from the native menu without losing the conversion', async () => {
+    await start(); await loadExample(); menu('about')
+    const dialog = screen.getByRole('dialog', { name: 'About Convert-Pheno' })
+    expect(within(dialog).getByAltText('')).toHaveAttribute('src', '/convert-pheno-mark.svg')
+    expect(within(dialog).getByText(`Desktop version ${version}`)).toBeVisible()
+    expect(dialog).toHaveTextContent('Third-party components retain their own licenses.')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close About Convert-Pheno' }))
+    expect(dialog).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Preview input' })).toBeVisible()
   })
   it('shows the saved project name and unsaved marker only in the native title', async () => {
     await start(); await previewExample()

@@ -12,6 +12,7 @@
     "desktop:dev": "tauri dev",
     "dev:frontend": "vite",
     "tauri": "tauri",
+    "icons": "node scripts/icons.mjs",
     "build": "tsc -b && vite build",
     "typecheck": "tsc -b --pretty false",
     "test": "vitest run"

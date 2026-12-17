@@ -907,33 +907,12 @@ fn main() {
             Ok(())
         })
         .on_menu_event(|app, event| {
-            if matches!(event.id().as_ref(), "about" | "updates") {
+            if event.id().as_ref() == "updates" {
                 let app = app.clone();
-                let update = event.id().as_ref() == "updates";
                 tauri::async_runtime::spawn_blocking(move || {
-                    let message = if update {
-                        release_check::check(env!("CARGO_PKG_VERSION"))
-                            .unwrap_or_else(|error| format!("Could not check for updates. {error}\n\nTry again later or visit the GitHub repository from Help."))
-                    } else {
-                        format!(concat!(
-                            "Convert-Pheno\nDesktop version {}\n\n",
-                            "Clinical and phenotypic data conversion\n\n",
-                            "Components\n",
-                            "Tauri (Rust) - native desktop integration\n",
-                            "React - user interface\n",
-                            "Convert-Pheno - core conversion engine\n",
-                            "Mojolicious - local API service\n",
-                            "SQLite - terminology databases\n",
-                            "CodeMirror - mapping editor\n",
-                            "Lucide - interface icons\n",
-                            "Papa Parse - CSV previews\n",
-                            "fflate - ZIP handling\n\n",
-                            "Built with TypeScript and Vite\n\n",
-                            "Manuel Rueda\nCNAG\nArtistic License 2.0\n",
-                            "Third-party components retain their own licenses."
-                        ), env!("CARGO_PKG_VERSION"))
-                    };
-                    app.dialog().message(message).title(if update { "Convert-Pheno updates" } else { "About Convert-Pheno" }).blocking_show();
+                    let message = release_check::check(env!("CARGO_PKG_VERSION"))
+                        .unwrap_or_else(|error| format!("Could not check for updates. {error}\n\nTry again later or visit the GitHub repository from Help."));
+                    app.dialog().message(message).title("Convert-Pheno updates").blocking_show();
                 });
                 return;
             }

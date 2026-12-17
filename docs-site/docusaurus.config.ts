@@ -4,10 +4,12 @@ import type * as Preset from '@docusaurus/preset-classic';
 import remarkMath from 'remark-math';
 import rehypeKatex from 'rehype-katex';
 
+const logo = 'img/convert-pheno-mark.png';
+
 const config: Config = {
   title: 'Convert-Pheno Documentation',
   tagline: 'Interconversion of standard data models for phenotypic data',
-  favicon: 'img/CP-logo-grey.png',
+  favicon: logo,
   url: 'https://cnag-biomedical-informatics.github.io',
   baseUrl: '/convert-pheno/',
   organizationName: 'CNAG-Biomedical-Informatics',
@@ -63,7 +65,7 @@ const config: Config = {
     },
   ],
   themeConfig: {
-    image: 'img/CP-logo.png',
+    image: logo,
     colorMode: {
       respectPrefersColorScheme: true,
     },
@@ -71,8 +73,7 @@ const config: Config = {
       title: 'Convert-Pheno',
       logo: {
         alt: 'Convert-Pheno',
-        src: 'img/CP-logo.png',
-        srcDark: 'img/CP-logo.png',
+        src: logo,
       },
       items: [
         {

@@ -119,21 +119,9 @@
 }
 
 .navbar__logo {
-  align-items: center;
-  background: rgba(255, 255, 255, 0.92);
-  border-radius: 999px;
-  box-shadow: 0 1px 8px rgba(15, 111, 143, 0.14);
-  display: inline-flex;
   height: 34px;
-  justify-content: center;
   margin-right: 0.45rem;
-  padding: 3px;
   width: 34px;
-}
-
-.navbar__logo img {
-  height: 28px;
-  width: 28px;
 }
 
 .button-row {

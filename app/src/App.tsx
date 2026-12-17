@@ -8,6 +8,7 @@ import { TerminologyPane, type TermSearchRequest } from './components/TermSearch
 import InspectorSearch from './components/InspectorSearch'
 import PaneHeader from './components/PaneHeader'
 import ConceptDetails from './components/ConceptDetails'
+import About from './components/About'
 import { Sources, RunFilter, RunsTitle, RunSummary } from './components/WorkspaceTree'
 import RunActions from './components/RunActions'
 import CopyButton from './components/CopyButton'
@@ -50,6 +51,7 @@ export default function App() {
   const [downloadProgress, setDownloadProgress] = useState<DownloadProgress>()
   const [downloadCancelling, setDownloadCancelling] = useState(false)
   const [tab, setTab] = useState<Tab>('Conversion')
+  const [aboutOpen, setAboutOpen] = useState(false)
   const [section, setSection] = useState<'workspace' | 'resources' | 'settings' | 'terminology'>('workspace')
   const [lookup, setLookup] = useState<{id:number; request?:TermSearchRequest; backTo?:string}>({id:0})
   function searchFromWorkspace(request: TermSearchRequest) {
@@ -481,6 +483,9 @@ export default function App() {
   const menuAction = useRef<(id: string) => void>(() => {})
   menuAction.current = (id) => {
     if (projectPromptRef.current || projectBusy || projectSaving.current) return
+    if (id === 'about') { setAboutOpen(true); return }
+    if (aboutOpen && id !== 'quit') return
+    if (aboutOpen) setAboutOpen(false)
     const actions: Record<string, () => Promise<void> | void> = {
       new: () => guardProject(newProject),
       'close-project': () => guardProject(newProject),
@@ -541,6 +546,7 @@ export default function App() {
   })
 
   return <div className="desktop-shell">
+    {aboutOpen && <About onClose={() => setAboutOpen(false)} />}
     {projectPrompt && <dialog ref={(node) => { if (node && !node.open) { if (node.showModal) node.showModal(); else node.setAttribute('open', '') } }} aria-modal="true" aria-labelledby="project-prompt-title" className="project-modal" onCancel={(event) => { event.preventDefault(); void resolveProjectPrompt('cancel') }}>
       <h2 id="project-prompt-title">Save changes to {project?.filename || 'Untitled project'}?</h2>
       <p>Your input selections, pasted data, mapping edits and conversion settings have unsaved changes.</p>
