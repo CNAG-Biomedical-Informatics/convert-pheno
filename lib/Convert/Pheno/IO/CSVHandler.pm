@@ -81,6 +81,8 @@ sub read_sqldump {
     # Define variables that modify what we load
     my $max_lines_sql = $self->{max_lines_sql};
     my @omop_tables   = @{ $self->{omop_tables} };
+    my $stream_index  = $arg->{stream_index};
+    my %requested = map { lc($_) => 1 } @{ $self->{prev_omop_tables} || [] };
 
     #COPY "OMOP_cdm_eunomia".attribute_definition (attribute_definition_id, attribute_name, attribute_description, attribute_type_concept_id, attribute_syntax) FROM stdin;
     # ......
@@ -120,6 +122,17 @@ sub read_sqldump {
             @headers = split /\s+/, $line;
 
             $table_name = uc( ( split /\./, $headers[1] )[1] );    # ATTRIBUTE_DEFINITI
+
+            # The metadata pass already scans the whole dump. Bookmark the
+            # first row after each requested COPY header so we can stream in
+            # the user's table order without scanning every preceding line
+            # again. Keep one offset and column list per table, not its rows.
+            if ( $stream_index && $headers[1] =~ /^"?\w+"?\.(\w+)$/ && $requested{$1} ) {
+                $stream_index->{$table_name} //= {
+                    offset  => tell($fh),
+                    headers => [ @headers[ 2 .. $#headers - 2 ] ],
+                };
+            }
 
             # Discarding non @$omop_tables:
             # This step improves RAM consumption
@@ -211,13 +224,35 @@ sub read_sqldump {
     return ( $data, $headers_data_structure );
 }
 
+sub _stream_table_headers {
+    my ( $fh, $table, $index ) = @_;
+    if ($index) {
+        my $block = $index->{$table} or return;
+        # Plain SQL seeks directly. Gunzip uses uncompressed offsets: on a
+        # fresh handle it inflates and skips earlier bytes in blocks rather
+        # than parsing them line by line. It cannot seek backwards.
+        seek $fh, $block->{offset}, 0;
+        return @{ $block->{headers} };
+    }
+
+    # Standalone callers may not have run the metadata pass.
+    my $name = lc $table;
+    my $copy = qr/^COPY "?\w+"?\.\Q$name\E /;
+    while ( my $line = <$fh> ) {
+        next unless $line =~ $copy;
+        $line =~ s/[(),]//g;
+        my @fields = split /\s+/, $line;
+        return @fields[ 2 .. $#fields - 2 ];
+    }
+    return;
+}
+
 sub read_sqldump_stream {
     my $arg           = shift;
     my $filein        = $arg->{in};
     my $self          = $arg->{self};
     my $person        = $arg->{person};
     my $table_name    = $self->{omop_tables}[0];
-    my $table_name_lc = lc($table_name);
     my $entity_stream_mode =
       Convert::Pheno::omop_streams_multiple_entities_wrapper($self);
 
@@ -232,84 +267,26 @@ sub read_sqldump_stream {
     # Determine the print interval based on file size
     my $print_interval = get_print_interval($filein);
 
-    # Start printing the array
-    #say $fh_out "[";
+    my @headers = _stream_table_headers( $fh_in, $table_name, $self->{_omop_stream_index} );
+    my $count = 0;
+    while ( @headers && defined( my $line = <$fh_in> ) ) {
+        chomp $line;
+        last if $line =~ /^\\\.$/;
+        my $hash_slice = {};
+        @{$hash_slice}{@headers} = map { dotify_and_coerce_number($_) } split /\t/, $line;
 
-    # Now we we start processing line by line
-    my $count  = 0;
-    my $switch = 0;
-    my @headers;
+        die "We could not find person_id:$hash_slice->{person_id}. Try increasing the #lines with --max-lines-sql\n"
+          unless exists $person->{ $hash_slice->{person_id} };
 
-    while ( my $line = <$fh_in> ) {
+        my $encoded_data =
+          encode_omop_stream( $table_name, $hash_slice, $person, ++$count, $self );
+        say $fh_out $encoded_data if defined $encoded_data && $encoded_data ne 'null';
 
-        # Only parsing $table_name_lc and discarding others
-        # Note that double quotes are optional
-        # - COPY "OMOP_cdm_eunomia".person
-        # . COPY omop_cdm_eunomia_2.person
-        if ( $line =~ /^COPY \"?(\w+)\"?\.$table_name_lc / ) {
-            chomp $line;
-
-            # Create an array to hold the column names for this table
-            $line =~ s/[\(\),]//g;    # getting rid of (),
-            @headers = split /\s+/, $line;
-
-            # Discarding headers which are not terms/variables
-            @headers = @headers[ 2 .. $#headers - 2 ];
-
-            # Turning on the switch for later
-            $switch++;
-
-            # Jump one line
-            $line = <$fh_in>;
-
-        }
-
-        # Loading the data if $switch
-        if ($switch) {
-
-            # get rid of \n
-            chomp $line;
-
-            # Order matters. We exit before loading
-            last if $line =~ /^\\\.$/;
-
-            # Splitting by tab, it's ok
-            my @fields = split /\t/, $line;
-
-            # Using tmp hashref to load all fields at once with slice
-            my $hash_slice;
-            @{$hash_slice}{@headers} =
-              map { dotify_and_coerce_number($_) } @fields;
-
-            # Error related to -max-lines-sqlError related to -max-lines-sql
-            die
-"We could not find person_id:$hash_slice->{person_id}. Try increasing the #lines with --max-lines-sql\n"
-              unless exists $person->{ $hash_slice->{person_id} };
-
-            # Increase counter
-            $count++;
-
-            # Encode data
-            my $encoded_data =
-              encode_omop_stream( $table_name, $hash_slice, $person, $count,
-                $self );
-
-            # Only after encoding we are able to discard 'null'
-            say $fh_out $encoded_data
-              if defined $encoded_data
-              && $encoded_data ne 'null';
-
-            # adhoc filter to speed-up development
-            last if $count == $max_lines_sql;
-
-            # Print if verbose
-            say "Rows processed: $count"
-              if ( $self->{verbose} && $count % $print_interval == 0 );
-        }
+        last if $count == $max_lines_sql;
+        say "Rows processed: $count"
+          if ( $self->{verbose} && $count % $print_interval == 0 );
     }
     say "==============\nRows processed(total): $count\n" if $self->{verbose};
-
-    #say $fh_out "]"; # not needed
 
     # Closing filehandles
     close $fh_in;

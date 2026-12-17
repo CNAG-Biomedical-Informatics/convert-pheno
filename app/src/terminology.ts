@@ -30,6 +30,10 @@ export function decisionSource(row: TerminologyAuditRow) {
     case 'db': return 'SQLite'
     case 'cache': return 'Cache'
     case 'mapping': return 'Mapping file'
+    case 'source': return 'Input data'
+    case 'source_fallback': return 'Source fallback'
+    case 'define_xml': return 'Define-XML'
+    case 'cdisc_to_ncit': return 'CDISC to NCIT'
     case 'fallback_na': return 'Fallback'
     default: return row.match_source ? String(row.match_source).replaceAll('_',' ') : 'Not recorded'
   }

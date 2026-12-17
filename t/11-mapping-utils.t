@@ -19,6 +19,14 @@ use Convert::Pheno::Mapping::Shared qw(
 );
 
 is( map_iso8601_date2timestamp('2020-03-04'), '2020-03-04T00:00:00Z', 'maps date to timestamp' );
+is( map_iso8601_date2timestamp('1963-12-31 00:00:00'), '1963-12-31T00:00:00Z', 'formats an OMOP birth datetime' );
+is( map_iso8601_date2timestamp('2024-04-30T23:59:59Z'), '2024-04-30T23:59:59Z', 'preserves an existing timestamp' );
+is( map_iso8601_date2timestamp('2024-02-29'), '2024-02-29T00:00:00Z', 'accepts leap days' );
+is( map_iso8601_date2timestamp('2020-03-04T10:11:12.123Z'), '2020-03-04T10:11:12Z', 'keeps whole seconds' );
+for my $invalid (qw(1900-02-29 2024-04-31 2024-00-01 2024-13-01 2024-01-00 2024-01-01T24:00:00)) {
+    my $ok = eval { map_iso8601_date2timestamp($invalid); 1 };
+    ok( !$ok, "rejects invalid date or time $invalid" );
+}
 is( map_iso8601_timestamp2date('2020-03-04 10:11:12'), '2020-03-04', 'maps timestamp to date' );
 
 is( get_date_component( '2020-03-04T10:11:12Z', 'month' ), '03', 'extracts month component' );
@@ -53,7 +61,11 @@ is( convert2boolean('maybe'), undef, 'returns undef for unknown boolean string' 
 
 is( get_age_from_date_and_birthday( { birth_day => '2000-05-03', date => '2010-05-02' } ), 'P9Y', 'computes age before birthday' );
 is( get_age_from_date_and_birthday( { birth_day => '2000-05-03', date => '2010-05-03' } ), 'P10Y', 'computes age on birthday' );
+is( get_date_at_age( 'P31Y', '1984' ), '2015-01-01', 'uses January 1 when OMOP provides only a birth year' );
+is( get_date_at_age( 'P0Y', 2000 ), '2000-01-01', 'handles age zero and a numeric birth year' );
 is( get_date_at_age( 'P2Y', '2000-01-01' ), '2002-01-01', 'computes date at age for full-year duration' );
+is( get_date_at_age( 'P2Y', '2000-05-06' ), '2002-05-06', 'retains the month and day of a complete birth date' );
+is( get_date_at_age( 'P2Y', '2000-02-29' ), '2002-03-01', 'keeps DateTime leap-day handling' );
 
 is( validate_format( { subject => {} }, 'pxf' ), 1, 'recognizes pxf format' );
 is( validate_format( { id => 'x' }, 'bff' ), 1, 'recognizes non-pxf as bff format' );

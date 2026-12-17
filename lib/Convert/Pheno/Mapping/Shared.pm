@@ -372,15 +372,23 @@ sub get_current_utc_iso8601_timestamp {
     return strftime( '%Y-%m-%dT%H:%M:%SZ', gmtime($now) );
 }
 
+my @common_month_days = ( 0, 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31 );
+
 sub map_iso8601_date2timestamp {
     my $iso_str = shift;
-
-    # Parse the ISO string into a DateTime object
     $iso_str =~ s/ /T/;
-    my $dt = DateTime::Format::ISO8601->parse_datetime($iso_str);
 
-    # Format it to the standardized ISO8601 timestamp,
-    # ensuring that if no time was provided, a default is used.
+    # Avoid building a DateTime for each streamed event. Leave leap days,
+    # offsets, fractional seconds and invalid input to the full parser.
+    my ( $date, $month, $day, $time ) = $iso_str =~ m{
+        \A ([1-9]\d{3}-(\d{2})-(\d{2}))
+        (?: T ((?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d) Z? )? \z
+    }ax;
+    if ( defined $date && $day > 0 && $day <= ( $common_month_days[$month] // 0 ) ) {
+        return $date . 'T' . ( $time // '00:00:00' ) . 'Z';
+    }
+
+    my $dt = DateTime::Format::ISO8601->parse_datetime($iso_str);
     return $dt->strftime('%Y-%m-%dT%H:%M:%SZ');
 }
 
@@ -555,7 +563,16 @@ sub get_age_from_date_and_birthday {
 sub get_date_at_age {
     my ( $duration_iso, $birthdate_iso ) = @_;
 
-    # Parse the birth date using ISO8601 format.
+    # BFF-to-OMOP passes year_of_birth. DateTime interprets a bare year as
+    # January 1, so a whole-year age needs no calendar arithmetic or objects.
+    if ( defined $birthdate_iso && $birthdate_iso =~ /\A[1-9]\d{3}\z/a
+        && defined $duration_iso && $duration_iso =~ /\AP(\d{1,3})Y\z/a )
+    {
+        my $year = $birthdate_iso + $1;
+        return "$year-01-01" if $year <= 9999;
+    }
+
+    # Preserve the parser's validation and handling of full dates and leap days.
     my $birthdate = DateTime::Format::ISO8601->parse_datetime($birthdate_iso);
 
     # Here we only handle durations expressed solely in years.

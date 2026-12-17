@@ -1,10 +1,72 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { it, expect, vi } from 'vitest'
 import TerminologyReview from './TerminologyReview'
-import type { Artifact, TerminologyAudit } from '../types'
+import type { Artifact, TerminologyAudit, TerminologyAuditRow } from '../types'
 
 const audit: TerminologyAudit={totalDecisions:1,previewRows:1,previewLimitPerAction:100,truncated:false,reportArtifactId:'term-audit',settings:{},counts:{keep:1,review_similarity:0,resolve_or_accept_fallback:0,review_source_fallback:0},rows:[{row:1,source_field:'Disease',source_value:'Asthma',lookup_query:'Asthma',converted_term_label:'Asthma',converted_term_id:'NCIT:C28397',ontology:'ncit',review_action:'keep',decision_reason:'exact_match'}]}
 const report: Artifact={id:'term-audit',filename:'term-audit.xlsx',kind:'xlsx',mediaType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',encoding:'base64',content:''}
+
+function showEvidence(values: Partial<TerminologyAuditRow>) {
+  const row = {...audit.rows[0], lookup_column:'label', match_source:'db', configured_search_mode:'fuzzy',
+    effective_search_mode:'fuzzy', text_similarity_method:'cosine', min_text_similarity_score:0.8,
+    levenshtein_weight:0.1, ...values}
+  render(<TerminologyReview audit={{...audit,rows:[row],counts:{[row.review_action]:1}}}
+    report={report} onDownload={vi.fn()} onHelp={vi.fn()}/>)
+  fireEvent.click(screen.getByRole('button',{name:'Evidence'}))
+}
+
+it('keeps unused run settings out of exact matches even when fuzzy search was enabled', () => {
+  showEvidence({lookup_resolution:'exact', retrieval_path:'exact_lookup', best_candidate_score:1})
+  const match = within(screen.getByLabelText('Match details'))
+  for (const value of ['NCIT', 'Label', 'SQLite', 'Exact match']) expect(match.getByText(value)).toBeVisible()
+  expect(screen.queryByText('Similarity scoring')).not.toBeInTheDocument()
+  expect(screen.getByText('cosine')).not.toBeVisible()
+  expect(screen.getByText('Levenshtein weight')).not.toBeVisible()
+  fireEvent.click(screen.getByText('Technical details'))
+  expect(screen.getByText('Run settings')).toBeVisible()
+  expect(screen.getByText('cosine')).toBeVisible()
+  expect(screen.getByText('exact_lookup')).toBeVisible()
+})
+
+it('shows mixed scoring without the fuzzy weight and preserves a zero score gap', () => {
+  showEvidence({effective_search_mode:'mixed', configured_search_mode:'mixed', text_similarity_method:'dice',
+    lookup_resolution:'similarity', retrieval_path:'all_tokens', review_action:'review_similarity',
+    decision_reason:'similarity_accepted', best_candidate_score:0.9, score_margin:0})
+  const scoring = within(screen.getByLabelText('Similarity scoring'))
+  for (const value of ['Dice', '0.9000', '0.8', '0.0000']) expect(scoring.getByText(value)).toBeVisible()
+  expect(scoring.queryByText('Levenshtein weight')).not.toBeInTheDocument()
+})
+
+it('shows the rejected fuzzy candidate and its scoring without inventing a runner-up', () => {
+  showEvidence({decision_reason:'score_below_threshold', review_action:'resolve_or_accept_fallback',
+    lookup_resolution:'fallback_na', retrieval_path:'one_token_relaxed', converted_term_label:'NA',
+    converted_term_id:'NCIT:NA0000', best_candidate_label:'Asthma', best_candidate_id:'NCIT:C28397',
+    best_candidate_score:0})
+  const scoring = within(screen.getByLabelText('Similarity scoring'))
+  expect(scoring.getByText('Best candidate (not assigned)')).toBeVisible()
+  expect(scoring.getByText(/Asthma .*NCIT:C28397/)).toBeVisible()
+  expect(scoring.getByText('0.0000')).toBeVisible()
+  expect(scoring.getByText('Levenshtein weight')).toBeVisible()
+  expect(scoring.getByText('0.1')).toBeVisible()
+  expect(scoring.queryByText('Score gap')).not.toBeInTheDocument()
+})
+
+it('does not show scoring when a fuzzy lookup returned no candidates', () => {
+  showEvidence({retrieval_path:'all_tokens', review_action:'resolve_or_accept_fallback',
+    decision_reason:'no_candidate', lookup_resolution:'fallback_na', best_candidate_score:''})
+  expect(screen.queryByText('Similarity scoring')).not.toBeInTheDocument()
+})
+
+it('does not claim a database lookup for a term supplied by the mapping file', () => {
+  showEvidence({match_source:'mapping', decision_reason:'direct_mapping', lookup_resolution:'direct_term',
+    effective_search_mode:'not_used', lookup_column:'', lookup_query:''})
+  const match = within(screen.getByLabelText('Match details'))
+  expect(match.getByText('Mapping file')).toBeVisible()
+  expect(match.queryByText('Database')).not.toBeInTheDocument()
+  expect(match.queryByText('Search by')).not.toBeInTheDocument()
+  expect(screen.queryByText('Similarity scoring')).not.toBeInTheDocument()
+})
+
 it('keeps the assigned fallback distinct from suggestions and lets users inspect the proposed OMOP ID', () => {
   const onSearch = vi.fn()
   const review = {
@@ -40,7 +102,7 @@ it('does not present a replacement when the matching label has no single target'
 })
 
 it('shows preserved source values separately from failed lookups and needs review', () => {
-  const preserved = {...audit.rows[0], source_field:'geographicOrigin', source_value:'England', converted_term_label:'England', converted_term_id:'', lookup_query:'', review_action:'preserve_source' as const, decision_reason:'source_value_preserved'}
+  const preserved = {...audit.rows[0], source_field:'geographicOrigin', source_value:'England', converted_term_label:'England', converted_term_id:'', lookup_query:'', match_source:'source', review_action:'preserve_source' as const, decision_reason:'source_value_preserved'}
   const unresolved = {...audit.rows[0], review_action:'resolve_or_accept_fallback' as const, decision_reason:'no_standard_concept'}
   render(<TerminologyReview audit={{...audit,totalDecisions:2,previewRows:2,counts:{...audit.counts,keep:0,preserve_source:1,resolve_or_accept_fallback:1},rows:[preserved,unresolved]}} report={report} onDownload={vi.fn()} onHelp={vi.fn()}/>)
   expect(screen.getByRole('button', {name:'Needs review 1'})).toHaveAttribute('aria-pressed','true')
@@ -48,6 +110,11 @@ it('shows preserved source values separately from failed lookups and needs revie
   fireEvent.click(screen.getByRole('button', {name:/^Preserved/}))
   expect(within(screen.getByRole('table')).getAllByText('England')).toHaveLength(2)
   expect(within(screen.getByRole('table')).getByText('Preserved')).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button',{name:'Evidence'}))
+  const match = within(screen.getByLabelText('Match details'))
+  expect(match.getByText('Input data')).toBeVisible()
+  expect(match.getByText('Source value kept')).toBeVisible()
+  expect(match.queryByText('Database')).not.toBeInTheDocument()
 })
 it('groups repeated terms by default but retains separate contexts and individual occurrences', () => {
   const repeated: TerminologyAudit = { ...audit, totalDecisions: 4, previewRows: 4, counts: {...audit.counts, keep: 4}, rows: [
@@ -61,10 +128,12 @@ it('groups repeated terms by default but retains separate contexts and individua
   expect(within(table).getAllByRole('row')).toHaveLength(4)
   expect(within(table).getByRole('cell', {name: '2'})).toBeInTheDocument()
   fireEvent.click(screen.getAllByRole('button', {name: 'Evidence'})[0])
-  expect(screen.getByText(/Row 2 .*record person-2/)).toBeInTheDocument()
+  expect(screen.getByText(/Row 2 .*record person-2/)).not.toBeVisible()
+  fireEvent.click(screen.getByText('Occurrences in preview (2)'))
+  expect(screen.getByText(/Row 2 .*record person-2/)).toBeVisible()
   fireEvent.change(screen.getByLabelText('Display'), {target: {value: 'all'}})
   expect(within(table).getAllByRole('row')).toHaveLength(5)
-  expect(screen.queryByText('Occurrences in preview')).not.toBeInTheDocument()
+  expect(screen.queryByText(/Occurrences in preview/)).not.toBeInTheDocument()
 })
 it('does not present preview group counts as complete totals', () => {
   render(<TerminologyReview audit={{...audit, truncated: true, totalDecisions: 1000, counts: {...audit.counts, keep: 1000}}} report={report} onDownload={vi.fn()} onHelp={vi.fn()}/>)

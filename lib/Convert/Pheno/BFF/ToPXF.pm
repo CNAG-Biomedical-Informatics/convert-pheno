@@ -112,8 +112,6 @@ sub do_bff2pxf {
     # END MAPPING TO PHENOPACKET V2 TERMS #
     #######################################
 
-    _strip_private_keys($pxf);
-
     return $pxf;
 }
 
@@ -138,7 +136,7 @@ sub _map_subject {
     # subject
     # =======
     $pxf->{subject} = {
-        id          => $bff->{id},
+        id          => _clone_data( $bff->{id} ),
         vitalStatus => $vitalStatus,
     };
 
@@ -146,10 +144,10 @@ sub _map_subject {
     $pxf->{subject}{sex} = $sex if defined $sex;
 
     my $dateOfBirth = _get_phenopacket_info_term( $bff, 'dateOfBirth' );
-    $pxf->{subject}{dateOfBirth} = $dateOfBirth if defined $dateOfBirth;
+    $pxf->{subject}{dateOfBirth} = _clone_data($dateOfBirth) if defined $dateOfBirth;
 
     # karyotypicSex
-    $pxf->{subject}{karyotypicSex} = $bff->{karyotypicSex}
+    $pxf->{subject}{karyotypicSex} = _clone_data( $bff->{karyotypicSex} )
       if exists $bff->{karyotypicSex};
 }
 
@@ -162,14 +160,14 @@ sub _map_phenotypic_features {
  # Assign transformed 'phenotypicFeatures' to $pxf, only if it's defined in $bff
     $pxf->{phenotypicFeatures} = [
         map {
-            my $feature = _clone_data($_);
+            my $feature = $_;
             my %mapped;
 
             $mapped{type} = _clone_data( $feature->{featureType} )
               if exists $feature->{featureType};
             $mapped{excluded} =
               exists $feature->{excluded}
-              ? $feature->{excluded}
+              ? _clone_data( $feature->{excluded} )
               : JSON::PP::false();
             $mapped{severity} = _clone_data( $feature->{severity} )
               if exists $feature->{severity};
@@ -236,12 +234,12 @@ sub _map_diseases {
     # ========
     $pxf->{diseases} = [
         map {
-            my $disease = _clone_data($_);
+            my $disease = $_;
             my %mapped;
 
             $mapped{term} = _clone_data( $disease->{diseaseCode} )
               if exists $disease->{diseaseCode};
-            $mapped{excluded} = $disease->{excluded}
+            $mapped{excluded} = _clone_data( $disease->{excluded} )
               if exists $disease->{excluded};
             $mapped{onset} = _map_time_element_to_pxf( $disease->{ageOfOnset} )
               if exists $disease->{ageOfOnset};
@@ -274,7 +272,7 @@ sub _map_medical_actions {
 
     # **** treatments ****
     my @treatments = map {
-        my $treatment = _clone_data($_);
+        my $treatment = $_;
         my %mapped;
         $mapped{agent} = _clone_data( $treatment->{treatmentCode} )
           if exists $treatment->{treatmentCode};
@@ -346,12 +344,19 @@ sub _resolve_vitalStatus {
     return { status => $self->{default_vital_status} || 'ALIVE' };
 }
 
+# Copy only the fields selected for PXF. Skip private BFF subtrees such as
+# _visit here rather than walking the finished Phenopacket a second time.
 sub _clone_data {
     my ($data) = @_;
-    return undef unless defined $data;
+    return $data unless ref $data;
 
     if ( ref($data) eq 'HASH' ) {
-        return { map { $_ => _clone_data( $data->{$_} ) } keys %{$data} };
+        my %copy;
+        for my $key ( keys %{$data} ) {
+            next if $key =~ /^_/;
+            $copy{$key} = _clone_data( $data->{$key} );
+        }
+        return \%copy;
     }
 
     if ( ref($data) eq 'ARRAY' ) {
@@ -363,29 +368,6 @@ sub _clone_data {
     }
 
     return $data;
-}
-
-sub _strip_private_keys {
-    my ($data) = @_;
-    return unless defined $data;
-
-    if ( ref($data) eq 'HASH' ) {
-        for my $key ( keys %{$data} ) {
-            if ( $key =~ /^_/ ) {
-                delete $data->{$key};
-                next;
-            }
-            _strip_private_keys( $data->{$key} );
-        }
-        return;
-    }
-
-    if ( ref($data) eq 'ARRAY' ) {
-        _strip_private_keys($_) for @{$data};
-        return;
-    }
-
-    return;
 }
 
 sub _map_sex {
@@ -491,9 +473,8 @@ sub _map_evidence_to_pxf {
 
     if ( ref($evidence) eq 'ARRAY' ) {
         return [
-            map { _normalize_evidence_for_pxf($_) }
-              grep { defined $_ }
-              map  { _normalize_evidence_for_pxf($_) } @{$evidence}
+            grep { defined $_ }
+              map { _normalize_evidence_for_pxf($_) } @{$evidence}
         ];
     }
 

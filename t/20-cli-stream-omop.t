@@ -4,12 +4,15 @@ use warnings;
 
 use lib qw(./lib ../lib t/lib);
 use Config;
+use IO::Compress::Gzip qw(gzip $GzipError);
+use JSON::XS qw(decode_json);
 use Test::More;
 use Test::ConvertPheno qw(
   cli_script_path
   temp_output_file
   test_tmpdir
   gunzip_file_content
+  slurp_file
   test_ohdsi_db_dir
   run_command_capture
 );
@@ -82,5 +85,44 @@ sub run_cli {
         'CLI omop2bff stream CSV.gz matches reference output',
     );
 }
+
+subtest 'SQL streaming keeps requested order and per-table limits' => sub {
+    # A multibyte character before the first event distinguishes byte offsets
+    # from character counts. Both event tables precede PERSON in the dump.
+    my $dump = join "\n",
+      "-- Caf\xc3\xa9",
+      'COPY test.condition_occurrence (person_id, condition_start_date) FROM stdin;',
+      "1\t2020-05-01", "1\t2021-05-01", '\.',
+      'COPY "test".procedure_occurrence (person_id, procedure_date) FROM stdin;',
+      "1\t2022-05-01", "1\t2023-05-01", '\.',
+      'COPY test.person (person_id, gender_concept_id, birth_datetime) FROM stdin;',
+      "1\t8532\t1980-01-01 00:00:00", '\.',
+      'COPY test.concept (concept_id, concept_name, concept_code, vocabulary_id) FROM stdin;',
+      "8532\tFemale\tF\tGender", '\.', '';
+
+    for my $suffix (qw(.sql .sql.gz)) {
+        my $in  = temp_output_file( suffix => $suffix, dir => $tmpdir );
+        my $out = temp_output_file( dir => $tmpdir );
+        if ( $suffix eq '.sql.gz' ) {
+            gzip \$dump => $in or die $GzipError;
+        }
+        else {
+            open my $fh, '>:raw', $in or die $!;
+            print {$fh} $dump;
+            close $fh or die $!;
+        }
+        my ( $status, $message ) = run_cli(
+            $^X, $cli, '-iomop', $in, '-obff', $out, '--stream', '--test',
+            '--omop-tables', qw(PROCEDURE_OCCURRENCE MEASUREMENT CONDITION_OCCURRENCE),
+            '--max-lines-sql', 1,
+        );
+        is( $status, 0, "streams $suffix" ) or diag $message;
+        next if $status;
+        my @rows = map { decode_json($_) } split /\n/, slurp_file($out);
+        is( scalar @rows, 2, 'one row per present table' );
+        is( $rows[0]{interventionsOrProcedures}[0]{dateOfProcedure}, '2022-05-01', 'first procedure comes first' );
+        is( $rows[1]{diseases}[0]{ageOfOnset}{age}{iso8601duration}, 'P40Y', 'first condition comes second' );
+    }
+};
 
 done_testing();

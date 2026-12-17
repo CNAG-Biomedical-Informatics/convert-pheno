@@ -422,6 +422,36 @@ for my $case (@cases) {
 }
 
 {
+    my $bff = {
+        id => 'subject-5',
+        phenotypicFeatures => [
+            {
+                featureType => { id => 'HP:0001250', label => 'Seizure', _label => 'source label' },
+                evidence    => [
+                    { reference => { id => 'PMID:123', notes => 'paper title', _source => 'local' } },
+                ],
+            },
+        ],
+        info => { phenopacket => { biosamples => [ { id => 'bio-1', _visit => { id => 42 } } ] } },
+    };
+    my $got = build_convert(
+        in_textfile => 0,
+        data        => $bff,
+        method      => 'bff2pxf',
+    )->bff2pxf;
+
+    my $feature = $got->{phenotypicFeatures}[0];
+    is_deeply( $feature->{type}, { id => 'HP:0001250', label => 'Seizure' }, 'omits private ontology labels' );
+    is_deeply( $feature->{evidence}, [ { reference => { id => 'PMID:123', description => 'paper title' } } ],
+        'normalizes evidence arrays without passing on private fields' );
+    is_deeply( $got->{biosamples}, [ { id => 'bio-1' } ], 'filters private keys in nested Phenopacket payloads' );
+    $feature->{type}{label} = 'edited';
+    is( $bff->{phenotypicFeatures}[0]{featureType}{label}, 'Seizure', 'output terms are independent of input terms' );
+    is( $bff->{phenotypicFeatures}[0]{evidence}[0]{reference}{notes}, 'paper title', 'source evidence is unchanged' );
+    is( $bff->{info}{phenopacket}{biosamples}[0]{_visit}{id}, 42, 'private visit context remains on the source' );
+}
+
+{
     use Convert::Pheno::CSV qw(do_pxf2csv);
     use Convert::Pheno::IO::FileIO qw(io_yaml_or_json);
 

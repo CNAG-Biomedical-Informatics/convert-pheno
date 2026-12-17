@@ -193,13 +193,14 @@ sub _collect_omop_input {
             }
             else {
                 print "> Mode : --stream\n\n" if $converter->{verbose};
+                my $index = $converter->{_omop_stream_index} = {};
                 _with_temp_field(
                     $converter,
                     'omop_tables',
                     [@stream_ram_memory_tables],
                     sub {
                         ( $data, undef ) =
-                          read_sqldump( { in => $file, self => $converter } );
+                          read_sqldump( { in => $file, self => $converter, stream_index => $index } );
                         return 1;
                     }
                 );

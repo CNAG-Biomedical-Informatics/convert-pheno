@@ -18,23 +18,41 @@
 
 ---
 
+**[💻 Download Desktop](https://github.com/CNAG-Biomedical-Informatics/convert-pheno/releases/latest)** ·
+[Installation](https://cnag-biomedical-informatics.github.io/convert-pheno/graphical-interface#install) ·
+[Video tutorials](https://cnag-biomedical-informatics.github.io/convert-pheno/video-tutorials) ·
 [📘 Documentation](https://cnag-biomedical-informatics.github.io/convert-pheno) ·
-[💻 Installation](https://cnag-biomedical-informatics.github.io/convert-pheno/download-and-installation) ·
-[📓 Google Colab](https://colab.research.google.com/drive/1T6F3bLwfZyiYKD6fl1CIxs9vG068RHQ6?usp=sharing) ·
-[📦 CPAN](https://metacpan.org/pod/Convert::Pheno) ·
-[🐳 Docker](https://hub.docker.com/r/manuelrueda/convert-pheno/tags)
+[Command line](#command-line)
 
 # Convert-Pheno
 
-`Convert-Pheno` converts clinical and phenotypic records between BFF,
-Phenopackets (PXF), OMOP-CDM, REDCap, CSV, CDISC formats, FHIR R4, openEHR,
-cBioPortal, i2b2, PCORnet CDM, and Sentinel CDM.
+Convert clinical and phenotypic records between **Beacon v2 (BFF)**,
+**Phenopackets v2 (PXF)** and **OMOP-CDM**. You can also start from CSV,
+REDCap, CDISC, FHIR R4, openEHR, cBioPortal, i2b2, PCORnet CDM or Sentinel CDM.
+[See supported conversions](https://cnag-biomedical-informatics.github.io/convert-pheno/supported-formats).
 
-The command-line interface is the primary interface. The same conversion engine
-is also available through a Perl module, Python binding, HTTP(s) API, and native
-desktop application.
+## Desktop Application
 
-## Quick Start
+Start with **Convert-Pheno Desktop** for macOS, Windows or Linux. It runs locally
+and includes the conversion engine. No terminal or separate CLI installation is needed.
+
+Try **CSV to Beacon v2** with the built-in example:
+
+1. Choose **CSV** as the source and **Beacon v2** as the target.
+2. Select **Load synthetic example**. This loads both the CSV and its mapping file.
+3. If the input preview opens, select **Back to conversion**. Check **Create terminology audit** and select **Run conversion**.
+4. Open `individuals.json` in **Outputs**. In **Terminology Review**, check which ontology terms matched the CSV values.
+
+<p align="center">
+  <a href="https://cnag-biomedical-informatics.github.io/convert-pheno/graphical-interface#terminology-review">
+    <img src="docs-site/static/img/desktop-csv-output.png" width="900" alt="Convert-Pheno Desktop showing Beacon individuals and the Excel terminology report generated from the synthetic CSV example">
+  </a>
+</p>
+
+## Command Line
+
+For scripts and batch conversions, [install the CLI locally](non-containerized/README.md)
+or [run it with Docker](docker/README.md). Desktop and the CLI use the same conversion engine.
 
 ```bash
 convert-pheno -ipxf phenopacket.json -obff individuals.json
@@ -42,8 +60,7 @@ convert-pheno -ibff individuals.json -opxf phenopackets.json
 convert-pheno -iomop omop-export/ -obff individuals.json --ohdsi-db
 ```
 
-Entity-aware BFF output can write individuals, biosamples, datasets, and
-cohorts when the selected source route supports them:
+To write separate Beacon files for individuals, biosamples, datasets and cohorts:
 
 ```bash
 convert-pheno -ipxf phenopacket.json \
@@ -51,25 +68,19 @@ convert-pheno -ipxf phenopacket.json \
   --out-dir bff_out/
 ```
 
-See the [command-line interface guide](https://cnag-biomedical-informatics.github.io/convert-pheno/use-as-a-command-line-interface)
-for commands by source and target, or run `convert-pheno --help` for the full
-CLI option list.
+See the [CLI guide](https://cnag-biomedical-informatics.github.io/convert-pheno/use-as-a-command-line-interface)
+for commands by input format or run `convert-pheno --help`.
 
-## Installation
+[📓 Google Colab](https://colab.research.google.com/drive/1T6F3bLwfZyiYKD6fl1CIxs9vG068RHQ6?usp=sharing) ·
+[📦 CPAN](https://metacpan.org/pod/Convert::Pheno) ·
+[🐳 Docker](https://hub.docker.com/r/manuelrueda/convert-pheno/tags)
 
-- [Non-containerized installation](non-containerized/README.md)
-- [Docker installation](docker/README.md)
+## For Developers
 
-## Desktop Application
+Use the [Perl module or Python binding](https://cnag-biomedical-informatics.github.io/convert-pheno/use-as-a-module)
+in your own code, or call the [HTTP(s) API](https://cnag-biomedical-informatics.github.io/convert-pheno/use-as-an-api).
 
-From Convert-Pheno 0.35, a native desktop application provides route selection,
-local file handling, conversion runs, output previews, and terminology review.
-See the [desktop application guide](https://cnag-biomedical-informatics.github.io/convert-pheno/graphical-interface).
-
-## Tested Examples
-
-Synthetic fixtures under [`t/`](t/README.md) provide tested inputs and reference
-outputs for the supported conversion routes.
+The [test directory](t/README.md) contains example inputs and reference outputs.
 
 ## Citation
 

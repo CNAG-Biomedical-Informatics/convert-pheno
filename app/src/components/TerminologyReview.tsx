@@ -25,11 +25,104 @@ function fieldLabel(field: string) {
 
 function decisionReason(row: TerminologyAuditRow) {
   switch (row.decision_reason?.replace(/^mapped_/, '')) {
+    case 'direct_mapping': return 'Assigned without a lookup'
+    case 'source_value_preserved': return 'Source value kept'
+    case 'not_searched': return 'No lookup performed'
+    case 'no_candidate': return 'No matching term'
+    case 'no_standard_concept': return 'No eligible standard concept'
+    case 'identifier_standard': return 'Exact standard concept'
+    case 'identifier_maps_to_standard': return 'Mapped to a standard concept'
+    case 'domain_label_exact': return 'Exact label match'
+    case 'identifier_ambiguous': return 'Multiple concepts share this code'
+    case 'label_ambiguous': return 'Multiple concepts share this label'
+    case 'mapping_ambiguous': return 'Multiple standard concepts'
+    case 'similarity_ambiguous': return 'Tied similarity scores'
+    case 'domain_label_similarity':
+    case 'similarity_accepted': return 'Similarity match'
+    case 'score_below_threshold': return 'Below the minimum score'
     case 'inactive_exact_label': return 'Exact label: inactive'
     case 'non_standard_exact_label': return 'Exact label: non-standard'
     case 'inactive_and_non_standard_labels': return 'Exact label: inactive and non-standard'
     default: return fieldLabel(row.decision_reason || 'not recorded')
   }
+}
+
+const runSettings = new Set([
+  'configured_search_mode', 'text_similarity_method', 'min_text_similarity_score', 'levenshtein_weight',
+])
+const occurrenceFields = new Set(['row', 'source_record', 'source_value', 'source_label', 'match_source'])
+
+function hasValue(value: unknown) {
+  return value !== null && value !== undefined && value !== ''
+}
+
+function Evidence({members, onSearch}: {
+  members: TerminologyAuditRow[]
+  onSearch?: (request: TermSearchRequest) => void
+}) {
+  const row = members[0]
+  const repeated = members.length > 1
+  const sources = members.map(decisionSource)
+  const origin = repeated ? [...new Set(sources)].map(source =>
+    source+' × '+sources.filter(value => value === source).length).join(' · ') : sources[0]
+  const searched = row.effective_search_mode !== 'not_used' && !!(row.lookup_column || row.lookup_query)
+  const column = row.lookup_column === 'id' ? 'Code' : row.lookup_column === 'concept_id' ? 'OMOP concept ID' : 'Label'
+
+  // An exact hit also gets a score of 1, even in a mixed or fuzzy run.
+  const scored = hasValue(row.best_candidate_score) && (
+    row.retrieval_path === 'all_tokens' || row.retrieval_path === 'one_token_relaxed' ||
+    row.lookup_resolution === 'similarity' || row.lookup_resolution === 'domain_label_similarity'
+  )
+  const candidate = [row.best_candidate_label, row.best_candidate_id].filter(Boolean).join(' · ')
+  const fields = Object.entries(row).filter(([field, value]) =>
+    hasValue(value) && !(repeated && occurrenceFields.has(field)))
+  const settings = fields.filter(([field]) => runSettings.has(field))
+
+  return <>
+    <div className="evidence-heading">
+      <h4>Match details</h4>
+      {onSearch && row.ontology && <button className="text-button" onClick={()=>onSearch(auditLookup(row))}>
+        <Search aria-hidden="true"/>Search {row.ontology}.db
+      </button>}
+    </div>
+    <dl aria-label="Match details">
+      {searched && row.ontology && <div><dt>Database</dt><dd>{row.ontology.toUpperCase()}</dd></div>}
+      {searched && row.lookup_column && <div><dt>Search by</dt><dd>{column}</dd></div>}
+      <div><dt>Source</dt><dd>{origin}</dd></div>
+      <div><dt>Result</dt><dd>{decisionReason(row)}</dd></div>
+    </dl>
+    {row.review_action === 'review_mapping' && <MappingEvidence row={row} onSearch={onSearch}/>}
+    {scored && <>
+      <h4>Similarity scoring</h4>
+      <dl aria-label="Similarity scoring">
+        {candidate && row.review_action === 'resolve_or_accept_fallback' &&
+          <div className="evidence-candidate"><dt>Best candidate (not assigned)</dt><dd>{candidate}</dd></div>}
+        {row.text_similarity_method && <div><dt>Method</dt><dd>{fieldLabel(String(row.text_similarity_method))}</dd></div>}
+        <div><dt>Score</dt><dd>{score(row.best_candidate_score)}</dd></div>
+        {hasValue(row.min_text_similarity_score) && <div><dt>Minimum score</dt><dd>{row.min_text_similarity_score}</dd></div>}
+        {hasValue(row.score_margin) && <div><dt>Score gap</dt><dd>{score(row.score_margin)}</dd></div>}
+        {row.effective_search_mode === 'fuzzy' && hasValue(row.levenshtein_weight) &&
+          <div><dt>Levenshtein weight</dt><dd>{row.levenshtein_weight}</dd></div>}
+      </dl>
+    </>}
+    {repeated && <details>
+      <summary>Occurrences in preview ({members.length})</summary>
+      <ul>{members.map((member, index) => <li key={index}>
+        Row {text(member.row)} · value {text(member.source_value)} · label {text(member.source_label)}
+        {member.source_record ? ` · record ${member.source_record}` : ''}{member.match_source ? ` · ${member.match_source}` : ''}
+      </li>)}</ul>
+    </details>}
+    <details>
+      <summary>Technical details</summary>
+      <dl>{fields.filter(([field]) => !runSettings.has(field)).map(([field, value]) =>
+        <div key={field}><dt>{fieldLabel(field)}</dt><dd>{value}</dd></div>)}</dl>
+      {settings.length > 0 && <>
+        <h4>Run settings</h4>
+        <dl>{settings.map(([field, value]) =>
+          <div key={field}><dt>{fieldLabel(field)}</dt><dd>{value}</dd></div>)}</dl>
+      </>}
+    </details>
+  </>
 }
 
 function MappingEvidence({row, onSearch}: {
@@ -184,17 +277,8 @@ export default function TerminologyReview({
                     <td><button type="button" className="text-button" aria-expanded={isExpanded} onClick={() => setExpanded(isExpanded ? undefined : index)}>{isExpanded ? 'Close' : 'Evidence'}</button></td>
                   </tr>
                   {isExpanded && <tr className="audit-evidence-row"><td colSpan={unique ? 7 : 6}>
-                    <div className="evidence-origin"><strong>{[...new Set(members.map(decisionSource))].map(source=>
-                      source+' × '+members.filter(member=>decisionSource(member)===source).length).join(' · ')}</strong>
-                      {onSearch && row.ontology && <button className="text-button" onClick={()=>onSearch(auditLookup(row))}><Search/>Search {row.ontology}.db</button>}
-                    </div>
-                    {isMapping && <MappingEvidence row={row} onSearch={onSearch}/>}
-                    {unique && <div><strong>Occurrences in preview</strong><ul>{members.map((member, occurrence) => <li key={occurrence}>Row {text(member.row)} · value {text(member.source_value)} · label {text(member.source_label)}{member.source_record ? ` · record ${member.source_record}` : ''}{member.match_source ? ` · ${member.match_source}` : ''}</li>)}</ul></div>}
-                    <dl>{Object.entries(row).filter(([field, value]) => {
-                      if (unique && ['row', 'source_record', 'match_source'].includes(field)) return false
-                      if (isMapping && ['mapping_path', 'best_candidate_label', 'best_candidate_id'].includes(field)) return false
-                      return value !== null && value !== undefined && value !== ''
-                    }).map(([field, value]) => <div key={field}><dt>{fieldLabel(field)}</dt><dd>{String(value)}</dd></div>)}</dl></td></tr>}
+                    <Evidence members={members} onSearch={onSearch}/>
+                  </td></tr>}
                 </Fragment>
               )
         }}/>
