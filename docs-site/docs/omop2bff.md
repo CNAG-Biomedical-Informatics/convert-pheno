@@ -62,9 +62,15 @@ converted `BFF` can be audited against the source data and source-specific OMOP
 values remain queryable. Use `--no-source-info` to omit these raw provenance
 payloads.
 
-For the validation approach used during development, including Beacon/BFF schema
-validation, OMOP CSV validation, EUNOMIA checks, and manual/domain review, see
-[Development Validation](development-validation).
+Use **Report** in Desktop or `--conversion-report report.json` in the CLI
+to check event counts, dates, terms and visit links. For example, in the
+repository's synthetic EUNOMIA SQL dump, all 67,707 drug exposures become
+treatments. **Fields** still flags one event before birth. The original drug
+exposure is dated `1970-06-10` and the birth date is `1976-04-09`.
+Use `--max-lines-sql 0` to read the whole dump.
+
+See [Development Validation](development-validation) for how we check
+file structure and review the meaning of a mapping.
 
 For the evaluated OMOP-CDM to Beacon v2 workflow, see the
 [published study](https://doi.org/10.1186/s12911-026-03649-0) and its

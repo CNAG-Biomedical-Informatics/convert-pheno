@@ -23,6 +23,7 @@ our @EXPORT_OK = qw(
   omop_stream_targets_write
   omop_stream_targets_finalize
   omop_streams_multiple_entities
+  omop_stream_person_written
 );
 
 sub dispatcher_open_stream_out {
@@ -193,6 +194,12 @@ sub omop_stream_targets_finalize {
 
     die join q{}, @errors if @errors;
     return 1;
+}
+
+sub omop_stream_person_written {
+    my ( $self, $id ) = @_;
+    my $seen = $self->{_omop_stream_seen};
+    return defined $id && $seen && $seen->{individuals} && $seen->{individuals}{$id};
 }
 
 sub _stream_entity_entry_seen {

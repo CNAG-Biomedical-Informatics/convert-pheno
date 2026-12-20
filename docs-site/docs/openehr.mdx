@@ -24,7 +24,7 @@ deployments may require additional mapping work.
 <div className="convertFormatSummary" aria-label="At a glance">
   <div><span>Role</span><strong>Input</strong></div>
   <div><span>Accepted input</span><strong>Canonical JSON or YAML compositions</strong></div>
-  <div><span>Main output</span><strong>BFF individuals or PXF</strong></div>
+  <div><span>Output</span><strong>BFF, PXF or OMOP-CDM</strong></div>
   <div><span>Required context</span><strong>Patient identifier and administrative gender</strong></div>
 </div>
 
@@ -68,11 +68,26 @@ label. Source compositions are preserved under `info.openehr.compositions`
 for traceability. Use `--no-source-info` to omit the compositions and
 item-level source nodes while retaining mapped fields.
 
+## OMOP output
+
+Convert-Pheno groups the compositions into Beacon individuals, then writes
+the [OMOP tables](bff2omop). You don't need to save the intermediate BFF.
+Install [ohdsi.db](download-and-installation/non-containerized#optional-athena-ohdsi-database) first.
+
+```bash
+mkdir -p omop-out
+convert-pheno -iopenehr patient-set.json \
+  -oomop --ohdsi-db --out-dir omop-out \
+  --conversion-report report.json --term-audit terms.xlsx
+```
+
+Open `report.json` to see which entries became clinical events. In
+`terms.xlsx`, check which events received a standard OMOP concept.
+A local `openEHR:` identifier alone doesn't establish a match.
+
 ## Current Boundaries
 
-The openEHR route currently writes BFF or PXF. It does not directly write OMOP,
-CSV, flattened JSON, or JSON-LD, and it does not yet map first-class Beacon
-`biosamples`. Coverage depends on the archetypes and node names represented in
-the implemented canonical profile.
+This experimental route reads selected archetypes and node names, not
+every openEHR template. It does not produce Beacon `biosamples`.
 
 For field-level behavior and omissions, see [openEHR to BFF](openehr2bff).

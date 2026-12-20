@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
+import { Cpu } from 'lucide-react'
 import { getJobSettings, updateJobSettings, type JobSettings as SchedulerSettings } from '../api'
+import SettingsSection from './SettingsSection'
 
 export default function JobSettings() {
   const [settings, setSettings] = useState<SchedulerSettings>()
@@ -21,22 +23,26 @@ export default function JobSettings() {
     finally { setSaving(false) }
   }
 
-  return <section aria-labelledby="job-settings-heading">
-    <h2 id="job-settings-heading">Conversions</h2>
-    <div className="appearance-settings">
-      {settings ? <label>Maximum concurrent jobs
-        <select value={settings.maxConcurrentJobs} disabled={saving}
+  if (!settings) return error ? <>
+    <p role="alert">{error}</p>
+    <button type="button" onClick={() => setAttempt(value => value + 1)}>Retry loading settings</button>
+  </> : <p role="status">Loading conversion settings...</p>
+
+  const { maxConcurrentJobs: jobs, maxAllowedConcurrentJobs: limit } = settings
+  return <>
+    <SettingsSection title="Jobs" icon={Cpu} summary={jobs === 1 ? 'One job at a time' : `Up to ${jobs} concurrent jobs`}>
+      <label className="settings-jobs">Maximum concurrent jobs
+        <select value={jobs} disabled={saving}
           aria-describedby="job-settings-help" onChange={event => void change(Number(event.target.value))}>
-          {Array.from({ length: settings.maxAllowedConcurrentJobs }, (_, index) => index + 1)
+          {Array.from({ length: limit }, (_, index) => index + 1)
             .map(value => <option key={value} value={value}>{value}{value === 1 ? ' (default)' : ''}</option>)}
         </select>
-      </label> : !error && <p role="status">Loading conversion settings...</p>}
-      {settings && <p>Available limit on this machine: {settings.maxAllowedConcurrentJobs} simultaneous jobs, based on available logical CPUs (up to 16).</p>}
-      <p id="job-settings-help">Each conversion generally uses one CPU core. Increase this limit to run more conversions at once. Higher limits also require more memory.</p>
-      <p>The setting is remembered on this device. Lowering it lets running jobs finish before more queued jobs start; it does not reserve CPU cores.</p>
-      {saving && <p role="status">Saving conversion settings...</p>}
-      {error && <p role="alert">{error}</p>}
-      {!settings && error && <button onClick={() => setAttempt(value => value + 1)}>Retry loading settings</button>}
-    </div>
-  </section>
+      </label>
+      <p id="job-settings-help">{limit === 1 ? 'This device runs one job at a time.' :
+        `This device can run up to ${limit} jobs at once. Each job typically uses one CPU core. Higher limits also require more memory.`}</p>
+      {limit > 1 && <p>Lowering the limit lets running jobs finish. It does not reserve CPU cores.</p>}
+    </SettingsSection>
+    {saving && <p role="status">Saving conversion settings...</p>}
+    {error && <p role="alert">{error}</p>}
+  </>
 }

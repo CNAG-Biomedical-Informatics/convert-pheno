@@ -7,6 +7,7 @@ use Exporter 'import';
 
 use Convert::Pheno::ConversionRequest;
 use Convert::Pheno::ExecutionContext;
+use Convert::Pheno::Audit::Conversion;
 
 our @EXPORT_OK = qw(run_conversion_pipeline);
 
@@ -24,6 +25,8 @@ sub run_conversion_pipeline {
         { request => $request }
     );
     delete $converter->{_term_audit_review};
+    delete $converter->{_conversion_report};
+    my @reports;
 
     # OMOP file input is already emitted one participant at a time. Preserve
     # that bounded-memory path while applying the downstream BFF-to-PXF stage
@@ -32,7 +35,17 @@ sub run_conversion_pipeline {
         my ( $stage, $arguments ) = $execution->begin_next_stage;
         my $stage_converter = Convert::Pheno->new($arguments);
         $stage_converter->{method_ori} = $spec->{name};
+        $stage_converter->{_report_examples} = $converter->{_report_examples};
+        $stage_converter->{_pxf_report} = Convert::Pheno::Audit::Conversion->new('bff2pxf', undef, $converter->{_report_examples})
+          if $converter->{collect_report};
         my $result = $stage_converter->$stage();
+        if ( my $report = $stage_converter->conversion_report ) {
+            $converter->{_conversion_report} = {
+                schemaVersion => 1,
+                conversion    => $spec->{name},
+                stages        => [ @{ $report->{stages} }, $stage_converter->{_pxf_report}->summary ],
+            };
+        }
         $converter->{_term_audit_review} = $stage_converter->term_audit_review;
         return $execution->complete_stage($result);
     }
@@ -40,7 +53,11 @@ sub run_conversion_pipeline {
     while ( $execution->has_next_stage ) {
         my ( $stage, $arguments ) = $execution->begin_next_stage;
         my $stage_converter = Convert::Pheno->new($arguments);
+        $stage_converter->{_report_examples} = $converter->{_report_examples};
         my $result = $stage_converter->$stage();
+        if ( my $report = $stage_converter->conversion_report ) {
+            push @reports, @{ $report->{stages} };
+        }
         # Stages own their audit writers; callers need the review associated
         # with the last written report, not an intermediate mapping decision.
         if (my $review = $stage_converter->term_audit_review) {
@@ -49,6 +66,9 @@ sub run_conversion_pipeline {
         $execution->complete_stage($result);
     }
 
+    $converter->{_conversion_report} = {
+        schemaVersion => 1, conversion => $spec->{name}, stages => \@reports,
+    } if @reports;
     return $execution->result;
 }
 

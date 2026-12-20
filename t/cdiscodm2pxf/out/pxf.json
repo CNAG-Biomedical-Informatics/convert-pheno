@@ -16205,13 +16205,13 @@
                      "high" : null,
                      "low" : null,
                      "unit" : {
-                        "id" : "NCIT:C67396",
-                        "label" : "Microgram per Kilogram"
+                        "id" : "NCIT:C67401",
+                        "label" : "Milligram per Kilogram"
                      }
                   },
                   "unit" : {
-                     "id" : "NCIT:C67396",
-                     "label" : "Microgram per Kilogram"
+                     "id" : "NCIT:C67401",
+                     "label" : "Milligram per Kilogram"
                   },
                   "value" : 81
                }
@@ -20637,13 +20637,13 @@
                      "high" : null,
                      "low" : null,
                      "unit" : {
-                        "id" : "NCIT:C67396",
-                        "label" : "Microgram per Kilogram"
+                        "id" : "NCIT:C67401",
+                        "label" : "Milligram per Kilogram"
                      }
                   },
                   "unit" : {
-                     "id" : "NCIT:C67396",
-                     "label" : "Microgram per Kilogram"
+                     "id" : "NCIT:C67401",
+                     "label" : "Milligram per Kilogram"
                   },
                   "value" : 243
                }
@@ -25390,13 +25390,13 @@
                      "high" : null,
                      "low" : null,
                      "unit" : {
-                        "id" : "NCIT:C67396",
-                        "label" : "Microgram per Kilogram"
+                        "id" : "NCIT:C67401",
+                        "label" : "Milligram per Kilogram"
                      }
                   },
                   "unit" : {
-                     "id" : "NCIT:C67396",
-                     "label" : "Microgram per Kilogram"
+                     "id" : "NCIT:C67401",
+                     "label" : "Milligram per Kilogram"
                   },
                   "value" : 21
                }

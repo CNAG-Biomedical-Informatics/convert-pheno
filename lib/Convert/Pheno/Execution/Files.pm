@@ -37,9 +37,12 @@ sub execute_file_conversion {
     else {
         $data = $convert->$method;
     }
-    Convert::Pheno::Sink::FileSet->new({
+    my $sink = Convert::Pheno::Sink::FileSet->new({
         request => $request, out_file => $target, %callbacks,
-    })->write_result(data => $data, bundle => $bundle);
+    });
+    $sink->write_result(data => $data, bundle => $bundle);
+    $sink->write_report( $request->{conversion_report_file}, $convert->conversion_report )
+      if $request->{conversion_report_file};
     return 1;
 }
 

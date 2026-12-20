@@ -20,6 +20,7 @@ use Convert::Pheno::Mapping::Compiler qw(
 );
 use Convert::Pheno::Tabular::REDCap::Dictionary;
 use Convert::Pheno::OMOP::Definitions;
+use Convert::Pheno::Audit::OMOP qw(skip_ungrouped_row);
 use Convert::Pheno::Utils::Schema;
 use Convert::Pheno::Mapping::Shared;
 use Exporter 'import';
@@ -176,8 +177,11 @@ sub read_sqldump {
 
             $line =~ s/\r?\n\z//;
 
-            # Order matters. We exit before loading
-            if ( $local_count == $max_lines_sql || $line =~ /^\\\.$/ ) {
+            # Zero disables the limit, including for the streaming metadata pass.
+            my $end = $line eq '\.';
+            if ( $end || ( $max_lines_sql && $local_count >= $max_lines_sql ) ) {
+                $self->{_report}->truncated( $table_name, $max_lines_sql )
+                  if !$end && $self->{_report};
                 $switch = 0;
                 print "==============\nRows read(total): $local_count\n\n"
                   if $self->{verbose};
@@ -281,6 +285,10 @@ sub read_sqldump_stream {
     while ( @headers && defined( my $line = <$fh_in> ) ) {
         $line =~ s/\r?\n\z//;
         last if $line =~ /^\\\.$/;
+        if ( $max_lines_sql && $count >= $max_lines_sql ) {
+            $self->{_report}->truncated( $table_name, $max_lines_sql ) if $self->{_report};
+            last;
+        }
         my $hash_slice = {};
         @{$hash_slice}{@headers} = map { dotify_and_coerce_number($_) } split /\t/, $line;
 
@@ -291,7 +299,6 @@ sub read_sqldump_stream {
           encode_omop_stream( $table_name, $hash_slice, $person, ++$count, $self );
         say $fh_out $encoded_data if defined $encoded_data && $encoded_data ne 'null';
 
-        last if $count == $max_lines_sql;
         say "Rows processed: $count"
           if ( $self->{verbose} && $count % $print_interval == 0 );
     }
@@ -448,8 +455,13 @@ sub transpose_omop_data_structure {
 
                 # {person_id} only has one value in a given table
                 else {
+                    skip_ungrouped_row( $self->{_report}, $table, 1 )
+                      if $self->{_report} && $table eq 'PERSON' && exists $omop_person_id->{$person_id}{$table};
                     $omop_person_id->{$person_id}{$table} = $item;             # scalar
                 }
+            }
+            elsif ( $self->{_report} ) {
+                skip_ungrouped_row( $self->{_report}, $table );
             }
         }
     }

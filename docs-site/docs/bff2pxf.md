@@ -20,6 +20,11 @@ those requirements.
 
 **Entity:** phenopacket
 
+In **Report** (CLI: `--conversion-report report.json`), look under **Fields**
+for defaults. For example, `ALIVE` may come from the source or from a default
+when no vital status was recorded. Open **Record relationships** to see where
+a Beacon `_visit` could not be carried over.
+
 ## Terms
 
 ### id
@@ -61,6 +66,7 @@ those requirements.
 | `measures.measurementValue.typedQuantities.quantityType` | `measurements.complexValue.typedQuantities.type` | Inner key renamed |
 | `measures.observationMoment` | `measurements.timeObserved` | Wrapped back into a Phenopackets time element |
 | `measures.date` | `measurements.timeObserved.timestamp` | Used only when `observationMoment` is absent |
+| `measures.timeObserved` | none | The openEHR mapping supplies this field. The PXF step does not use it as a timestamp. |
 | `measures.procedure` | `measurements.procedure` | Nested procedure is remapped with the same rules |
 
 ### biosamples

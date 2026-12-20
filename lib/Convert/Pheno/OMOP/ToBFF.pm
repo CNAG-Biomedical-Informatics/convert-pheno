@@ -37,7 +37,12 @@ sub run_omop_to_bundle {
         }
     );
 
-    my $individual = map_participant( $self, $participant );
+    my $individual;
+    {
+        # A biosamples-only request builds a person for linking, not for output.
+        local $self->{_report} = $self->{_report} && $self->{_report}->for_entity('individuals');
+        $individual = map_participant( $self, $participant );
+    }
     $bundle->add_entity( individuals => $individual );
 
     if ( _context_requests_entity( $context, 'biosamples' ) ) {

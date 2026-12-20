@@ -282,9 +282,13 @@ sub _process_operation_items {
             $out_data = $result;
         }
 
-        last if ( $self->{method} eq 'omop2bff'
+        if ( $self->{method} eq 'omop2bff'
                && $self->{max_lines_sql}
-               && $total >= $self->{max_lines_sql} );
+               && $total >= $self->{max_lines_sql} ) {
+            $self->{_report}->truncated( 'individuals', $self->{max_lines_sql} )
+              if $self->{_report} && $count < $item_count;
+            last;
+        }
     }
 
     if ($is_array) {

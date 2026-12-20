@@ -15,6 +15,8 @@ type Props = {
   submitting: boolean
   loadingExample: boolean
   exampleLoaded: boolean
+  reportExamples: boolean
+  onReportExamples: (value: boolean) => void
   onRoute: (route: Conversion) => void
   onDraft: (draft: Draft) => void
   onBrowse: (role: string, directory?: boolean, multiple?: boolean) => void
@@ -30,7 +32,7 @@ type Props = {
 export default function ConversionPanel({
   routes, route, draft, files, hasJson, mappingDirty, destination, outputRoot, blocked,
   submitting, loadingExample, exampleLoaded, onRoute, onDraft, onBrowse, onPreview, onMapping, onPaste,
-  onExample, onLocation, onRun, onResources,
+  onExample, onLocation, onRun, onResources, reportExamples, onReportExamples,
 }: Props) {
   const sources = [...new Map(routes.map(item => [item.source.id, item.source])).values()]
   const hasInput = hasJson || Object.values(files).some(items => items.length > 0) || mappingDirty
@@ -114,6 +116,11 @@ export default function ConversionPanel({
             </label>
           })}
         </fieldset>}
+        {draft.options.conversion_report === true && <div className="keep-report-examples">
+          <label><input type="checkbox" checked={reportExamples} onChange={event => onReportExamples(event.target.checked)}
+            aria-describedby="report-examples-help"/>Keep field examples in Report</label>
+          <small id="report-examples-help">Values may include IDs. They stay in local run history, not in the JSON report.</small>
+        </div>}
         {route.options.some(item => item.name !== 'term_audit') &&
           <ConversionOptions definitions={route.options} values={draft.options} onChange={options => onDraft({...draft, options})} />}
       </section>

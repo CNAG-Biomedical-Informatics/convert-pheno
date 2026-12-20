@@ -7,6 +7,7 @@ use autodie;
 use Exporter 'import';
 use Convert::Pheno::Mapping::Shared qw(get_age_from_date_and_birthday map2ohdsi);
 use Convert::Pheno::Utils::Default qw(get_defaults);
+use Convert::Pheno::Audit::OMOP qw(check_specimen);
 
 our @EXPORT_OK = qw(extract_participant_biosamples map_specimen_to_biosample);
 
@@ -31,7 +32,10 @@ sub extract_participant_biosamples {
     for my $specimen ( @{ $participant->{$table} } ) {
         push @biosamples,
           map_specimen_to_biosample( $self, $specimen, $participant->{PERSON}, $individual_id );
+        check_specimen( $self->{_report}, $specimen, $biosamples[-1] ) if $self->{_report};
     }
+    $self->{_report}->records( 'SPECIMEN', 'biosamples', scalar @{ $participant->{$table} },
+        scalar @biosamples ) if $self->{_report};
 
     return \@biosamples;
 }

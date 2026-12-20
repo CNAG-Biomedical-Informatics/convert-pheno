@@ -165,7 +165,7 @@ beacon:
                   'µg/dl': Microgram per Deciliter
                   'ng/dl': Nanogram per Deciliter
                   'xxxx.x ng/l': Nanogram per Liter
-                  'mg/kg stool': Microgram per Kilogram
+                  'mg/kg stool': Milligram per Kilogram
                   'xx.x %': Percentage
             referenceRange: { from: redcapDictionary }
         procedure:

@@ -9,6 +9,8 @@ use Exporter 'import';
 use Convert::Pheno::OMOP::Definitions;
 use Convert::Pheno::Utils::Default qw(get_defaults);
 use Convert::Pheno::Mapping::Shared;
+use Convert::Pheno::Audit::OMOP qw(check_beacon_event check_beacon_term count_beacon_events skip_beacon_events);
+use Convert::Pheno::Emit::OMOP qw(omop_stream_person_written);
 
 our @EXPORT_OK = qw(map_participant);
 
@@ -27,19 +29,51 @@ sub map_participant {
     my $individual = {};
     my $person     = $participant->{PERSON};
 
-    return unless defined $person->{gender_concept_id};
+    local $self->{_report} = $self->{_report};
+    my $report = $self->{_report};
+    my $source = $self->{stream} ? 'Person fragments' : 'PERSON';
+    unless (defined $person->{gender_concept_id}) {
+        if ($report) {
+            my $has_person = defined $person->{person_id};
+            my $reason = $has_person ? 'Missing gender_concept_id' : 'No matching PERSON row';
+            $report->records( $source, 'individuals', 1, 0, skipped => 1, note => $reason )
+              if $has_person || $self->{stream};
+            skip_beacon_events( $report, $participant, $reason );
+        }
+        return;
+    }
 
-    _map_person( $self, $participant, $individual, $ohdsi_dict, $person );
+    # The multi-entity stream writer emits only the first fragment per ID.
+    # Still build the person for biosample linkage, but do not count fields
+    # from a later fragment as written or keep a second set of person IDs.
+    if ( $report && $self->{stream} && omop_stream_person_written( $self, $person->{person_id} ) ) {
+        my $reason = 'Multi-entity stream already wrote this individual';
+        $report->records( $source, 'individuals', 1, 0, excluded => 1, note => $reason );
+        skip_beacon_events( $report, $participant, $reason, 1 );
+        $report = $self->{_report} = undef;
+    }
+
+    my $country = _map_person( $self, $participant, $individual, $ohdsi_dict, $person );
     _map_diseases( $self, $participant, $individual, $person, $ohdsi_dict );
     _map_exposures( $self, $participant, $individual, $person, $ohdsi_dict );
-    _map_phenotypicFeatures( $self, $participant, $individual, $person, $ohdsi_dict );
+    _map_phenotypicFeatures( $self, $participant, $individual, $person, $ohdsi_dict, $country );
     _map_interventionsOrProcedures( $self, $participant, $individual, $person, $ohdsi_dict );
     _map_measures( $self, $participant, $individual, $person, $ohdsi_dict );
     _map_treatments( $self, $participant, $individual, $person, $ohdsi_dict );
 
-    return ( $self->{stream} && avoid_seen_individuals($individual) )
-      ? undef
-      : $individual;
+    if ( $self->{stream} && avoid_seen_individuals($individual) ) {
+        $report->records( $source, 'individuals', 1, 0,
+            excluded => 1, note => 'Repeated person-only fragments omitted' ) if $report;
+        return;
+    }
+    if ($report) {
+        $report->records( $source, 'individuals', 1, 1 );
+        $report->copied( 'PERSON.person_id', 'individuals.id', $person->{person_id}, $individual->{id} );
+        check_beacon_term( $report, 'PERSON.gender_concept_id', 'individuals.sex',
+            $person->{gender_concept_id}, $individual->{sex} );
+        count_beacon_events( $report, $participant, $individual );
+    }
+    return $individual;
 }
 
 sub _map_person {
@@ -105,6 +139,7 @@ sub _map_person {
             self     => $self
         }
     ) if $sex;
+    return defined $geographic_origin;
 }
 
 sub _map_geographic_origin_from_country_of_birth {
@@ -259,6 +294,7 @@ sub _map_diseases {
                 $disease->{_visit} = $visit if defined $visit;
             }
 
+            check_beacon_event( $self, 'diseases', $field, $disease, $individual ) if $self->{_report};
             push @{ $individual->{diseases} }, $disease;
         }
     }
@@ -316,13 +352,17 @@ sub _map_exposures {
               ? -1
               : $field->{value_as_number} + 0;
 
+            if ( $self->{_report} ) {
+                $self->{_report}->records( 'OBSERVATION', 'exposures', 1, 1 );
+                check_beacon_event( $self, 'exposures', $field, $exposure, $individual );
+            }
             push @{ $individual->{exposures} }, $exposure;
         }
     }
 }
 
 sub _map_phenotypicFeatures {
-    my ( $self, $participant, $individual, $person, $ohdsi_dict ) = @_;
+    my ( $self, $participant, $individual, $person, $ohdsi_dict, $country ) = @_;
     my $table = 'OBSERVATION';
 
     if ( defined $participant->{$table} ) {
@@ -331,7 +371,13 @@ sub _map_phenotypicFeatures {
         for my $field ( @{ $participant->{$table} } ) {
             my $field_observation_concept_id = $field->{observation_concept_id};
             next if exists $self->{exposures}{$field_observation_concept_id};
-            next if _is_country_of_birth_observation( $self, $field, $ohdsi_dict );
+            if ( _is_country_of_birth_observation( $self, $field, $ohdsi_dict ) ) {
+                $self->{_report}->records( 'OBSERVATION', 'geographicOrigin', 1, $country ? 1 : 0,
+                    skipped => $country ? 0 : 1,
+                    note => 'At most one country of birth per individual' ) if $self->{_report};
+                $country = 0;
+                next;
+            }
 
             my $phenotypicFeature;
 
@@ -367,6 +413,10 @@ sub _map_phenotypicFeatures {
                 $phenotypicFeature->{_visit} = $visit if defined $visit;
             }
 
+            if ( $self->{_report} ) {
+                $self->{_report}->records( 'OBSERVATION', 'phenotypicFeatures', 1, 1 );
+                check_beacon_event( $self, 'phenotypicFeatures', $field, $phenotypicFeature, $individual );
+            }
             push @{ $individual->{phenotypicFeatures} }, $phenotypicFeature;
         }
     }
@@ -417,6 +467,7 @@ sub _map_interventionsOrProcedures {
                 $intervention->{_visit} = $visit if defined $visit;
             }
 
+            check_beacon_event( $self, 'interventionsOrProcedures', $field, $intervention, $individual ) if $self->{_report};
             push @{ $individual->{interventionsOrProcedures} }, $intervention;
         }
     }
@@ -539,6 +590,7 @@ sub _map_measures {
                 $measure->{_visit} = $visit if defined $visit;
             }
 
+            check_beacon_event( $self, 'measures', $field, $measure, $individual ) if $self->{_report};
             push @{ $individual->{measures} }, $measure;
         }
     }
@@ -588,6 +640,7 @@ sub _map_treatments {
                 $treatment->{_visit} = $visit if defined $visit;
             }
 
+            check_beacon_event( $self, 'treatments', $field, $treatment, $individual ) if $self->{_report};
             push @{ $individual->{treatments} }, $treatment;
         }
     }

@@ -7,6 +7,7 @@ use feature                        qw(say);
 use JSON::PP                       ();
 use Scalar::Util                   qw(blessed);
 use Convert::Pheno::Utils::Default qw(get_defaults);
+use Convert::Pheno::Audit::Phenopacket qw(check_phenopacket);
 use Convert::Pheno::Mapping::Shared;
 use Exporter 'import';
 our @EXPORT = qw(do_bff2pxf);
@@ -112,6 +113,9 @@ sub do_bff2pxf {
     # END MAPPING TO PHENOPACKET V2 TERMS #
     #######################################
 
+    # File-based OMOP input fuses both stages, but each has its own counts.
+    my $report = $self->{_pxf_report} || $self->{_report};
+    check_phenopacket( $report, $bff, $pxf ) if $report;
     return $pxf;
 }
 

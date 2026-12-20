@@ -9,6 +9,7 @@ use Storable qw(dclone);
 use Test::Exception;
 use Test::More;
 
+use Convert::Pheno::Audit::Conversion;
 use Convert::Pheno::Context;
 use Convert::Pheno::IO::CSVHandler qw(read_mapping_file);
 use Convert::Pheno::Mapping::Compiler qw(compile_mapping);
@@ -251,5 +252,23 @@ is( $biosample->{measurements}[0]{measurementValue}{quantity}{value}, 4.5, 'bios
 is( $biosample->{measurements}[0]{measurementValue}{quantity}{unit}{id}, 'UO:0000021', 'biosample measurement has a CURIE unit' );
 is( $biosample->{info}{SampleSource}, 'laboratory export', 'selected biosample source metadata is retained' );
 ok( !defined $biosample->{info}{CSV_columns}{Sex}, 'biosample provenance also retains the original missing value' );
+
+subtest 'the report distinguishes sample measurements from individual measurements' => sub {
+    my $copy = bless { data_mapping_file => $compiled, source_info => 1, test => 1,
+        _report => Convert::Pheno::Audit::Conversion->new( 'csv2bff', $context->entities ),
+    }, 'Local::TabularConverter';
+    run_tabular_to_bundle( $copy, $baseline_row, $context );
+    my $result = run_tabular_to_bundle( $copy, $followup_row, $context );
+    is_deeply( $result->primary_entity('biosamples'), $biosample, 'unchanged output' );
+    my $stage = $copy->{_report}->summary;
+    my %counts = map { $_->{target} => $_ } @{ $stage->{records} };
+    is( $counts{biosamples}{skipped}, 1, 'baseline has no sample' );
+    is( $counts{biosamples}{written}, 1, 'sample on follow-up' );
+    is( $counts{'biosamples.measurements'}{written}, 1, 'sample measurement' );
+    is( $stage->{counts}{relationship}{linked}, 1, 'individual ID matches' );
+    my ($mass) = grep { $_->{target} eq 'biosamples.measurements.measurementValue.quantity.value' }
+        @{ $stage->{checks} };
+    is( $mass->{status}, 'preserved', 'numeric sample mass retained' );
+};
 
 done_testing();

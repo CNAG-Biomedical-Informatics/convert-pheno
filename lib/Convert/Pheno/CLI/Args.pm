@@ -4,6 +4,8 @@ use strict;
 use warnings;
 
 use Exporter 'import';
+use Cwd qw(abs_path);
+use File::Basename qw(basename dirname);
 use Getopt::Long qw(GetOptionsFromArray :config no_ignore_case);
 use File::Spec::Functions qw(catfile file_name_is_absolute);
 use Convert::Pheno::OMOP::Definitions qw(@omop_supported_tables);
@@ -71,6 +73,13 @@ sub _resolve_output_path {
     return catfile( $dir, $path );
 }
 
+sub _path_key {
+    my ($path) = @_;
+    my $dir = abs_path(dirname($path)) // dirname($path);
+    my $key = catfile( $dir, basename($path) );
+    return $^O eq 'MSWin32' || $^O eq 'darwin' ? lc $key : $key;
+}
+
 sub build_cli_request {
     my (%arg) = @_;
     my $argv           = $arg{argv} || [];
@@ -99,6 +108,7 @@ sub build_cli_request {
     my ( $help, $man, $mapping_file, $define_xml, $max_lines_sql, $search );
     my ( $text_similarity_method, $min_text_similarity_score, $levenshtein_weight );
     my ( $debug, $verbose, $sep, $exposures_file, $sql2csv, $test, $term_audit );
+    my $conversion_report;
     my ( @omop_tables, $redcap_dictionary, $path_to_ohdsi_db );
     my ( $self_validate_schema, $overwrite, $username, $log, $version );
     my $default_vital_status;
@@ -156,6 +166,7 @@ sub build_cli_request {
         'sql2csv'                     => \$sql2csv,
         'test'                        => \$test,
         'term-audit=s'                => \$term_audit,
+        'conversion-report=s'         => \$conversion_report,
         'source-info!'                => \$source_info,
         'include-dataset-id!'         => \$include_dataset_id,
         'ohdsi-db'                    => \$ohdsi_db,
@@ -511,10 +522,6 @@ sub build_cli_request {
     $usage_error->("The flag <--stream> is only valid with <-iomop> and <-obff>")
       if $stream && !@omop_files;
 
-    $usage_error->("The openEHR input path currently supports only BFF or PXF output")
-      if ( @openehr_files || ( defined $normalized_in_type && $normalized_in_type eq 'openehr' ) )
-      && ( $out_csv || $out_jsonf || $out_jsonld || $out_omop_selected );
-
     $usage_error->("The entities <datasets> and <cohorts> are not supported with <--stream>; please request only <individuals> and/or <biosamples>")
       if $stream && grep { $_ eq 'datasets' || $_ eq 'cohorts' } @entity_list;
 
@@ -680,6 +687,29 @@ sub build_cli_request {
     $data{self_validate_schema} = $self_validate_schema if defined $self_validate_schema;
     $data{path_to_ohdsi_db}     = $path_to_ohdsi_db if defined $path_to_ohdsi_db;
     $data{term_audit_file}      = $term_audit_file if defined $term_audit_file;
+    if (defined $conversion_report) {
+        $usage_error->("The conversion <$method> does not support --conversion-report")
+          unless $conversion_spec->{conversion_report};
+        $usage_error->("Please use --conversion-report with a .json output file")
+          unless $conversion_report =~ /\.json\z/i;
+        my $file = _resolve_output_path( $out_dir, $conversion_report );
+        $usage_error->("Please select an existing directory for --conversion-report")
+          unless -d dirname($file) && !-d $file;
+        my @reserved = ( $resolved_in_file, @{ $data{in_files} || [] }, $mapping_file,
+            $schema_file, $term_audit_file, values %output_name_overrides );
+        push @reserved, $log_file if defined $log;
+        if ( @entities_args ) {
+            push @reserved, map { $output_name_overrides{$_} // catfile($out_dir, "$_.json") } @entity_list;
+        }
+        else {
+            push @reserved, $out_file;
+        }
+        my $key = _path_key($file);
+        $usage_error->("Use a separate filename for --conversion-report")
+          if grep { defined $_ && _path_key($_) eq $key } @reserved;
+        $data{collect_report} = 1;
+        $data{conversion_report_file} = $file;
+    }
     $data{default_vital_status} = $default_vital_status if defined $default_vital_status;
     $data{debug}                = $debug if defined $debug;
     $data{log}                  = $log if defined $log;

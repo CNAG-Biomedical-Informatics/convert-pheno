@@ -12,7 +12,7 @@ vi.mock('@tauri-apps/api/core', () => ({ isTauri: () => true }))
 vi.mock('@tauri-apps/plugin-clipboard-manager', () => ({ writeText: vi.fn() }))
 vi.mock('@tauri-apps/api/window', () => ({ getCurrentWindow: () => ({ setTheme: native.theme, setTitle: native.title }) }))
 vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn(async (_name, callback) => { native.listener = callback; return () => {} }) }))
-vi.mock('./api', () => ({ getConversions: vi.fn(), listJobs: vi.fn(), submitJob: vi.fn(), getExample: vi.fn(), inputPreview: vi.fn(), outputPreview: vi.fn(), cancelJob: vi.fn(), deleteJob: vi.fn(), deleteJobFiles: vi.fn(), deleteAllJobs: vi.fn(), cancelPendingJobs: vi.fn(), getResources: vi.fn(), getJobSettings: vi.fn(), updateJobSettings: vi.fn(), post: vi.fn(), uploadFiles: vi.fn(), downloadOutput: vi.fn() }))
+vi.mock('./api', () => ({ getConversions: vi.fn(), getReportExamples: vi.fn(), listJobs: vi.fn(), submitJob: vi.fn(), getExample: vi.fn(), inputPreview: vi.fn(), outputPreview: vi.fn(), cancelJob: vi.fn(), deleteJob: vi.fn(), deleteJobFiles: vi.fn(), deleteAllJobs: vi.fn(), cancelPendingJobs: vi.fn(), getResources: vi.fn(), getJobSettings: vi.fn(), updateJobSettings: vi.fn(), post: vi.fn(), uploadFiles: vi.fn(), downloadOutput: vi.fn() }))
 vi.mock('./desktop', () => ({ projectFile: vi.fn(), finishQuit: vi.fn(), selectPaths: vi.fn(), openExternal: vi.fn(), revealRun: vi.fn(), confirmAction: vi.fn(), saveMappingCopy: vi.fn(), installOhdsi: vi.fn(), downloadOhdsi: vi.fn(), cancelOhdsiDownload: vi.fn(), chooseResourceDirectory: vi.fn(), resourceDirectory: vi.fn(async () => '/synthetic/resources'), connection: vi.fn(async () => ({ outputRoot: '/synthetic/app/runs' })) }))
 
 const pxf: Conversion = {
@@ -169,6 +169,7 @@ describe('native desktop workspace', () => {
   })
   it('shows the toolbar route once using source and target badges', async () => {
     await start()
+    expect(screen.getByRole('button', {name:'Conversion'})).toHaveAttribute('aria-current', 'page')
     const badges = screen.getByLabelText('Conversion formats')
     expect(within(badges).getByText(pxf.source.label)).toBeInTheDocument()
     expect(within(badges).getByText(pxf.target.label)).toBeInTheDocument()
@@ -236,6 +237,135 @@ describe('native desktop workspace', () => {
     fireEvent.click(screen.getByLabelText('Include source provenance'))
     fireEvent.click(screen.getByRole('button', {name: 'Run conversion'}))
     await waitFor(() => expect(api.submitJob).toHaveBeenCalledWith(expect.objectContaining({options: {source_info: false}})))
+  })
+  it('opens the two-stage report without replacing the clinical preview', async () => {
+    const route: Conversion = {
+      ...pxf, id:'openehr2omop', label:'openEHR to OMOP',
+      source:{...pxf.source,id:'openehr',label:'openEHR'}, target:{id:'omop',label:'OMOP',kind:'csv'},
+      entities:{default:[],supported:[]},
+      options:[{name:'conversion_report', label:'Conversion report',kind:'boolean',default:false}],
+    }
+    vi.mocked(api.getConversions).mockResolvedValue([route,
+      {...pxf,id:'openehr2bff',label:'openEHR to Beacon',source:route.source},
+      {...pxf,id:'bff2omop',label:'Beacon to OMOP',source:{...pxf.target,inputShape:'Individuals'},target:route.target}])
+    vi.mocked(api.submitJob).mockResolvedValue({...completed,conversion:route.id,result:{
+      artifacts:[
+        {id:'conversion-report',filename:'conversion-report.json',kind:'json',mediaType:'application/json',bytes:400},
+        {id:'PERSON',filename:'PERSON.csv',kind:'csv',mediaType:'text/csv',bytes:120},
+        {id:'term-audit',filename:'term-audit.xlsx',kind:'xlsx',mediaType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',bytes:100},
+      ], warnings:[], meta:{
+        hasReportExamples:true,
+        reportDetails:{bff2omop:{0:{decisions:[1],conceptId:8507},1:{decisions:[0],conceptId:0}}},
+        terminologyAudit:{totalDecisions:4, previewRows:2, previewLimitPerAction:1, truncated:true,
+          reportArtifactId:'term-audit', settings:{}, counts:{keep:1, resolve_or_accept_fallback:3},
+          rows:[
+            {source_value:'example:23', source_label:'Sample condition', converted_term_id:'OHDSI:NA0000', review_action:'resolve_or_accept_fallback'},
+            {source_value:'NCIT:C20197', source_label:'Male', converted_term_id:'SNOMED:8507', review_action:'keep'},
+          ]},
+        conversionReport:{schemaVersion:1,conversion:route.id,stages:[
+        {stage:'openehr2bff', records:[{source:'COMPOSITION',target:'individuals',input:4,written:1,
+          excluded:0,skipped:0,note:'Compositions grouped by patient'}], counts:{terminology:{derived_id:1}},
+          checks:[{kind:'terminology',source:'OBSERVATION',target:'measures.assayCode',
+            status:'derived_id',reason:'Local identifier built from source text',count:1}]},
+        {stage:'bff2omop', resolution:{resolved:1,attempted:4},
+          records:[{source:'phenotypicFeatures',target:'OBSERVATION',input:7,written:3,
+          excluded:4,skipped:0}],counts:{terminology:{unresolved:3,resolved:1}}, checks:[
+          {kind:'terminology',source:'sex',target:'PERSON.gender_concept_id',status:'resolved',reason:'identifier_standard',count:1},
+          {kind:'terminology',source:'diseases.diseaseCode',target:'CONDITION_OCCURRENCE.condition_concept_id',
+            status:'unresolved',reason:'no_standard_concept',count:3},
+        ]},
+      ]}},
+    }})
+    vi.mocked(api.getReportExamples).mockResolvedValue({openehr2bff:{0:{input:'Original test',output:'openEHR:test'}}})
+    await start()
+    await loadExample()
+    expect(screen.getByLabelText('Conversion report')).toBeChecked()
+    expect(screen.getByLabelText('Keep field examples in Report')).toBeChecked()
+    menu('run')
+    await waitFor(()=>expect(api.submitJob).toHaveBeenCalledWith(expect.objectContaining({options:{conversion_report:true},reportExamples:true})))
+    await waitFor(()=>expect(api.outputPreview).toHaveBeenCalledWith('run1','PERSON'))
+    expect(api.getReportExamples).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button',{name:'Data flow'}))
+    expect(screen.getByText('Internal target')).toBeVisible()
+    expect(screen.getByText('Clinical compositions')).toBeVisible()
+    expect(screen.getByText('One object per person')).toBeVisible()
+    expect(screen.getByText('3 unmatched lookups')).toBeVisible()
+    fireEvent.click(screen.getAllByRole('button',{name:'View report'})[1])
+    expect(screen.getByRole('button',{name:'Report',current:'page'})).toBeVisible()
+    fireEvent.click(screen.getByRole('button',{name:'Outputs'}))
+    fireEvent.click(screen.getByRole('button',{name:/conversion-report.json/}))
+    expect(screen.getByRole('button',{name:'Report',current:'page'})).toBeVisible()
+    const first = within(screen.getByRole('region',{name:'1. openEHR to Beacon'}))
+    const last = within(screen.getByRole('region',{name:'2. Beacon to OMOP'}))
+    expect(first.getByRole('heading')).toHaveAccessibleName(/openEHR 4 compositions to Beacon.* 1 individual/)
+    expect(last.getByRole('heading')).toHaveAccessibleName(/Beacon.* to OMOP/)
+    expect(last.getByRole('button',{name:'Terminology'})).toHaveAccessibleDescription('Review 1 of 4 lookups matched Check unmatched terms')
+    expect(last.getByRole('button',{name:'Records'})).toHaveAccessibleDescription('Info 4 excluded by mapping rules')
+    expect(last.getByText('4 excluded by mapping rules')).toBeVisible()
+    fireEvent.click(last.getByRole('button',{name:'Records'}))
+    expect(screen.getByRole('table',{name:'Record counts'})).toHaveTextContent('phenotypicFeatures')
+    fireEvent.click(last.getByRole('button',{name:'Terminology'}))
+    expect(screen.getByText('1 of 4').parentElement).toHaveTextContent('term occurrences resolved (25%)')
+    fireEvent.click(screen.getByRole('button',{name:'Unresolved 3'}))
+    expect(screen.getByText('No eligible standard concept')).toBeVisible()
+    expect(screen.queryByText('Exact standard concept')).not.toBeInTheDocument()
+    expect(last.getByText('Sample condition')).toBeVisible()
+    expect(last.getByText('One example from 3 occurrences')).toBeVisible()
+    expect(last.getByText('0', {selector:'.report-value strong'})).toBeVisible()
+    const review = () => last.getByRole('button',{name:/Review CONDITION_OCCURRENCE/})
+    fireEvent.click(review())
+    const audit = within(screen.getByRole('region',{name:'Terminology review'}))
+    expect(audit.getByText(/Preview: 1 of 3 decisions/)).toBeVisible()
+    expect(audit.getByText('example:23')).toBeVisible()
+    expect(audit.queryByText('NCIT:C20197')).not.toBeInTheDocument()
+    fireEvent.click(audit.getByRole('button',{name:'Back to report'}))
+    expect(last.getByRole('button',{name:'Unresolved 3'})).toHaveAttribute('aria-pressed','true')
+    fireEvent.click(last.getByRole('button',{name:'Resolved 1'}))
+    expect(last.getByText('8507')).toBeVisible()
+    fireEvent.click(last.getByRole('button',{name:/Review PERSON.gender/}))
+    expect(screen.getByRole('table',{name:'Terminology review decisions'})).toHaveTextContent('NCIT:C20197')
+    fireEvent.click(screen.getByRole('button',{name:'Show all terms'}))
+    const all = screen.getByRole('table',{name:'Terminology review decisions'})
+    expect(all).toHaveTextContent('NCIT:C20197')
+    expect(all).toHaveTextContent('example:23')
+    fireEvent.click(screen.getByRole('button',{name:'Back to report'}))
+    fireEvent.click(first.getByRole('button',{name:'Records'}))
+    expect(screen.getByText('Compositions grouped by patient')).toBeVisible()
+    fireEvent.click(first.getByRole('button',{name:'Terminology'}))
+    expect(screen.getByText(/No OHDSI lookup/)).toBeVisible()
+    expect(screen.getByRole('button',{name:'Local ID 1'})).toBeVisible()
+    expect(await first.findByText('Original test')).toBeVisible()
+    expect(first.getByText('openEHR:test')).toBeVisible()
+    fireEvent.click(first.getByLabelText('Show one example per row'))
+    expect(first.queryByText('Original test')).not.toBeInTheDocument()
+    expect(api.getReportExamples).toHaveBeenCalledTimes(2)
+    fireEvent.click(screen.getByRole('button',{name:'Save JSON...'}))
+    expect(api.downloadOutput).toHaveBeenCalledWith('run1','conversion-report','conversion-report.json')
+    fireEvent.click(within(screen.getByRole('navigation',{name:'Workspace views'})).getByRole('button',{name:'Conversion'}))
+    fireEvent.click(screen.getByLabelText('Conversion report'))
+    vi.mocked(api.submitJob).mockResolvedValueOnce({...completed,id:'run2',conversion:route.id})
+    menu('run')
+    await waitFor(()=>expect(api.submitJob).toHaveBeenLastCalledWith(expect.objectContaining({options:{conversion_report:false}})))
+    expect(vi.mocked(api.submitJob).mock.calls.at(-1)?.[0]).not.toHaveProperty('reportExamples')
+  })
+  it('does not transfer field example consent from the synthetic example to selected files or future runs', async () => {
+    vi.mocked(api.getConversions).mockResolvedValue([{...pxf,options:[
+      {name:'conversion_report', label:'Conversion report',kind:'boolean',default:false},
+    ]}])
+    await start()
+    const option = () => screen.getByLabelText('Keep field examples in Report')
+    expect(option()).not.toBeChecked()
+    await loadExample()
+    expect(option()).toBeChecked()
+    vi.mocked(selectPaths).mockResolvedValue([{id:'replacement',filename:'selected.json',directory:false,bytes:2}])
+    fireEvent.click(screen.getByRole('button',{name:'Browse...'}))
+    await screen.findByText('selected.json',{selector:'.file-selection small'})
+    expect(option()).not.toBeChecked()
+    fireEvent.click(option())
+    menu('run')
+    await waitFor(() => expect(api.submitJob).toHaveBeenCalledWith(expect.objectContaining({reportExamples:true})))
+    fireEvent.click(screen.getByRole('button',{name:'Conversion'}))
+    expect(option()).not.toBeChecked()
   })
   it('enables auditing for a synthetic JSON example but lets the user disable it', async () => {
     vi.mocked(api.submitJob).mockResolvedValueOnce(completed).mockResolvedValueOnce({...completed,id:'run2'})
@@ -471,6 +601,20 @@ describe('native desktop workspace', () => {
     expect(within(screen.getByLabelText('Conversion formats')).getByText('CSV')).toBeInTheDocument()
     expect(within(screen.getByRole('region', { name: 'Review and convert' })).getByRole('button', { name: 'Run conversion' })).toBeInTheDocument()
   })
+  it('updates the active run when swapping sides and opens the corresponding outputs', async () => {
+    const second = {...completed,id:'run2',created:2}
+    vi.mocked(api.listJobs).mockResolvedValue([completed,second])
+    await start()
+    fireEvent.click(screen.getByRole('button',{name:/^pxf2bff completed.*run2/}))
+    fireEvent.click(screen.getByRole('button',{name:'Compare'}))
+    expect(screen.getByLabelText('Comparison run')).toHaveValue('run1')
+    fireEvent.click(screen.getByRole('button',{name:'Swap runs'}))
+    expect(screen.getByLabelText('Selected run')).toHaveValue('run1')
+    expect(screen.getByLabelText('Comparison run')).toHaveValue('run2')
+    fireEvent.click(screen.getByRole('button',{name:'Outputs'}))
+    await waitFor(() => expect(api.outputPreview).toHaveBeenCalledWith('run1','individuals'))
+  })
+
   it('does not display a late preview from a previously selected run', async () => {
     const second = { ...completed, id: 'run2', conversion: 'csv2bff', created: 2 }
     vi.mocked(api.listJobs).mockResolvedValue([completed, second])
@@ -505,12 +649,74 @@ describe('native desktop workspace', () => {
   })
   it('changes both application and native theme through Settings', async () => {
     await start(); menu('settings')
-    fireEvent.change(screen.getByLabelText('Theme'), { target: { value: 'dark' } })
+    await screen.findByText('One job at a time')
+    const themes = within(screen.getByRole('group', {name: 'Theme'}))
+    expect(themes.getByRole('radio', {name: 'System'})).toBeChecked()
+    fireEvent.click(themes.getByRole('radio', {name: 'Dark'}))
     expect(document.documentElement.dataset.theme).toBe('dark')
     expect(native.theme).toHaveBeenLastCalledWith('dark')
-    fireEvent.change(screen.getByLabelText('Theme'), { target: { value: 'system' } })
+    expect(screen.getByText('Dark theme · 3 of 3 panels enabled')).toBeVisible()
+    fireEvent.click(themes.getByRole('radio', {name: 'Light'}))
+    expect(native.theme).toHaveBeenLastCalledWith('light')
+    fireEvent.click(themes.getByRole('radio', {name: 'System'}))
     expect(document.documentElement.dataset.theme).toBe('light')
     expect(native.theme).toHaveBeenLastCalledWith(null)
+  })
+  it('remembers independent workspace panels and returns to the previous view', async () => {
+    await start(); await previewExample()
+    fireEvent.click(screen.getByRole('button', {name: 'Settings'}))
+    await screen.findByText('One job at a time')
+    const panels = within(screen.getByRole('group', {name: 'Workspace panels'}))
+    fireEvent.click(panels.getByRole('checkbox', {name: 'Workspace explorer'}))
+    expect(screen.queryByRole('navigation', {name: 'Application'})).not.toBeInTheDocument()
+    fireEvent.click(panels.getByRole('checkbox', {name: 'Record inspector'}))
+    expect(panels.getByRole('checkbox', {name: 'Task panel'})).toBeChecked()
+    expect(screen.getByText('System theme · 1 of 3 panels enabled')).toBeVisible()
+    expect(JSON.parse(localStorage.getItem('convert-pheno.desktop.settings')!)).toEqual({
+      theme: 'system', explorer: false, inspector: false, tasks: true,
+    })
+    fireEvent.click(screen.getByRole('button', {name: 'Close Settings'}))
+    expect(screen.getByRole('heading', {name: 'Input preview'})).toBeVisible()
+    expect(screen.queryByLabelText('Record inspector')).not.toBeInTheDocument()
+    menu('explorer')
+    expect(screen.getByRole('navigation', {name: 'Application'})).toBeVisible()
+  })
+  it('shares the project output folder between Settings and Conversion', async () => {
+    await start(); menu('settings')
+    await screen.findByText('One job at a time')
+    fireEvent.click(screen.getByText('Project output folder'))
+    const folder = within(screen.getByRole('region', {name: 'Project output folder'}))
+    vi.mocked(selectPaths).mockResolvedValueOnce([{ id: 'folder', filename: 'results', displayPath: '/project/results', directory: true, bytes: 0 }])
+    fireEvent.click(folder.getByRole('button', {name: 'Choose folder...'}))
+    expect(selectPaths).toHaveBeenCalledWith(true)
+    const reset = await folder.findByRole('button', {name: 'Use default folder'})
+    fireEvent.click(folder.getByRole('button', {name: 'Choose folder...'}))
+    await waitFor(() => expect(selectPaths).toHaveBeenCalledTimes(2))
+    expect(reset).toBeVisible()
+    fireEvent.click(screen.getByRole('button', {name: 'Close Settings'}))
+    expect(screen.getByText('/project/results')).toBeVisible()
+    menu('settings')
+    fireEvent.click(screen.getByText('Project output folder'))
+    fireEvent.click(within(screen.getByRole('region', {name:'Project output folder'}))
+      .getByRole('button', {name:'Use default folder'}))
+    fireEvent.click(screen.getByRole('button', {name: 'Close Settings'}))
+    expect(screen.getByText('/synthetic/app/runs')).toBeVisible()
+    expect(selectPaths).toHaveBeenCalledTimes(2)
+  })
+  it('can reset a missing output folder without clearing missing inputs', async () => {
+    vi.mocked(projectFile).mockResolvedValueOnce({file:{id:'project1', filename:'example.cpheno'},
+      settings:{conversion:'pxf2bff', options:{}, output:{entities:['individuals']}}, files:{}, runs:[],
+      missing:[{role:'source', path:'missing.json', directory:false}, {role:'destination', path:'/unavailable', directory:true}]})
+    await start(); menu('open')
+    await screen.findByText('/unavailable')
+    menu('settings')
+    fireEvent.click(await screen.findByText('Folder not found: /unavailable'))
+    fireEvent.click(screen.getByRole('button', {name:'Use default folder'}))
+    await screen.findByText('One job at a time')
+    fireEvent.click(screen.getByRole('button', {name:'Close Settings'}))
+    expect(screen.getByText('missing.json')).toBeVisible()
+    expect(screen.queryByText('/unavailable')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', {name:'Locate missing file'})).toBeVisible()
   })
   it('keeps the OHDSI install visibly busy while the native checksum is running', async () => {
     const missing = {id:'ohdsi',installed:false,bundled:false,contentVersion:'2022',byteSize:3178364928}
@@ -528,10 +734,31 @@ describe('native desktop workspace', () => {
     expect(await screen.findByText('The verified OHDSI terminology database is installed.')).toBeInTheDocument()
     expect(screen.getByText('Installed')).toBeInTheDocument()
   })
+  it('separates OHDSI installation from the bundled databases and flags unavailable ones', async () => {
+    vi.mocked(api.getResources).mockResolvedValueOnce([
+      {id:'ohdsi', installed:false, bundled:false, contentVersion:'2022'},
+      {id:'ncit', installed:true, bundled:true, contentVersion:'2023'},
+      {id:'hpo', installed:false, bundled:true, contentVersion:'2020'},
+    ])
+    await start()
+    fireEvent.click(screen.getByRole('button', {name:'Resources'}))
+    expect(await screen.findByText('Not installed')).toBeVisible()
+    expect(screen.getByRole('button', {name:'Download and install'})).toBeVisible()
+    expect(screen.getByText(/2 included with Convert-Pheno/)).toHaveTextContent('1 unavailable')
+    expect(screen.getByText('NCIT')).not.toBeVisible()
+    fireEvent.click(screen.getByText('Included terminology databases'))
+    const table = within(screen.getByRole('table', {name:'Included databases'}))
+    expect(table.getByText('NCIT')).toBeVisible()
+    expect(table.getByText('HPO')).toBeVisible()
+    expect(table.queryByText('OHDSI')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', {name:'Close Terminology resources'}))
+    expect(screen.getByLabelText('Source format')).toBeVisible()
+  })
   it('shows the selected resource folder and refreshes installed resources', async () => {
     vi.mocked(chooseResourceDirectory).mockResolvedValue('/external/terminology')
     await start(); fireEvent.click(screen.getByRole('button',{name:'Resources'}))
     expect(await screen.findByText('/synthetic/resources')).toBeInTheDocument()
+    fireEvent.click(screen.getByText('Resource folder'))
     fireEvent.click(screen.getByRole('button',{name:'Change folder...'}))
     expect(await screen.findByText('/external/terminology')).toBeInTheDocument()
     expect(await screen.findByText('Resource folder changed. Existing files were not moved.')).toBeInTheDocument()

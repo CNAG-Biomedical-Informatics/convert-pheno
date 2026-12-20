@@ -1,6 +1,12 @@
 import { strToU8, zipSync } from 'fflate'
 import type { Artifact } from './types'
 
+export function fileSize(bytes: number) {
+  if (bytes >= 1073741824) return `${(bytes / 1073741824).toFixed(1)} GiB`
+  if (bytes > 1048576) return `${(bytes / 1048576).toFixed(1)} MiB`
+  return `${Math.ceil(bytes / 1024)} KiB`
+}
+
 export function artifactBytes(artifact: Artifact) {
   if (artifact.encoding !== 'base64') return strToU8(artifact.content)
   const binary = atob(artifact.content)

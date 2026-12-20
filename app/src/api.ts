@@ -15,6 +15,10 @@ export const post = <T,>(path: string, body: unknown) =>
   request<T>(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
 export const getConversions = () => request<Conversion[]>('/api/conversions')
 export const listJobs = () => request<Job[]>('/api/jobs')
+export async function getReportExamples(id: string) {
+  const job = await request<Job>(`/api/jobs/${encodeURIComponent(id)}`, {cache:'no-store'})
+  return job.result?.meta.reportExamples
+}
 export type JobSettings = { maxConcurrentJobs: number; maxAllowedConcurrentJobs: number }
 export const getJobSettings = () => request<JobSettings>('/api/jobs/settings')
 export const updateJobSettings = (maxConcurrentJobs: number) => post<JobSettings>('/api/jobs/settings', { maxConcurrentJobs })

@@ -51,9 +51,9 @@ Try the example shown above:
 | --- | --- |
 | Beacon v2 individuals (BFF) | Phenopackets v2 (PXF), OMOP-CDM, CSV, JSON-LD, folded JSON |
 | Phenopackets v2 (PXF) | BFF, OMOP-CDM, CSV, JSON-LD, folded JSON |
-| OMOP-CDM, openEHR | BFF, PXF |
+| OMOP-CDM | BFF, PXF |
 | CSV, REDCap, CDISC-ODM, CDISC Dataset-JSON and Dataset-XML | BFF, PXF, OMOP-CDM |
-| FHIR R4, cBioPortal, i2b2, PCORnet CDM, Sentinel CDM | BFF, PXF, OMOP-CDM |
+| FHIR R4, openEHR, cBioPortal, i2b2, PCORnet CDM, Sentinel CDM | BFF, PXF, OMOP-CDM |
 
 See [supported formats](https://cnag-biomedical-informatics.github.io/convert-pheno/supported-formats)
 for input requirements and experimental conversions.

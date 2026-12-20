@@ -95,7 +95,7 @@ sub columns {
 }
 
 sub write_row {
-    my ( $self, $row ) = @_;
+    my ( $self, $row, $check, $concept_id ) = @_;
     die "A terminology audit row must be a hash reference\n"
       unless ref $row eq 'HASH';
 
@@ -113,8 +113,12 @@ sub write_row {
     $self->{counts}{$category}++;
     $self->{action_counts}{$action}++;
     if ( @{ $self->{preview_rows}{$action} } < PREVIEW_ROWS_PER_ACTION ) {
-        push @{ $self->{preview_rows}{$action} },
-          { map { $_ => $output_row{$_} } @COLUMNS };
+        # Keep the originating check with the decision through regrouping by
+        # action. Neither the workbook nor the aggregate report contains links.
+        my $item = { row => { map { $_ => $output_row{$_} } @COLUMNS } };
+        $item->{check} = $check if $check;
+        $item->{concept_id} = $concept_id if $check && defined $concept_id;
+        push @{ $self->{preview_rows}{$action} }, $item;
     }
     $self->{total_rows}++;
     return 1;
@@ -123,13 +127,20 @@ sub write_row {
 sub review {
     my ($self) = @_;
     my @rows = map { @{ $self->{preview_rows}{$_} } } @REVIEW_ACTIONS;
+    my @links;
+    for my $i ( 0 .. $#rows ) {
+        my $item = $rows[$i];
+        next unless $item->{check};
+        push @links, { index => $i, check => $item->{check}, concept_id => $item->{concept_id} };
+    }
     my %settings = map { $_ => $self->{config}{$_} }
       qw(search text_similarity_method min_text_similarity_score levenshtein_weight);
 
     return {
         total_decisions          => $self->{total_rows},
         counts                   => { %{ $self->{action_counts} } },
-        rows                     => \@rows,
+        rows                     => [ map { $_->{row} } @rows ],
+        ( @links ? (report_checks => \@links) : () ),
         preview_rows             => scalar @rows,
         preview_limit_per_action => PREVIEW_ROWS_PER_ACTION,
         truncated                => $self->{total_rows} > @rows ? 1 : 0,

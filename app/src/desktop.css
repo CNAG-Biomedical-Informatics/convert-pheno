@@ -61,7 +61,6 @@ table { border-collapse:collapse;font-size:12px; } th,td { border:1px solid var(
 .preview-caption { padding:8px 12px;color:var(--desk-muted);font-size:11px; }
 .empty-state { padding:36px;color:var(--desk-muted);line-height:1.7; }
 .desktop-alert,.desktop-message { padding:12px;display:flex;gap:12px;align-items:center;flex-shrink:0; }.desktop-alert button,.desktop-message button { margin-left:auto; }
-.comparison { display:grid;grid-template-columns:1fr 1fr;gap:15px; }.comparison>div { min-width:0; }
 .task-panel { display:flex;align-items:center;gap:16px;border-top:1px solid var(--desk-line);padding:9px 15px; }.task-panel button { margin-left:auto; }
 .desktop-status { display:flex;justify-content:space-between;padding:6px 14px;font-size:11px; }.desktop-status i { display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:7px; }
 .terminology-review { padding:20px;overflow:auto; }.review-toolbar,.audit-toolbar,.review-summary,.review-counts { display:flex;flex-wrap:wrap;gap:10px; }.audit-table { overflow:auto;max-width:100%; }.audit-table table { width:100%; }

@@ -66,7 +66,7 @@ Common input flags:
                     or a PostgreSQL dump
   -iopenehr <files...>
                     Experimental openEHR canonical JSON/YAML compositions
-                    (currently EHRbase-oriented; input-only; BFF/PXF output)
+                    (currently EHRbase-oriented; BFF, PXF, or OMOP output)
   -iredcap <file>   REDCap export CSV
   -icdisc-odm <file>
                     CDISC-ODM Snapshot XML (1.3.1, 1.3.2, or 2.0)
@@ -137,6 +137,9 @@ Mapping and search:
                                   Default: 0.1, range: 0-1
   --term-audit <file>             Write terminology decisions and candidate
                                   scores [.tsv|.tsv.gz|.xlsx]
+  --conversion-report <file>      Write counts and mapping checks [.json] for
+                                  OMOP or PXF output, or CSV, REDCap, CDISC-ODM,
+                                  OMOP and openEHR input to BFF
   --source-info|--no-source-info  Preserve or omit raw source provenance in BFF
                                   output [source-info]
   --include-dataset-id            Copy beacon.datasets.defaults.id to top-level
@@ -207,6 +210,7 @@ Examples:
   convert-pheno -iomop dump.sql.gz -obff --stream --entities individuals biosamples --out-dir out/ --ohdsi-db
   convert-pheno -i openehr patient-set.json -o bff individual.json
   convert-pheno -i openehr patient-set.json -o pxf phenopacket.json
+  convert-pheno -i openehr patient-set.json -o omop --ohdsi-db --out-dir out/ --conversion-report report.json
 
 BFF output modes:
   -obff FILE keeps the individuals-only BFF behavior.
@@ -216,7 +220,7 @@ BFF output modes:
   under info.phenopacket.biosamples unless --entities is used.
   PXF output still defaults subject.vitalStatus to ALIVE unless a preserved
   source vitalStatus or --default-vital-status is available.
-  openEHR input support is currently experimental and limited to BFF or PXF output.
+  openEHR input support is experimental.
   Dataset-JSON input support is experimental, SDTM-oriented, and processed in memory.
   Dataset-XML input support is experimental, SDTM-oriented, requires Define-XML,
   and is processed in memory.
@@ -376,6 +380,8 @@ EOF
 
 sub prepare_output_targets {
     my ( $l_data, $o_file, $entity_mode ) = @_;
+    ask_overwrite( $l_data->{conversion_report_file} )
+      if !$overwrite && $l_data->{conversion_report_file};
 
     if ($entity_mode) {
         for my $entity ( @{ $l_data->{entities} } ) {

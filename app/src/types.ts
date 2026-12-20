@@ -45,7 +45,7 @@ export type Job = {
   sources: string[]; options: Record<string, unknown>; output: Record<string, unknown>
   message?: string; directory?: string; outputDirectory?: string; engineVersion?: string; queuePosition?: number
   fingerprints?: Array<{ filename: string; role: string; sha256: string }>
-  result?: { artifacts: OutputFile[]; warnings: string[]; meta: { terminologyAudit?: TerminologyAudit } }
+  result?: { artifacts: OutputFile[]; warnings: string[]; meta: ResultMetadata }
 }
 export type Preview = { text: string; data?: unknown; truncated: boolean; kind?: string; previewNote?: string }
 export type Resource = { id: string; installed: boolean; bundled: boolean; contentVersion: string; byteSize?: number; source?: string }
@@ -113,10 +113,41 @@ export type TerminologyAudit = {
   }
 }
 
+export type RecordCount = {
+  source: string; target: string; input: number; written: number
+  excluded: number; skipped: number; note?: string
+}
+export type MappingCheck = {
+  kind: 'field' | 'terminology' | 'relationship'
+  source: string; target: string; status: string; reason: string; count: number
+}
+export type ReportStage = {
+  truncated?: Record<string, number>
+  stage: string
+  resolution?: { attempted: number; resolved: number }
+  records: RecordCount[]
+  checks: MappingCheck[]
+  counts: Partial<Record<MappingCheck['kind'], Record<string, number>>>
+}
+export type ConversionReport = { schemaVersion: 1; conversion: string; stages: ReportStage[] }
+// Indexed by stage and the original (unsorted) check position, not display order.
+export type ReportDetail = { decisions?: number[]; conceptId?: number }
+export type ReportDetails = Record<string, Record<number, ReportDetail>>
+export type ReportExample = { input: string | null; output: string | null; inputNote?: string; outputNote?: string }
+export type ReportExamples = Record<string, Record<number, ReportExample>>
+export type ReviewScope = { check: MappingCheck; decisions: number[] }
+type ResultMetadata = {
+  terminologyAudit?: TerminologyAudit
+  conversionReport?: ConversionReport
+  reportDetails?: ReportDetails
+  hasReportExamples?: boolean
+  reportExamples?: ReportExamples
+}
+
 export type ApiError = { ok: false; error: { code: string; message: string } }
 export type ConversionResponse = {
   ok: true
   artifacts: Artifact[]
   warnings: string[]
-  meta: { conversion: string; terminologyAudit?: TerminologyAudit }
+  meta: ResultMetadata & { conversion: string }
 }

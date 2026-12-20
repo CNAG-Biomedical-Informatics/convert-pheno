@@ -208,8 +208,8 @@ If the audit says `configured` or `direct_mapping`, Convert-Pheno copied the
 term from the mapping file. Verify that term separately against the selected
 database and record the result.
 
-Finally, validate the generated BFF with
-[`bff-tools`](https://github.com/CNAG-Biomedical-Informatics/beacon2-cbi-tools):
+For an optional [structural check during development](development-validation),
+run `bff-tools validate` on the generated BFF:
 
 ```bash
 bff-tools validate -i output/individuals.json -nc -ne

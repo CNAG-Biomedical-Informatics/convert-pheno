@@ -97,20 +97,21 @@ generating `datasets.json`.
 | Your CSV is comma-separated | `--separator ','`; the `.csv` default is `;` |
 | Smaller BFF without original source copies | `--no-source-info`; mapped fields remain |
 | Review terminology matches and unresolved terms | `--term-audit review.xlsx` (also `.tsv` or `.tsv.gz`) |
-| Process all OMOP records rather than the default limit | `--max-lines-sql 0` |
+| Count records and check fields, terms and links | `--conversion-report report.json`. See [Conversion report](graphical-interface#conversion-report) for supported conversions and examples. |
+| Process all OMOP records rather than the default limit | `--max-lines-sql 0`. If a limit cuts a read short, the report lists the affected sources under `truncated`. |
 | Reduce memory use for OMOP-to-BFF | `--stream`; output becomes line-delimited JSON |
 | Set PXF status only when missing from the source | `--default-vital-status UNKNOWN_STATUS` |
 
 :::warning[OMOP input limit]
-The default `--max-lines-sql 500` caps individuals in non-streaming conversions
-and rows per table in SQL imports. Set it deliberately for your dataset.
+The default `--max-lines-sql 500` caps individuals in single-file, non-streaming
+output and rows per table in SQL imports. Set it deliberately for your dataset.
 CSV/TSV streaming is not capped by this option.
 :::
 
-Auditing is optional and adds processing time. Start with `--search exact`
-(the default), then inspect the report before changing aliases or trying
-`mixed` or `fuzzy`. See [Terminology Search](terminology-search) for examples
-and score interpretation.
+Use `--conversion-report` for counts by step, without patient values. Use
+`--term-audit` to inspect individual queries and matches. You can request both.
+Start with `--search exact` (the default) and check the matches before trying
+`mixed` or `fuzzy`. See [Terminology Search](terminology-search) for examples.
 
 Streaming is supported for OMOP-to-BFF individuals, biosamples, or both.
 It does not generate datasets or cohorts. See the

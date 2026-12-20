@@ -1,11 +1,11 @@
 import { Fragment, useDeferredValue, useState } from 'react'
-import { BookOpen, Save, Search } from 'lucide-react'
+import { ArrowLeft, ArrowRight, BookOpen, Save, Search } from 'lucide-react'
 import DataTable from './DataTable'
 import DatabasePicker from './DatabasePicker'
 import type {TermSearchRequest} from './TermSearch'
 import { auditLookup } from '../termLookup'
-import { ACTIONS, ACTIONABLE, actionMetadata, decisionSource } from '../terminology'
-import type { Artifact, ReviewAction, TerminologyAudit, TerminologyAuditRow } from '../types'
+import { ACTIONS, ACTIONABLE, actionMetadata, decisionSource, decisionReason, fieldLabel } from '../terminology'
+import type { Artifact, ReviewAction, ReviewScope, TerminologyAudit, TerminologyAuditRow } from '../types'
 
 type ReviewFilter = 'actionable' | 'all' | ReviewAction
 
@@ -19,33 +19,6 @@ function score(value: string | number | null | undefined) {
   return Number.isFinite(numeric) ? numeric.toFixed(4) : String(value)
 }
 
-function fieldLabel(field: string) {
-  return field.replaceAll('_', ' ').replace(/^./, (character) => character.toUpperCase())
-}
-
-function decisionReason(row: TerminologyAuditRow) {
-  switch (row.decision_reason?.replace(/^mapped_/, '')) {
-    case 'direct_mapping': return 'Assigned without a lookup'
-    case 'source_value_preserved': return 'Source value kept'
-    case 'not_searched': return 'No lookup performed'
-    case 'no_candidate': return 'No matching term'
-    case 'no_standard_concept': return 'No eligible standard concept'
-    case 'identifier_standard': return 'Exact standard concept'
-    case 'identifier_maps_to_standard': return 'Mapped to a standard concept'
-    case 'domain_label_exact': return 'Exact label match'
-    case 'identifier_ambiguous': return 'Multiple concepts share this code'
-    case 'label_ambiguous': return 'Multiple concepts share this label'
-    case 'mapping_ambiguous': return 'Multiple standard concepts'
-    case 'similarity_ambiguous': return 'Tied similarity scores'
-    case 'domain_label_similarity':
-    case 'similarity_accepted': return 'Similarity match'
-    case 'score_below_threshold': return 'Below the minimum score'
-    case 'inactive_exact_label': return 'Exact label: inactive'
-    case 'non_standard_exact_label': return 'Exact label: non-standard'
-    case 'inactive_and_non_standard_labels': return 'Exact label: inactive and non-standard'
-    default: return fieldLabel(row.decision_reason || 'not recorded')
-  }
-}
 
 const runSettings = new Set([
   'configured_search_mode', 'text_similarity_method', 'min_text_similarity_score', 'levenshtein_weight',
@@ -89,7 +62,7 @@ function Evidence({members, onSearch}: {
       {searched && row.ontology && <div><dt>Database</dt><dd>{row.ontology.toUpperCase()}</dd></div>}
       {searched && row.lookup_column && <div><dt>Search by</dt><dd>{column}</dd></div>}
       <div><dt>Source</dt><dd>{origin}</dd></div>
-      <div><dt>Result</dt><dd>{decisionReason(row)}</dd></div>
+      <div><dt>Result</dt><dd>{decisionReason(row.decision_reason)}</dd></div>
     </dl>
     {row.review_action === 'review_mapping' && <MappingEvidence row={row} onSearch={onSearch}/>}
     {scored && <>
@@ -158,22 +131,38 @@ function groupDecisions(rows: TerminologyAuditRow[]) {
   return [...groups.values()]
 }
 
+function selectedDecisions(audit: TerminologyAudit, scope: ReviewScope) {
+  const rows = scope.decisions.map(i => audit.rows[i]).filter(Boolean)
+  const counts: TerminologyAudit['counts'] = {}
+  for (const {review_action} of rows) counts[review_action] = (counts[review_action] || 0) + 1
+  return {...audit, rows, counts, totalDecisions:scope.check.count, previewRows:rows.length,
+    truncated:scope.check.count > rows.length}
+}
+
 export default function TerminologyReview({
-  audit,
+  audit: fullAudit,
   report,
   onDownload,
   onHelp,
   onSearch,
+  scope:selection,
+  onClearScope,
+  onBack,
 }: {
   audit: TerminologyAudit
   report: Artifact
   onDownload: (artifact: Artifact) => void
   onHelp: () => void
   onSearch?: (request: TermSearchRequest) => void
+  scope?: ReviewScope | 'all'
+  onClearScope?: () => void
+  onBack?: () => void
 }) {
+  const scope = selection === 'all' ? undefined : selection
+  const audit = scope ? selectedDecisions(fullAudit, scope) : fullAudit
   const actionableCount = Array.from(ACTIONABLE)
     .reduce((total, action) => total + (audit.counts[action] || 0), 0)
-  const defaultFilter: ReviewFilter = actionableCount > 0 ? 'actionable' : 'all'
+  const defaultFilter: ReviewFilter = !selection && actionableCount > 0 ? 'actionable' : 'all'
   const [filter, setFilter] = useState<ReviewFilter>(defaultFilter)
   const [query, setQuery] = useState('')
   const [databases, setDatabases] = useState<string[]>()
@@ -212,14 +201,23 @@ export default function TerminologyReview({
           <h3 id="terminology-review-title">Terminology review</h3>
           <p className={audit.truncated ? 'audit-partial' : ''}>
             {audit.truncated ? 'Preview: '+audit.previewRows.toLocaleString()+' of '+audit.totalDecisions.toLocaleString()+' decisions. Excel includes all decisions.'
-              : audit.totalDecisions.toLocaleString()+' decisions'}
+              : audit.totalDecisions.toLocaleString()+(audit.totalDecisions === 1 ? ' decision' : ' decisions')}
           </p>
         </div>
         <div className="audit-actions">
           <button type="button" className="text-button" onClick={onHelp} title="How to review terms. Actions are not clinical confidence scores."><BookOpen aria-hidden="true" />How to review</button>
-          <button className="secondary" type="button" onClick={() => onDownload(report)}><Save aria-hidden="true" />Save Excel report...</button>
+          <button className="secondary" type="button" onClick={() => onDownload(report)}><Save aria-hidden="true" />{scope ? 'Save full Excel report...' : 'Save Excel report...'}</button>
         </div>
       </header>
+
+      {selection && <div className="audit-scope">
+        <button onClick={onBack}><ArrowLeft aria-hidden="true"/>Back to report</button>
+        {scope && <>
+          <span><strong>{scope.check.source}</strong> <ArrowRight aria-label="to"/> <strong>{scope.check.target}</strong>
+            <small>{decisionReason(scope.check.reason)}</small></span>
+          <button onClick={onClearScope}>Show all terms</button>
+        </>}
+      </div>}
 
       <div className="audit-summary" aria-label="Terminology decision summary">
         {ACTIONS.filter(item=>item.action !== 'review_mapping' || audit.counts.review_mapping).map((item) => (
@@ -272,7 +270,7 @@ export default function TerminologyReview({
                     <td><strong>{text(row.lookup_query)}</strong><small>{text(row.ontology)}</small></td>
                     <td><strong>{text(row.converted_term_label)}</strong><small>{text(row.converted_term_id)}{isMapping && ' (OMOP concept ID 0)'}</small></td>
                     <td title={isMapping ? undefined : 'Best candidate: '+text(row.best_candidate_label)+' · Gap: '+score(row.score_margin)}>{score(row.best_candidate_score)}</td>
-                    <td><span title={metadata.description} className={`audit-action audit-action-${row.review_action}`}>{metadata.shortLabel}</span>{ACTIONABLE.has(row.review_action) && <small>{decisionReason(row)}</small>}</td>
+                    <td><span title={metadata.description} className={`audit-action audit-action-${row.review_action}`}>{metadata.shortLabel}</span>{ACTIONABLE.has(row.review_action) && <small>{decisionReason(row.decision_reason)}</small>}</td>
                     {unique && <td>{members.length.toLocaleString()}</td>}
                     <td><button type="button" className="text-button" aria-expanded={isExpanded} onClick={() => setExpanded(isExpanded ? undefined : index)}>{isExpanded ? 'Close' : 'Evidence'}</button></td>
                   </tr>

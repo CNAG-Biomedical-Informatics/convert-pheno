@@ -23,7 +23,7 @@ use Convert::Pheno::HTTP::Service qw(catalog execute execute_files health is_ser
 use Convert::Pheno::HTTP::Jobs;
 use Mojo::Util qw(secure_compare);
 use Mojo::File ();
-use Mojo::JSON qw(decode_json false);
+use Mojo::JSON qw(decode_json encode_json false);
 
 my $MAX_UPLOAD_BYTES = $ENV{CONVERT_PHENO_HTTP_MAX_UPLOAD_BYTES} || 100 * 1024 * 1024;
 my $token = $ENV{CONVERT_PHENO_API_TOKEN} || die "Set CONVERT_PHENO_API_TOKEN before starting the API\n";
@@ -63,6 +63,7 @@ hook before_dispatch => sub {
       unless secure_compare($c->req->headers->authorization || '', "Bearer $token");
 };
 
+my $TEST_DIR = catdir( $API_DIR, '..', '..', 't' );
 my %EXAMPLE_FIXTURE = (
     beacon => {
         file     => catfile( $API_DIR, '..', '..', 't', 'bff2pxf', 'in', 'individuals.json' ),
@@ -77,7 +78,8 @@ my %EXAMPLE_FIXTURE = (
         filename => 'fhir-bundle-example.json',
     },
     openehr => {
-        file     => catfile( $API_DIR, '..', '..', 't', 'openehr2bff', 'in', 'gecco_personendaten_patient.json' ),
+        compositions => [ map { catfile( $TEST_DIR, 'openehr2bff', 'in', "$_.json" ) }
+            qw(gecco_personendaten ips_canonical laboratory_report compo_corona) ],
         filename => 'openehr-patient-example.json',
     },
     omop => {
@@ -87,7 +89,6 @@ my %EXAMPLE_FIXTURE = (
     },
 );
 
-my $TEST_DIR = catdir( $API_DIR, '..', '..', 't' );
 my %EXAMPLE_FILE_FIXTURE = (
     cbioportal => {
         files => [
@@ -142,7 +143,7 @@ my %EXAMPLE_FILE_FIXTURE = (
     openehr => {
         json_default => 1,
         files => [
-            { role => 'source', file => catfile( $TEST_DIR, 'openehr2bff', 'in', 'gecco_personendaten_patient.json' ) },
+            { role => 'source', %{ $EXAMPLE_FIXTURE{openehr} } },
         ],
     },
     pxf => {
@@ -200,11 +201,25 @@ sub zip_fixture_directory {
     return $content;
 }
 
+sub example_json {
+    my ($fixture) = @_;
+    return decode_json( Mojo::File::path( $fixture->{file} )->slurp )
+      unless $fixture->{compositions};
+    # The canonical openEHR fixtures share one synthetic subject in the tests.
+    return {
+        patient => { id => 'openehr-patient-2' },
+        compositions => [ map { decode_json( Mojo::File::path($_)->slurp ) }
+            @{ $fixture->{compositions} } ],
+    };
+}
+
 sub encoded_example_file {
     my ($definition) = @_;
     my $filename = $definition->{filename}
       || Mojo::File::path( $definition->{file} )->basename;
-    my $content = $definition->{directory}
+    my $content = $definition->{compositions}
+      ? encode_json( example_json($definition) )
+      : $definition->{directory}
       ? zip_fixture_directory( $definition->{directory} )
       : Mojo::File::path( $definition->{file} )->slurp;
     return {
@@ -435,7 +450,7 @@ get '/examples/:source' => sub {
     return render_error( $c, 404, 'unknown_example', 'No example is available for this source' )
       unless $fixture;
 
-    my $data = eval { decode_json( Mojo::File::path( $fixture->{file} )->slurp ) };
+    my $data = eval { example_json($fixture) };
     return render_error( $c, 500, 'infrastructure_error', 'The bundled example could not be loaded' )
       if $@;
     $data = $data->{input}{data} if $fixture->{unwrap};

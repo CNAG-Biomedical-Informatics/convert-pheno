@@ -1817,6 +1817,77 @@
           }
         }
       },
+      "ConversionReport": {
+        "type": "object",
+        "description": "Aggregate mapping checks for the stages listed, not a validation result. Also available as conversion-report.json. No patient IDs or clinical values are included.",
+        "required": ["schemaVersion", "conversion", "stages"],
+        "properties": {
+          "schemaVersion": {"type": "integer", "enum": [1]},
+          "conversion": {"type": "string", "example": "openehr2omop"},
+          "stages": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["stage", "records", "checks", "counts"],
+              "properties": {
+                "stage": {"type": "string", "example": "bff2omop"},
+                "truncated": {
+                  "type": "object",
+                  "description": "Sources where a processing limit left rows unread, with the limit applied to each. Omitted for complete reads.",
+                  "additionalProperties": {"type": "integer", "minimum": 1},
+                  "example": {"MEASUREMENT": 500}
+                },
+                "resolution": {
+                  "type": "object",
+                  "description": "Term occurrences, including cache hits. Direct assignments and locally derived identifiers are not attempts. Absent if there were no lookups.",
+                  "required": ["attempted", "resolved"],
+                  "properties": {
+                    "attempted": {"type": "integer", "minimum": 1},
+                    "resolved": {"type": "integer", "minimum": 0}
+                  }
+                },
+                "records": {
+                  "type": "array",
+                  "description": "Counts for each source and target. Grouping and splitting mean that input and written are not always comparable.",
+                  "items": {
+                    "type": "object",
+                    "required": ["source", "target", "input", "written", "excluded", "skipped"],
+                    "properties": {
+                      "source": {"type": "string"},
+                      "target": {"type": "string"},
+                      "input": {"type": "integer", "minimum": 0},
+                      "written": {"type": "integer", "minimum": 0},
+                      "excluded": {"type": "integer", "minimum": 0},
+                      "skipped": {"type": "integer", "minimum": 0},
+                      "note": {"type": "string"}
+                    }
+                  }
+                },
+                "checks": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": ["kind", "source", "target", "status", "reason", "count"],
+                    "properties": {
+                      "kind": {"type": "string", "enum": ["field", "terminology", "relationship"]},
+                      "source": {"type": "string"},
+                      "target": {"type": "string"},
+                      "status": {"type": "string"},
+                      "reason": {"type": "string"},
+                      "count": {"type": "integer", "minimum": 1}
+                    }
+                  }
+                },
+                "counts": {
+                  "type": "object",
+                  "description": "Occurrences by kind and status. Repeated terms count each time they are used.",
+                  "additionalProperties": {"type": "object", "additionalProperties": {"type": "integer", "minimum": 0}}
+                }
+              }
+            }
+          }
+        }
+      },
       "JobRequest": {
         "type": "object",
         "required": [
@@ -1877,7 +1948,19 @@
           },
           "options": {
             "type": "object",
-            "description": "Allowed keys are route-specific; inspect GET /api/conversions."
+            "description": "Allowed keys are route-specific; inspect GET /api/conversions.",
+            "properties": {
+              "conversion_report": {
+                "type": "boolean",
+                "default": false,
+                "description": "Request record counts and checks of selected fields, terms and record relationships. Only valid when listed in the conversion catalog."
+              }
+            }
+          },
+          "reportExamples": {
+            "type": "boolean",
+            "default": false,
+            "description": "Keep sample input and output values in local job history. These may include identifiers. Requires options.conversion_report. Does not change conversion-report.json."
           },
           "destination": {
             "type": "string",
@@ -1963,6 +2046,45 @@
               "meta": {
                 "type": "object",
                 "properties": {
+                  "conversionReport": {
+                    "$ref": "#/components/schemas/ConversionReport"
+                  },
+                  "hasReportExamples": {
+                    "type": "boolean",
+                    "description": "GET /api/jobs returns this flag instead of the field examples when available."
+                  },
+                  "reportExamples": {
+                    "type": "object",
+                    "description": "GET /api/jobs/{id} only. Up to 200 examples keyed by stage name and zero-based check index. Null denotes an absent value.",
+                    "additionalProperties": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "object",
+                        "required": ["input", "output"],
+                        "properties": {
+                          "input": {"type": "string", "nullable": true},
+                          "output": {"type": "string", "nullable": true},
+                          "inputNote": {"type": "string"},
+                          "outputNote": {"type": "string"}
+                        }
+                      }
+                    }
+                  },
+                  "reportDetails": {
+                    "type": "object",
+                    "description": "Terminology decisions keyed by stage name and zero-based check index. Each decisions array indexes terminologyAudit.rows, not rows in the exported audit.",
+                    "additionalProperties": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "object",
+                        "required": ["decisions"],
+                        "properties": {
+                          "decisions": {"type": "array", "items": {"type": "integer", "minimum": 0}},
+                          "conceptId": {"type": "integer", "description": "OMOP concept ID for the first linked decision, including 0 for no match."}
+                        }
+                      }
+                    }
+                  },
                   "terminologyAudit": {
                     "$ref": "#/components/schemas/TerminologyAudit"
                   }

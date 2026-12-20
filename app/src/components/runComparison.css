@@ -1,0 +1,77 @@
+.compare-pane {
+  container-type:inline-size; padding:24px var(--pane-inset); max-width:1200px;
+  font-size:13px; font-variant-numeric:tabular-nums;
+}
+.compare-pane .viewer-toolbar { padding:0; }
+.compare-pane button, .compare-tools, .compare-notice, .compare-picker > div {
+  display:flex; align-items:center; gap:7px;
+}
+.compare-pane .run-a { --ink:var(--desk-accent); }
+.compare-pane .run-b { --ink:var(--desk-success); }
+.compare-pair, .compare-raw {
+  display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); align-items:center; gap:12px;
+}
+.compare-pair > button { padding:8px; border-radius:50%; }
+.compare-picker {
+  position:relative; border:1px solid var(--desk-line); border-top:3px solid var(--ink);
+  border-radius:9px; padding:14px 16px; align-self:stretch;
+}
+.compare-picker:hover, .compare-picker:focus-within { border-color:var(--ink); background:var(--desk-stripe); }
+.compare-picker:focus-within { outline:2px solid var(--ink); outline-offset:2px; }
+.compare-picker b {
+  background:color-mix(in srgb,var(--ink) 10%,var(--desk-panel)); color:var(--ink);
+  font-size:13px; padding:3px 8px; border-radius:5px;
+}
+.compare-picker select {
+  position:absolute; inset:0; opacity:0; width:100%; height:100%; cursor:pointer;
+}
+.compare-picker > div span, .compare-picker small { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.compare-picker > div span { font-size:15px; font-weight:650; flex:1; }
+.compare-picker small { display:block; font-size:12px; color:var(--desk-muted); margin-top:5px; }
+.compare-picker > .run-state { display:inline-block; margin-top:6px; }
+.compare-raw { grid-template-columns:repeat(2,minmax(0,1fr)); align-items:stretch; }
+.compare-raw pre { background:var(--desk-editor); border-radius:8px; padding:14px; }
+.compare-tools { justify-content:space-between; margin-block:14px; font-size:12px; color:var(--desk-muted); }
+.compare-tools button { flex-shrink:0; }
+.compare-pane .compare-tools button[aria-pressed=true] {
+  background:var(--desk-accent-bg); border-color:var(--desk-accent); color:var(--desk-accent);
+}
+.compare-notice { color:var(--desk-warning); }
+.compare-pane table { table-layout:fixed; width:100%; border-collapse:separate; border-spacing:0; font-size:13px; }
+.compare-pane :is(td,th) {
+  vertical-align:middle; overflow-wrap:anywhere; padding:9px 12px; border:0; border-bottom:1px solid var(--desk-line);
+}
+.compare-pane thead th { z-index:1; background:var(--desk-panel); color:var(--ink,var(--desk-muted)); font-size:12px; }
+.compare-pane thead th:first-child { width:32%; }
+.compare-pane thead th:nth-child(4), .compare-delta { text-align:right; width:16%; }
+.compare-pane tbody th {
+  position:static; color:var(--desk-ink); background:none; font-weight:500;
+}
+.compare-pane th small { display:block; margin-top:2px; color:var(--desk-muted); font-size:11px; }
+.compare-pane th[scope=rowgroup] {
+  background:var(--desk-code); font-weight:650; font-size:12px; padding-block:8px;
+}
+.compare-pane tbody tr:hover { background:var(--desk-hover); }
+.compare-pane .measure { padding-block:6px; }
+.measure span { display:block; position:relative; isolation:isolate; padding:4px 8px; font-weight:600; }
+.measure i {
+  position:absolute; inset:0 auto 0 0; z-index:-1; border-radius:3px;
+  background:color-mix(in srgb,var(--ink) 13%,transparent);
+  box-shadow:inset 3px 0 color-mix(in srgb,var(--ink) 78%,transparent);
+}
+.compare-missing, .compare-delta, .compare-pane .muted { font-size:12px; color:var(--desk-muted); }
+.unchanged .measure i { opacity:.28; }
+.unchanged .measure span { font-weight:500; }
+tr:not(.unchanged) .compare-delta span:not(:empty) {
+  display:inline-block; padding:3px 7px; border-radius:5px;
+  background:var(--desk-accent-bg); color:var(--desk-accent); font-weight:650;
+}
+@container (max-width:720px) {
+  .compare-pair { gap:6px; }
+  .compare-picker { padding:9px; }
+  .compare-picker > div span { font-size:13px; }
+  .compare-pane table, .compare-picker small { font-size:12px; }
+  .compare-pane :is(td,th) { padding-inline:6px; }
+  .compare-pane thead th:first-child { width:29%; }
+  .compare-pane thead th:nth-child(4) { width:19%; }
+}

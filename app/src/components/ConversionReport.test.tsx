@@ -1,0 +1,196 @@
+import { fireEvent, render, screen, within } from '@testing-library/react'
+import { expect, it, vi } from 'vitest'
+import type { ReportStage } from '../types'
+import ConversionReport from './ConversionReport'
+
+function showTerms(stage: ReportStage) {
+  const review = vi.fn()
+  render(<ConversionReport report={{schemaVersion:1,conversion:stage.stage,stages:[stage]}} onReview={review}/>)
+  fireEvent.click(screen.getByRole('button',{name:'Terminology'}))
+  return review
+}
+
+const assignment = {kind:'terminology' as const, source:'Diagnosis', target:'diseases.diseaseCode',
+  status:'assigned', reason:'direct_mapping', count:3}
+
+it('marks a partial conversion even when viewing the downstream step', () => {
+  const stage = {stage:'omop2bff', records:[], counts:{}, checks:[], truncated:{MEASUREMENT:500}}
+  const pxf = {stage:'bff2pxf', records:[], counts:{}, checks:[]}
+  render(<ConversionReport report={{schemaVersion:1,conversion:'omop2pxf',stages:[stage,pxf]}}/>)
+  expect(screen.getByText(/Partial results/)).toHaveTextContent('MEASUREMENT (500)')
+})
+
+it('links the terminology audit to the step that produced it', () => {
+  const csv = {stage:'csv2bff', records:[], counts:{terminology:{assigned:3}}, checks:[assignment]}
+  const pxf = {stage:'bff2pxf', records:[], counts:{}, checks:[]}
+  const review = vi.fn()
+  render(<ConversionReport report={{schemaVersion:1,conversion:'csv2pxf',stages:[csv,pxf]}} onReview={review}/>)
+  fireEvent.click(screen.getByRole('button',{name:'Terminology'}))
+  fireEvent.click(screen.getByRole('button',{name:'Review terms'}))
+  expect(review).toHaveBeenCalledOnce()
+})
+
+it('shows both steps without a table and keeps each row tied to the correct step', () => {
+  const first: ReportStage = {stage:'csv2bff', records:[], counts:{terminology:{unresolved:2}},
+    resolution:{attempted:2,resolved:0}, checks:[{...assignment,status:'unresolved',count:2}]}
+  const last: ReportStage = {stage:'bff2omop', records:[], counts:{terminology:{resolved:3}},
+    resolution:{attempted:3,resolved:3}, checks:[{...assignment,status:'resolved'}]}
+  render(<ConversionReport report={{schemaVersion:1,conversion:'csv2omop',stages:[first,last]}} onReview={vi.fn()}/>)
+  expect(screen.queryByRole('table')).not.toBeInTheDocument()
+  expect(screen.getByText('0 of 2 lookups matched')).toBeVisible()
+  expect(screen.getByText('3 of 3 lookups matched')).toBeVisible()
+  const [before, after] = screen.getAllByRole('button',{name:'Terminology'})
+  fireEvent.click(before)
+  expect(screen.queryByRole('button',{name:'Review terms'})).not.toBeInTheDocument()
+  fireEvent.click(after)
+  expect(screen.getByRole('button',{name:'Review terms'})).toBeVisible()
+})
+
+it('keeps skipped entries separate from exclusions and grouped records', () => {
+  const stage: ReportStage = {stage:'openehr2bff', counts:{}, checks:[], records:[
+    {source:'COMPOSITION',target:'individuals',input:4,written:1,skipped:0,excluded:0},
+    {source:'A',target:'measures',input:3,written:2,skipped:1,excluded:0,note:'No value'},
+    {source:'B',target:'treatments',input:2,written:0,skipped:0,excluded:2,note:'Excluded by condition'},
+  ]}
+  render(<ConversionReport report={{schemaVersion:1,conversion:stage.stage,stages:[stage]}}/>)
+  expect(screen.getByText(/4 compositions/)).toHaveTextContent('1 individual')
+  const records = screen.getByRole('button',{name:'Records'})
+  expect(records).toHaveAccessibleDescription('Review 1 skipped · 2 excluded by mapping rules Check skipped entries')
+  fireEvent.click(records)
+  const filters = within(screen.getByRole('group',{name:'Filter records'}))
+  expect(filters.getByRole('button',{name:'Skipped entries'})).toHaveAttribute('aria-pressed','true')
+  expect(filters.getByRole('button',{name:'Skipped entries'})).toHaveAccessibleDescription(/could not write the entry/)
+  expect(filters.getByRole('button',{name:'Excluded by rule'})).toHaveAccessibleDescription(/left the entry out on purpose/)
+  const table = () => within(screen.getByRole('table',{name:'Record counts'}))
+  expect(table().getByRole('button',{name:'Skipped'})).toHaveAttribute('title',expect.stringContaining('missing value'))
+  expect(table().getByRole('button',{name:'Excluded'})).toHaveAttribute('title',expect.stringContaining('on purpose'))
+  expect(table().getByText('No value')).toBeVisible()
+  expect(table().queryByText('Excluded by condition')).not.toBeInTheDocument()
+  fireEvent.click(filters.getByRole('button',{name:'Excluded by rule'}))
+  expect(table().getByText('Excluded by condition')).toBeVisible()
+  expect(table().queryByText('No value')).not.toBeInTheDocument()
+  fireEvent.click(filters.getByRole('button',{name:'All'}))
+  expect(table().getByText('COMPOSITION')).toBeVisible()
+  fireEvent.click(records)
+  expect(screen.queryByRole('table')).not.toBeInTheDocument()
+})
+
+it('counts study events, not people, and explains missing optional values', () => {
+  const stage: ReportStage = {stage:'cdiscodm2bff',counts:{},checks:[],records:[
+    {source:'ODM study events',target:'individuals',input:36,written:36,skipped:0,excluded:0},
+    {source:'calprotectin',target:'measures',input:36,written:3,skipped:33,excluded:0,note:'No source value'},
+  ]}
+  render(<ConversionReport report={{schemaVersion:1,conversion:stage.stage,stages:[stage]}}/>)
+  expect(screen.getByText(/36 ODM study events/)).toBeVisible()
+  fireEvent.click(screen.getByRole('button',{name:'Records'}))
+  expect(screen.getByText('Source field empty or missing')).toHaveAttribute('title',expect.stringContaining('calprotectin'))
+})
+
+it('explains record relationships without presenting them as web links', () => {
+  const stage: ReportStage = {stage:'omop2bff', records:[], counts:{relationship:{linked:12,missing:1}},
+    checks:[{kind:'relationship',source:'MEASUREMENT.visit_occurrence_id',target:'measures._visit.occurrence_id',
+      status:'missing',reason:'Visit not in the supplied visit table',count:1}]}
+  render(<ConversionReport report={{schemaVersion:1,conversion:stage.stage,stages:[stage]}}/>)
+  const relationships = screen.getByRole('button',{name:'Visit information'})
+  expect(relationships).toHaveAccessibleDescription('Info 1 event without visit context')
+  fireEvent.click(relationships)
+  expect(screen.getByText('Visit not in the supplied visit table')).toBeVisible()
+})
+
+it('distinguishes missing people and defaults from values kept in source fields', () => {
+  const stage: ReportStage = {stage:'omop2bff', records:[], counts:{relationship:{missing:1}, field:{source_only:2}},
+    checks:[{kind:'relationship',source:'DRUG_EXPOSURE.person_id',target:'individuals.id',
+      status:'missing',reason:'Missing or empty person ID',count:1}]}
+  const next: ReportStage = {stage:'bff2pxf', records:[], counts:{field:{defaulted:2}}, checks:[]}
+  render(<ConversionReport report={{schemaVersion:1,conversion:'omop2pxf',stages:[stage,next]}}/>)
+  expect(screen.getByRole('button',{name:'Person IDs'})).toHaveAccessibleDescription('Review 1 missing Check IDs against PERSON')
+  const [kept, defaults] = screen.getAllByRole('button',{name:'Fields'})
+  expect(kept).toHaveAccessibleDescription('Info 2 kept in source fields only')
+  expect(defaults).toHaveAccessibleDescription('Review 2 defaulted Check default values')
+})
+
+it('reports only omitted visit links for Phenopackets, not invented person checks', () => {
+  const stage: ReportStage = {stage:'bff2pxf', records:[], counts:{relationship:{unmapped:3}},
+    checks:[{kind:'relationship',source:'measures._visit',target:'measurements',
+      status:'unmapped',reason:'Encounter link not carried into Phenopackets',count:3}]}
+  const {rerender} = render(<ConversionReport report={{schemaVersion:1,conversion:stage.stage,stages:[stage]}}/>)
+  const visits = screen.getByRole('button',{name:'Visit information'})
+  expect(visits).toHaveAccessibleDescription('Info 3 visit links not retained in Phenopackets')
+  fireEvent.click(visits)
+  expect(screen.getByText(/not distinct visits/)).toBeVisible()
+  rerender(<ConversionReport report={{schemaVersion:1,conversion:stage.stage,stages:[{...stage,checks:[],counts:{}}]}}/>)
+  expect(screen.queryByRole('button',{name:'Visit information'})).not.toBeInTheDocument()
+})
+
+it('keeps visit checks separate from person ID matches on the same events', () => {
+  const stage: ReportStage = {stage:'bff2omop',records:[],counts:{relationship:{linked:3,preserved:2}},checks:[
+    {kind:'relationship',source:'PERSON.person_id',target:'MEASUREMENT.person_id',status:'linked',reason:'Mapped person',count:3},
+    {kind:'relationship',source:'measures._visit.occurrence_id',target:'MEASUREMENT.visit_occurrence_id',status:'preserved',reason:'Visit ID copied',count:2},
+  ]}
+  render(<ConversionReport report={{schemaVersion:1,conversion:stage.stage,stages:[stage]}}/>)
+  expect(screen.getByRole('button',{name:'People and visits'})).toHaveAccessibleDescription('Info 3 events have the expected person ID · 2 visit IDs checked')
+})
+
+it('shows which source terms failed and scopes the audit to just the selected term', () => {
+  const review = vi.fn()
+  const failure = {...assignment, source:'ethnicity',target:'PERSON.race_concept_id',
+    status:'unresolved',reason:'no_standard_concept',count:3}
+  const stage: ReportStage = {stage:'bff2omop',records:[],counts:{terminology:{unresolved:3,resolved:1}},
+    resolution:{attempted:4,resolved:1},checks:[
+      {...assignment,source:'sex',status:'resolved',reason:'identifier_standard',count:1},failure,
+    ]}
+  const term = {source_value:'NCIT:C41261',source_label:'British',review_action:'resolve_or_accept_fallback' as const}
+  const other = {...term,source_value:'NCIT:C41260',source_label:'Asian or Asian British'}
+  render(<ConversionReport report={{schemaVersion:1,conversion:stage.stage,stages:[stage]}} onReview={review}
+    decisions={[term, other, term]} details={{bff2omop:{1:{decisions:[2,0,1],conceptId:0}}}}/>)
+  fireEvent.click(screen.getByRole('button',{name:'Terminology'}))
+  const table = () => within(screen.getByRole('table',{name:'Terminology checked'}))
+  const [,first,second,matched] = table().getAllByRole('row')
+  expect(first).toHaveTextContent('British')
+  expect(first).toHaveTextContent('NCIT:C41261')
+  expect(within(first).getByRole('cell',{name:'2'})).toBeVisible()
+  expect(second).toHaveTextContent('Asian or Asian British')
+  expect(second).toHaveTextContent('NCIT:C41260')
+  expect(matched).toHaveTextContent('Exact standard concept')
+  fireEvent.click(within(first).getByRole('button'))
+  expect(review).toHaveBeenLastCalledWith({check:{...failure,count:2},decisions:[2,0]})
+  fireEvent.click(within(second).getByRole('button'))
+  expect(review).toHaveBeenLastCalledWith({check:{...failure,count:1},decisions:[1]})
+  fireEvent.click(screen.getByLabelText('Show source terms'))
+  expect(table().getAllByRole('row')).toHaveLength(3)
+  expect(screen.getByRole('table',{name:'Terminology checked'})).not.toHaveTextContent('British')
+})
+
+it('keeps direct assignments out of the vocabulary resolution rate', () => {
+  const review = showTerms({
+    stage:'csv2bff', records:[], counts:{terminology:{assigned:3,resolved:1,unresolved:1}},
+    resolution:{attempted:2,resolved:1},
+    checks:[assignment,
+      {...assignment, source:'Sex (ncit.label)',status:'resolved',reason:'exact_match',count:1},
+      {...assignment, source:'Finding (hpo.id)',status:'unresolved',reason:'no_candidate',count:1}],
+  })
+  expect(screen.getByRole('button',{name:'All 5'})).toBeVisible()
+  expect(screen.getByText('1 of 2').parentElement).toHaveTextContent('50%')
+  fireEvent.click(screen.getByRole('button',{name:'Assigned 3'}))
+  expect(screen.getByText('Assigned without a lookup')).toBeVisible()
+  expect(screen.queryByText('No matching term')).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button',{name:'Review terms'}))
+  expect(review).toHaveBeenCalledOnce()
+})
+
+it('does not present a percentage for an assignment-only mapping', () => {
+  showTerms({stage:'csv2bff', records:[], counts:{terminology:{assigned:3}}, checks:[assignment]})
+  expect(screen.getByText('No vocabulary lookup in this step.')).toBeVisible()
+  expect(screen.queryByText(/%/)).not.toBeInTheDocument()
+})
+
+it('does not guess which term failed when an older report has no audit links', () => {
+  const stage: ReportStage = {stage:'bff2omop',records:[],counts:{terminology:{unresolved:1}},
+    resolution:{attempted:1,resolved:0},checks:[{...assignment,status:'unresolved',count:1,reason:'no_standard_concept'}]}
+  render(<ConversionReport report={{schemaVersion:1,conversion:stage.stage,stages:[stage]}}
+    onReview={vi.fn()} decisions={[{source_label:'Unrelated lookup',review_action:'keep'}]}/>)
+  fireEvent.click(screen.getByRole('button',{name:'Terminology'}))
+  expect(screen.getByText(/Some terms are not linked/)).toBeVisible()
+  expect(screen.getByRole('button',{name:'Review terms'})).toBeVisible()
+  expect(screen.queryByText('Unrelated lookup')).not.toBeInTheDocument()
+})

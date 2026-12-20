@@ -100,6 +100,13 @@ sub write_result {
     return 1;
 }
 
+sub write_report {
+    my ( $self, $path, $report ) = @_;
+    die "Conversion report not available\n" unless $report;
+    $self->{on_write}->($path);
+    return _write_structured( $path, $report );
+}
+
 sub resolve_entity_output_file {
     my ( $request, $entity ) = @_;
     return $request->{output_name_overrides}{$entity}

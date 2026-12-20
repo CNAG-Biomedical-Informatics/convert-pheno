@@ -6,6 +6,7 @@ use warnings;
 use Exporter 'import';
 use Convert::Pheno::DB::SQLite ();
 use Convert::Pheno::Mapping::Shared qw(record_term_audit);
+use Convert::Pheno::Audit::OMOP qw(check_term);
 
 our @EXPORT_OK = qw(resolve_standard_concept);
 
@@ -61,8 +62,11 @@ sub resolve_standard_concept {
     my $source_label = _trim( $term->{label} );
     my $source_value = length($source_label) ? $source_label : $source_id;
 
-    return _empty_result($source_value)
-      unless length($source_id) || length($source_label);
+    unless ( length($source_id) || length($source_label) ) {
+        my $empty = _empty_result($source_value);
+        check_term( $self->{_report}, $arg->{source_field}, $empty ) if $self->{_report};
+        return $empty;
+    }
 
     my ($original_id, $original_label) = ($source_id, $source_label);
     my $rule = $self->{_omop_terminology}{ $arg->{source_field} // q{} };
@@ -230,7 +234,7 @@ sub resolve_standard_concept {
     # Look for evidence only after normal resolution has failed. Keep it in
     # the cache, but never turn a label-only suggestion into a source or target.
     my $review;
-    if ( !$result && length $label_query && $self->{term_audit_file} ) {
+    if ( !$result && length $label_query && ( $self->{term_audit_file} || $self->{_report} ) ) {
         $review = _review_ineligible_label( $self, $label_query, \@relationships, \@domains );
     }
     $result ||= _failure_result(
@@ -615,10 +619,13 @@ sub _record_audit {
     my ( $self, $arg, $result ) = @_;
     my $evidence = $result->{search_evidence} || {};
     my $reason = $evidence->{review_reason};
+    my $check = $self->{_report} && check_term( $self->{_report}, $arg->{source_field}, $result, $reason );
     $reason = "mapped_$reason" if $reason && $result->{mapping_applied};
     record_term_audit(
         {
             self                  => $self,
+            report_check          => $check,
+            report_concept_id     => $result->{concept_id},
             source_field          => $result->{mapping_applied}
               ? $arg->{source_field} : $arg->{mapping_type},
             source_value          => $result->{source_id} || $result->{source_value},

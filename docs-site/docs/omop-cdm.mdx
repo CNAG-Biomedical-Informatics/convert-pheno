@@ -107,9 +107,9 @@ individuals, biosamples, Phenopackets, and streaming commands.
 
 ### Input Controls
 
-- `--max-lines-sql` defaults to `500`. For SQL dumps it limits rows read per
-  selected table; in non-streaming conversion it also limits emitted
-  individuals. Raise it for complete runs.
+- `--max-lines-sql` defaults to `500`. It limits rows read per SQL table and
+  the number of individuals in single-file, non-streaming output. Set it
+  to `0` to remove the limit.
 - `--omop-tables` limits processing to named clinical tables. `PERSON` and
   `CONCEPT` remain required and do not need to be listed.
 - `--ohdsi-db` checks the Athena-OHDSI lookup database when an OMOP input
@@ -160,13 +160,22 @@ memory. This produces consolidated individual records but memory use grows with
 the number of rows and tables.
 
 `--stream` processes clinical rows incrementally and is intended for large
-exports. It currently supports individuals-only BFF output. `PERSON` and
-`CONCEPT` are still loaded into memory, as is `VISIT_OCCURRENCE` when
-provided. Streamed files are not consolidated into one record per person;
-linkage is retained through identifiers for downstream storage.
+exports. `PERSON` and `CONCEPT` are still loaded into memory, as is
+`VISIT_OCCURRENCE` when provided.
+
+:::warning[Streaming individuals and biosamples together]
+With `--stream`, individuals alone can contain several fragments per person.
+If you also request biosamples, only the **first individual fragment** for
+each ID is written. Later events for that person are not merged. Use
+`--no-stream` for complete longitudinal records.
+:::
 
 Generated BFF can be checked with
 [Beacon v2 CBI Tools](https://github.com/CNAG-Biomedical-Informatics/beacon2-cbi-tools).
+
+Add `--conversion-report report.json` to [check the mapping](graphical-interface#conversion-report).
+Counts cover the rows processed after any input limits. With `--stream`, the
+report counts **fragments, not distinct people**.
 
 ## OMOP As Output
 
@@ -176,8 +185,8 @@ The files are written under `--out-dir`; `--out-name TABLE=FILE` can override
 an individual table filename.
 
 BFF, PXF, CSV, REDCap, CDISC-ODM, cBioPortal, Dataset-JSON, Dataset-XML,
-FHIR/mCODE, i2b2, PCORnet, and Sentinel input can reach this output through the supported normalization
-routes. See [Choose a Conversion](conversion-recipes) for commands and
+FHIR/mCODE, [openEHR](openehr#omop-output), i2b2, PCORnet and Sentinel can
+produce OMOP tables. See [Choose a Conversion](conversion-recipes) for commands and
 [BFF to OMOP](bff2omop) for the field-level mapping.
 
 Developers using in-memory or HTTP(s) interfaces should use the dedicated

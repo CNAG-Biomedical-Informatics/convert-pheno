@@ -16,6 +16,7 @@ use File::ShareDir::ProjectDistDir qw(dist_dir);
 use Convert::Pheno::IO::CSVHandler;
 use Convert::Pheno::IO::FileIO;
 use Convert::Pheno::Context;
+use Convert::Pheno::Audit::Conversion;
 use Convert::Pheno::Pipeline qw(run_conversion_pipeline);
 use Convert::Pheno::Runner qw(run_operation);
 use Convert::Pheno::Source qw(prepare_source source_adapter);
@@ -169,6 +170,9 @@ has [qw /test self_validate_schema path_to_ohdsi_db/] =>
 has [qw /stream ohdsi_db/] => ( default => 0, is => 'ro' );
 has source_info => ( default => 1, is => 'ro' );
 has include_dataset_id => ( default => 0, is => 'ro' );
+has collect_report => ( default => 0, is => 'ro' );
+
+sub conversion_report { return $_[0]->{_conversion_report} }
 
 has default_vital_status => (
     is     => 'ro',
@@ -193,6 +197,11 @@ has output_name_overrides => ( is => 'ro', default => sub { {} } );
 
 sub BUILD {
     my $self = shift;
+    if ( $self->{collect_report} ) {
+        my $spec = conversion_spec( $self->{method} // '' );
+        die "Conversion report not supported for this conversion\n"
+          unless $spec && $spec->{conversion_report};
+    }
     die "--include-dataset-id is only supported for BFF output\n"
       if $self->{include_dataset_id} && ($self->{method} || '') !~ /2bff\z/;
     $self->{databases} =
@@ -207,6 +216,7 @@ sub BUILD {
 
 sub bff2pxf {
     my $self = shift;
+    local $self->{_report} = _start_report($self);
     return _run_primary_view($self);
 }
 
@@ -251,6 +261,7 @@ sub bff2jsonld {
 
 sub bff2omop {
     my $self = shift;
+    local $self->{_report} = _start_report($self);
     Convert::Pheno::OMOP::Vocabulary::prepare_terminology_mapping($self);
     return merge_omop_tables( _run_primary_view($self) );
 }
@@ -378,6 +389,7 @@ sub pcornet2omop {
 
 sub omop2bff {
     my $self = shift;
+    local $self->{_report} = _start_report($self);
     _prepare_source_to_bff( $self, 'omop' );
     _set_bff_context( $self, 'omop' );
 
@@ -575,6 +587,11 @@ sub openehr2bff {
     return _run_source_to_bff( $self, 'openehr' );
 }
 
+sub openehr2omop {
+    my $self = shift;
+    return run_conversion_pipeline($self);
+}
+
 #################
 #################
 # OPENEHR2PXF   #
@@ -679,6 +696,14 @@ sub _run_primary_view {
     return _run_view( $self, 'primary' );
 }
 
+# Start before grouping source rows: some rows cannot be assigned to a person.
+sub _start_report {
+    my ($self) = @_;
+    delete $self->{_conversion_report};
+    return unless $self->{collect_report};
+    return Convert::Pheno::Audit::Conversion->new( $self->{method}, $self->{entities}, $self->{_report_examples} );
+}
+
 sub _prepare_source_to_bff {
     my ( $self, $format ) = @_;
     my $metadata_overrides = load_metadata_mapping( $self, $format );
@@ -703,6 +728,7 @@ sub _set_bff_context {
 
 sub _run_source_to_bff {
     my ( $self, $format ) = @_;
+    local $self->{_report} = _start_report($self);
     _prepare_source_to_bff( $self, $format );
     _set_bff_context( $self, $format );
     return _run_primary_view($self);
@@ -710,6 +736,7 @@ sub _run_source_to_bff {
 
 sub _run_bundle_view {
     my ($self) = @_;
+    local $self->{_report} = _start_report($self);
     my $spec = conversion_spec( $self->{method} )
       or die "Unsupported conversion <$self->{method}>\n";
     _prepare_source_to_bff( $self, $spec->{source} );
@@ -753,6 +780,11 @@ sub _with_prepared_data_cleanup {
     delete $self->{_source_cleanup_guards};
 
     die $error unless $ok;
+    $self->{_conversion_report} = {
+        schemaVersion => 1,
+        conversion    => $self->{method},
+        stages        => [ $self->{_report}->summary ],
+    } if $self->{_report};
     return $result;
 }
 
@@ -876,6 +908,17 @@ In-memory conversions return Perl data structures. Streaming and file-output
 routes write to their configured destinations and may instead return a
 completion status. See the module guide for supported methods, arguments,
 multi-entity results, and Python interoperability.
+
+=head2 conversion_report
+
+ my $converter = Convert::Pheno->new({ %arguments, collect_report => 1 });
+ my $result = $converter->$method;
+ my $report = $converter->conversion_report;
+
+Returns aggregate counts for the steps checked in the last successful run.
+The report lists records, fields, terminology decisions and links, not
+individual values. It is not a schema validation result. Only conversions
+that advertise C<conversion_report> accept C<collect_report>.
 
 =head1 DOCUMENTATION
 

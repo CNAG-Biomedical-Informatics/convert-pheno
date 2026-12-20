@@ -18,6 +18,14 @@ for my $source (sort keys %sources) {
     subtest "$source automatic example" => sub {
         $t->get_ok("/examples/$source?transport=auto" => $auth)->status_is(200);
         my $data = $t->tx->res->json->{data};
+        if ($source eq 'openehr') {
+            is( scalar @{ $data->{compositions} }, 4, 'one subject with clinical and demographic compositions' );
+            is( $data->{patient}{id}, 'openehr-patient-2', 'one stable subject ID' );
+            $t->get_ok('/examples/openehr?transport=multipart' => $auth)->status_is(200);
+            my $file = $t->tx->res->json->{data}{files}[0];
+            is_deeply( Mojo::JSON::decode_json(decode_base64($file->{content})), $data,
+                'file and pasted examples use the same composition set' );
+        }
         if ($source eq 'omop') {
             is_deeply([sort map { $_->{filename} } @{$data->{files}}],
                 [qw(CONCEPT.csv DRUG_EXPOSURE.csv PERSON.csv SPECIMEN.csv)],

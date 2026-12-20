@@ -63,6 +63,16 @@ Set `options.term_audit` to `xlsx` or `tsv` to request a terminology report.
 Completed jobs include the report among their outputs and a bounded preview in
 `data.result.meta.terminologyAudit`.
 
+For routes that list `conversion_report`, set `options.conversion_report` to
+`true` to count records and check selected fields, terms and record relationships. Read
+`data.result.meta.conversionReport` or download `conversion-report.json`.
+
+To keep example values in job history, add `"reportExamples": true` at the
+top level of the job request. Examples can include identifiers. Read them
+from `data.result.meta.reportExamples` with `GET /api/jobs/{id}`. The job list
+and exported JSON report omit them. If you also requested a terminology audit,
+`meta.reportDetails` links checks to rows in the audit preview.
+
 Runs execute one at a time by default. Read the saved limit with
 `GET /api/jobs/settings`, or change it with `POST /api/jobs/settings` and
 `{"maxConcurrentJobs": 4}`. The maximum is returned as `maxAllowedConcurrentJobs`.

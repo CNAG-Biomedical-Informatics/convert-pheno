@@ -3,48 +3,48 @@ title: Development Validation
 sidebar_label: Development Validation
 ---
 
-Convert-Pheno's reference outputs are checked while mappings are developed and
-when conversion code changes. These are project development checks, not an
-extra command required after every user conversion.
+**Does the file follow the target schema?** We check this during development.
+You don't need to run an external validator after every conversion.
 
-They test file structure and known mapping behavior. They cannot establish the
-clinical correctness or completeness of a source dataset, and coverage varies
-between source profiles.
-
-<div className="convertNotePanel">
-  <p>
-    During development we generate a reference output, run the relevant
-    validator, inspect any errors, and update the mapping or data handling. The
-    cycle is repeated until the tested fixture passes.
-  </p>
-</div>
+**Does the output mean the same thing as the source?** A schema can't tell you
+that. For example, when converting [BFF to Phenopackets](bff2pxf), both
+`excluded: true` and `excluded: false` are valid. Changing one to the other
+would reverse the meaning of a finding without changing the record count.
 
 ## Validation Methods
 
-During development, generated outputs are checked with external validators where practical:
+When a reference file fails a structural check, we fix the conversion code,
+regenerate the file and test it again.
 
-- **BFF:** Beacon v2 JSON entities are checked with `bff-tools validate` from [beacon2-cbi-tools](https://github.com/CNAG-Biomedical-Informatics/beacon2-cbi-tools). Validator failures are used to update runtime mapping logic, defaults, and type coercions until generated entity files validate against the Beacon v2 schemas.
-- **PXF:** Phenopackets output is checked in the extended `xt/protobuff.t` test. The test uses Inline Python to parse generated PXF JSON into the Phenopackets protobuf model with `google.protobuf.json_format.Parse` and `phenopackets.Phenopacket`.
-- **OMOP-CDM:** Emitted OMOP CSV tables are checked with [omop-csv-validator](https://github.com/CNAG-Biomedical-Informatics/omop-csv-validator), which validates table files against the OMOP-CDM DDL.
+| Output | Structural check |
+| --- | --- |
+| Beacon (BFF) | `bff-tools validate` from [beacon2-cbi-tools](https://github.com/CNAG-Biomedical-Informatics/beacon2-cbi-tools) checks each entity against its JSON schema. |
+| Phenopackets (PXF) | We use `pxf-tools` during development. The extended test `xt/protobuff.t` separately parses the JSON into the Phenopackets protobuf model. |
+| OMOP-CDM | [omop-csv-validator](https://github.com/CNAG-Biomedical-Informatics/omop-csv-validator) checks CSV tables against the OMOP table definitions. |
 
-:::note[BFF entity filenames]
-BFF validators usually infer the entity from the file name. Use standard names such as `individuals.json`, `biosamples.json`, `datasets.json`, and `cohorts.json`.
+:::note[BFF collections]
+`bff-tools validate` expects a JSON array and reads the entity type from the
+filename, for example `individuals.json` or `biosamples.json`. If a
+single-patient conversion returned one object, wrap it in an array for this check.
 :::
+
+## Reviewing a mapping
+
+For **semantic review**, start with a few records where you know what the output should contain.
+Compare the source and converted records side by side. For a measurement,
+check the test, value, unit, date and person, not just the number of results.
+
+Where available, the [conversion report](graphical-interface#conversion-report)
+helps narrow the review to skipped events, default values, unresolved terms
+and missing links. Even a successful lookup needs review if the source term
+has more than one possible meaning.
 
 ## OMOP-CDM to Beacon Validation
 
-OMOP-CDM v5.4 is a relational SQL model, while Beacon v2 Models are hierarchical JSON schemas. For example, OMOP stores clinical facts across tables such as `PERSON`, `CONDITION_OCCURRENCE`, `MEASUREMENT`, `OBSERVATION`, `PROCEDURE_OCCURRENCE`, and `SPECIMEN`; Beacon `individuals` and `biosamples` represent related information as nested JSON objects.
-
-The OMOP-to-BFF mapping bridges those structures. Reference BFF files are
-checked with `bff-tools validate`, and schema errors are corrected in the
-runtime mapping, defaults, or type handling. Some defaults exist because Beacon
-requires a value for which the source OMOP row has no direct equivalent.
-
-Validation was also supported by dataset-specific checks:
-
-- Synthetic EUNOMIA data were used where expected behavior can be checked under controlled conditions.
-- Representative mappings were reviewed manually for semantic consistency.
-- Larger OMOP datasets exposed edge cases that were used to refine the mapping with feedback from data owners.
+In the [OMOP-to-Beacon study](https://doi.org/10.1186/s12911-026-03649-0),
+we checked expected results programmatically with synthetic EUNOMIA data.
+Domain experts reviewed representative mappings by hand. Working with the
+IMASIS data owners helped us identify cases that the synthetic data didn't cover.
 
 The current OMOP-to-Beacon mapping tables are documented in [OMOP to BFF](omop2bff).
 
@@ -73,7 +73,7 @@ Two choices are important when reviewing OMOP-derived BFF:
 | `CDISC Dataset-JSON v1.1 SDTM -> BFF/PXF/supported OMOP-CDM tables` | Experimental profile | Schema- and semantic-input checks plus regression fixtures; BFF/PXF outputs and OMOP CDM 5.4 CSV tables are validator-checked, while broader study coverage is limited |
 | `CDISC Dataset-XML v1.0 SDTM + Define-XML v2 -> BFF/PXF/supported OMOP-CDM tables` | Experimental profile | Cross-file metadata/reference checks and shared SDTM regression tests; generated target formats are checked with the corresponding external validators |
 | `FHIR R4 / mCODE 4.0 Bundle -> BFF/PXF/supported OMOP-CDM tables` | Experimental profile | Reference-resolution and semantic regression tests using generic and official mCODE Bundles; BFF entities, Phenopackets output, and OMOP CDM 5.4 CSV tables are checked with the corresponding external validators; broader profile coverage is limited |
-| `openEHR -> BFF/PXF` | Experimental | Canonical composition support and source-profile coverage are still evolving |
+| `openEHR -> BFF/PXF/OMOP` | Experimental | Tested on selected EHRbase canonical compositions. The example's BFF collections and six OMOP tables passed structural checks. |
 | `i2b2 table exports -> BFF/PXF/supported OMOP-CDM tables` | Experimental profile | Synthetic star-schema fixtures cover patient grouping, concepts, visits, and fact classification; generated BFF fixtures pass schema validation |
 | `PCORnet CDM table exports -> BFF/PXF/supported OMOP-CDM tables` | Experimental profile | Synthetic v7-shaped fixtures cover demographics and major clinical tables; generated BFF fixtures pass schema validation |
 | `Sentinel CDM table exports -> BFF/PXF/supported OMOP-CDM tables` | Experimental profile | Synthetic table fixtures cover demographics and major clinical tables; generated BFF fixtures pass schema validation |

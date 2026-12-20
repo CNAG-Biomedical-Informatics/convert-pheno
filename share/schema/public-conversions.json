@@ -128,7 +128,8 @@
     "source_info": { "label": "Include source provenance", "description": "Keep original source fields in info alongside mapped fields. Turn off to omit those source copies, not the mapped data.", "kind": "boolean", "default": true },
     "username": { "label": "Provenance username", "description": "Optional name recorded in conversion metadata.", "kind": "string" },
     "separator": { "label": "Column separator", "kind": "string", "default": ";" },
-    "term_audit": { "label": "Terminology audit", "kind": "select", "values": ["none", "tsv", "xlsx"], "default": "none" }
+    "term_audit": { "label": "Terminology audit", "kind": "select", "values": ["none", "tsv", "xlsx"], "default": "none" },
+    "conversion_report": { "label": "Conversion report", "description": "Count records and check mapped fields without saving patient values.", "kind": "boolean", "default": false }
   },
   "resources": {
     "ohdsi": { "label": "Athena-OHDSI vocabulary database", "filename": "ohdsi.db", "description": "Install ohdsi.db in the current Convert-Pheno database bundle." }
@@ -139,7 +140,7 @@
     "omop_input_options": ["max_lines_sql", "omop_tables", "ohdsi_db"],
     "pxf_output_options": ["default_vital_status"],
     "bff_output_options": ["include_dataset_id"],
-    "ohdsi_targets": ["bff2omop", "cbioportal2omop", "cdiscodm2omop", "csv2omop", "datasetjson2omop", "datasetxml2omop", "fhir2omop", "i2b22omop", "pcornet2omop", "pxf2omop", "sentinel2omop"],
+    "ohdsi_targets": ["bff2omop", "cbioportal2omop", "cdiscodm2omop", "csv2omop", "datasetjson2omop", "datasetxml2omop", "fhir2omop", "i2b22omop", "openehr2omop", "pcornet2omop", "pxf2omop", "redcap2omop", "sentinel2omop"],
     "file_sources": ["cbioportal", "cdisc-odm", "csv", "dataset-json", "dataset-xml", "i2b2", "pcornet", "redcap", "sentinel"],
     "terminology_sources": ["cbioportal", "cdisc-odm", "csv", "dataset-json", "dataset-xml", "redcap"],
     "separator_sources": ["csv", "redcap", "omop"]
@@ -194,6 +195,7 @@
       "http_enabled": true
     },
     "bff2omop": {
+      "conversion_report": true,
       "source": "beacon",
       "target": "omop",
       "operation": "direct",
@@ -204,6 +206,7 @@
       "http_enabled": true
     },
     "bff2pxf": {
+      "conversion_report": true,
       "source": "beacon",
       "target": "pxf",
       "operation": "direct",
@@ -244,6 +247,7 @@
       "http_enabled": true
     },
     "cdiscodm2bff": {
+      "conversion_report": true,
       "source": "cdisc-odm",
       "target": "beacon",
       "operation": "bundle",
@@ -364,6 +368,7 @@
       "http_enabled": true
     },
     "csv2bff": {
+      "conversion_report": true,
       "source": "csv",
       "target": "beacon",
       "operation": "bundle",
@@ -424,6 +429,7 @@
       "http_enabled": true
     },
     "omop2bff": {
+      "conversion_report": true,
       "source": "omop",
       "target": "beacon",
       "operation": "bundle",
@@ -444,12 +450,23 @@
       "http_enabled": true
     },
     "openehr2bff": {
+      "conversion_report": true,
       "source": "openehr",
       "target": "beacon",
       "operation": "bundle",
       "pipeline": ["openehr2bff"],
       "resources": { "sqlite": false },
       "entities": { "default": ["individuals"], "supported": ["individuals", "datasets", "cohorts"], "primary": "individuals" },
+      "streaming": false,
+      "http_enabled": true
+    },
+    "openehr2omop": {
+      "source": "openehr",
+      "target": "omop",
+      "operation": "pipeline",
+      "pipeline": ["openehr2bff", "bff2omop"],
+      "resources": { "sqlite": true },
+      "entities": { "default": [], "supported": [], "primary": null },
       "streaming": false,
       "http_enabled": true
     },
@@ -544,6 +561,7 @@
       "http_enabled": true
     },
     "redcap2bff": {
+      "conversion_report": true,
       "source": "redcap",
       "target": "beacon",
       "operation": "bundle",

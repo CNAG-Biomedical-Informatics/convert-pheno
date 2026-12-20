@@ -25,8 +25,9 @@ intermediate BFF file.
 
 You must provide a mapping file describing the source columns and their
 meaning. Convert-Pheno writes OMOP CSV tables but does not import them into an
-OMOP database. Review and validate the tables before importing them. See the
-[CSV guide](csv) and [BFF to OMOP](bff2omop).
+OMOP database. Before importing, compare a few rows with the original CSV.
+For example, did each measurement keep the right person, date, value and unit?
+See the [CSV guide](csv) and [BFF to OMOP](bff2omop).
 
 
 </details>
@@ -144,11 +145,11 @@ Not directly. `Convert-Pheno` converts data models, but it does not rewrite sour
 <details>
 <summary>What type of data validation is carried out?</summary>
 
-Convert-Pheno uses external validators during development where practical: `bff-tools validate` from [beacon2-cbi-tools](https://github.com/CNAG-Biomedical-Informatics/beacon2-cbi-tools) for Beacon/BFF output, the extended `xt/protobuff.t` protobuf parsing test for PXF output, and [omop-csv-validator](https://github.com/CNAG-Biomedical-Informatics/omop-csv-validator) for OMOP CSV output. For BFF mappings, validator failures are used to refine runtime mappings, defaults, and type coercions until generated entity files validate against the Beacon v2 schemas.
-
-Convert-Pheno does **not** validate the clinical correctness or completeness of your input data. Source files should be checked before conversion.
-
-See [Development Validation](development-validation) for details.
+We check output schemas [during development](development-validation).
+You don't need to repeat those checks after every run. They can't tell
+you whether the original data were correct or whether a mapping preserved
+their meaning. Use the [conversion report](graphical-interface#conversion-report)
+to decide which records to compare with the source.
 </details>
 <details>
 <summary>What type of **database search** is carried out?</summary>

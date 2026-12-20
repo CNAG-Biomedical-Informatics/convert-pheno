@@ -86,6 +86,10 @@ sub conversion_spec {
 
     my $spec = dclone( $PUBLIC_CONVERSION{$conversion} );
     $spec->{name} = $conversion;
+    # Advertise a report only when the final mapping stage is instrumented.
+    my $last = $spec->{pipeline}[-1];
+    $spec->{conversion_report} = $PUBLIC_CONVERSION{$last}{conversion_report}
+      if $PUBLIC_CONVERSION{$last}{conversion_report};
     return $spec;
 }
 

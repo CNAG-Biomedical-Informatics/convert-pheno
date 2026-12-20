@@ -9,6 +9,7 @@ use Scalar::Util                   qw(looks_like_number);
 use Convert::Pheno::Utils::Default qw(get_defaults);
 use Convert::Pheno::Mapping::Shared;
 use Convert::Pheno::OMOP::Vocabulary qw(resolve_standard_concept);
+use Convert::Pheno::Audit::OMOP qw(check_person check_event);
 use Exporter 'import';
 
 our @EXPORT = qw(do_bff2omop);
@@ -85,6 +86,8 @@ sub do_bff2omop {
     _map_measurements( $self, $bff, $omop, $person_id );
     _map_treatments( $self, $bff, $omop, $person_id );
 
+    check_person( $self->{_report}, $bff, $omop ) if $self->{_report};
+
     # (Optionally, additional tables such as VISIT_OCCURRENCE or OBSERVATION_PERIOD
     # could be derived from extra info in $bff.)
     #print Dumper $omop;
@@ -95,28 +98,22 @@ sub do_bff2omop {
 # Private conversion subs (each inverts part of the OMOP2BFF mapping)
 ###############################################################################
 
-# Convert BFF subject and info into a PERSON record.
-sub _map_person {
-    my ( $self, $bff, $omop_ref, $person_id ) = @_;
-
-    my $person;
-
-    # Miscellanea id
-    $person->{person_id}           = $person_id;
-    $person->{person_source_value} = $bff->{id};
-
-    # Phenopacket-derived BFF stores subject metadata under info.phenopacket;
-    # older BFF producers may still place dateOfBirth directly under info.
+sub _date_of_birth {
+    my ($bff) = @_;
     my $info = ref( $bff->{info} ) eq 'HASH' ? $bff->{info} : {};
     my $phenopacket_info =
       ref( $info->{phenopacket} ) eq 'HASH' ? $info->{phenopacket} : {};
-    my $date_of_birth =
-      $phenopacket_info->{dateOfBirth} // $info->{dateOfBirth};
+    return $phenopacket_info->{dateOfBirth} // $info->{dateOfBirth};
+}
 
-    # Map dateOfBirth (if available) to birth_datetime.
+sub _map_person {
+    my ( $self, $bff, $omop_ref, $person_id ) = @_;
+    my $person;
+    $person->{person_id}           = $person_id;
+    $person->{person_source_value} = $bff->{id};
+
+    my $date_of_birth = _date_of_birth($bff);
     $person->{birth_datetime} = $date_of_birth // $DEFAULT->{timestamp};
-
-    # Map dateOfBirth (if available) to birth_datetime.
     if ( defined($date_of_birth) ) {
         for (qw/year month day/) {
             $person->{ $_ . '_of_birth' } =
@@ -183,6 +180,27 @@ sub _map_person {
 
 }
 
+sub _onset_age {
+    my ($event) = @_;
+    my $onset = $event->{ageOfOnset};
+    return ref($onset) eq 'HASH' && ref($onset->{age}) eq 'HASH'
+      ? $onset->{age}{iso8601duration} : undef;
+}
+
+sub _date_from_age {
+    my ( $self, $bff, $year, $duration, $source, $target ) = @_;
+    my $date = $duration ? get_date_at_age( $duration, $year ) : $DEFAULT->{date};
+    if (my $report = $self->{_report}) {
+        $report->pair( 'field', $source, $target, $duration, $date,
+            !$duration ? ( 'defaulted', 'Missing onset age' )
+          : $duration eq $DEFAULT->{duration} ? ( 'defaulted', 'Unknown onset age' )
+          : $duration !~ /^P\d+Y/ ? ( 'defaulted', 'Unsupported age duration' )
+          : !defined _date_of_birth($bff) ? ( 'defaulted', 'Age added to the default birth year' )
+          : ( 'transformed', 'January 1 of birth year plus age in years' ) );
+    }
+    return $date;
+}
+
 # Convert BFF diseases into OMOP CONDITION_OCCURRENCE rows.
 sub _map_diseases {
     my ( $self, $bff, $omop_ref, $person_id ) = @_;
@@ -202,24 +220,17 @@ sub _map_diseases {
           ) =
           inverse_map( 'disease', $disease->{diseaseCode}, 'label', $self );
 
-        # Convert onset (e.g., an ISO8601 duration) to a date
-        if ( ref($disease->{ageOfOnset}) eq 'HASH'
-            && ref($disease->{ageOfOnset}{age}) eq 'HASH'
-            && $disease->{ageOfOnset}{age}{iso8601duration} ) {
-            $cond->{condition_start_date} = get_date_at_age(
-                $disease->{ageOfOnset}{age}{iso8601duration},
-                $omop_ref->{PERSON}{year_of_birth}
-            );
-        }
-        else {
-            $cond->{condition_start_date} = $DEFAULT->{date};
-        }
+        $cond->{condition_start_date} = _date_from_age(
+            $self, $bff, $omop_ref->{PERSON}{year_of_birth}, _onset_age($disease),
+            'diseases.ageOfOnset', 'CONDITION_OCCURRENCE.condition_start_date' );
 
         # TEMPORARY SOLUTION: Setting defaults
         # mrueda: Apr-2025
         $cond->{condition_type_concept_id} = $DEFAULT->{concept_id};
 
         _attach_common( $self, $cond, $disease, $person_id );
+        check_event( $self->{_report}, 'diseases', $disease, $cond, $omop_ref->{PERSON} )
+          if $self->{_report};
 
         # Optionally map stage to condition_status_concept_id.
         #if ( exists $disease->{stage} ) {
@@ -269,16 +280,20 @@ sub _map_exposures {
         $obs->{observation_type_concept_id} = $DEFAULT->{concept_id};
 
         _attach_common( $self, $obs, $exposure, $person_id );
+        check_event( $self->{_report}, 'exposures', $exposure, $obs, $omop_ref->{PERSON} )
+          if $self->{_report};
 
         push @observations, $obs;
     }
     $omop_ref->{OBSERVATION} = \@observations if @observations;
+    $self->{_report}->records( 'exposures', 'OBSERVATION',
+        scalar @{ $bff->{exposures} || [] }, scalar @observations ) if $self->{_report};
 }
 
 # A Beacon time element may be an age or a range rather than a calendar date.
-sub _required_date_from_moment {
+sub _calendar_date {
     my ($moment) = @_;
-    return $DEFAULT->{date}
+    return undef
       unless defined $moment && !ref($moment) && $moment =~ /\A\d{4}-\d{2}-\d{2}(?:T|\s|\z)/;
     return map_iso8601_timestamp2date($moment);
 }
@@ -288,13 +303,16 @@ sub _map_phenotypicFeatures {
     my ( $self, $bff, $omop_ref, $person_id ) = @_;
 
     my @observations;
+    my $excluded = 0;
 
     for my $feature ( @{ $bff->{phenotypicFeatures} // [] } ) {
 
         my $obs;
 
-        next
-          if ( $feature->{excluded} && $feature->{excluded} == JSON::PP::true() );
+        if ( $feature->{excluded} && $feature->{excluded} == JSON::PP::true() ) {
+            ++$excluded;
+            next;
+        }
 
         $obs->{observation_id} = ++$OBSERVATION_ID_COUNT;
 
@@ -310,13 +328,18 @@ sub _map_phenotypicFeatures {
         # Phenopackets can supply either an age object or a timestamp.
         my $onset = $feature->{onset};
         if ( ref($onset) eq 'HASH' && $onset->{iso8601duration} ) {
-            $obs->{observation_date} = get_date_at_age(
-                $onset->{iso8601duration},
-                $omop_ref->{PERSON}{year_of_birth}
-            );
+            $obs->{observation_date} = _date_from_age(
+                $self, $bff, $omop_ref->{PERSON}{year_of_birth}, $onset->{iso8601duration},
+                'phenotypicFeatures.onset', 'OBSERVATION.observation_date' );
         }
         else {
-            $obs->{observation_date} = _required_date_from_moment($onset);
+            my $date = _calendar_date($onset);
+            $obs->{observation_date} = $date // $DEFAULT->{date};
+            $self->{_report}->pair( 'field', 'phenotypicFeatures.onset', 'OBSERVATION.observation_date',
+                $onset, $obs->{observation_date},
+                defined $date ? ('transformed', 'Calendar date taken from onset')
+                  : ('defaulted', defined $onset ? 'No usable calendar date in onset' : 'Missing onset') )
+              if $self->{_report};
         }
 
         # BFF only accepts numeric
@@ -335,9 +358,16 @@ sub _map_phenotypicFeatures {
         $obs->{observation_type_concept_id} = $DEFAULT->{concept_id};
 
         _attach_common( $self, $obs, $feature, $person_id );
+        check_event( $self->{_report}, 'phenotypicFeatures', $feature, $obs, $omop_ref->{PERSON} )
+          if $self->{_report};
 
         push @observations, $obs;
     }
+
+    $self->{_report}->records( 'phenotypicFeatures', 'OBSERVATION',
+        scalar @{ $bff->{phenotypicFeatures} || [] }, scalar @observations,
+        excluded => $excluded, note => $excluded ? 'Features marked absent do not produce observations' : undef )
+      if $self->{_report};
 
     # Append these observations to any existing ones.
     if (@observations) {
@@ -384,10 +414,46 @@ sub _map_interventionsOrProcedures {
         $procedure->{procedure_type_concept_id} = $DEFAULT->{concept_id};
 
         _attach_common( $self, $procedure, $proc, $person_id );
+        check_event( $self->{_report}, 'interventionsOrProcedures', $proc, $procedure, $omop_ref->{PERSON} )
+          if $self->{_report};
 
         push @procedures, $procedure;
     }
     $omop_ref->{PROCEDURE_OCCURRENCE} = \@procedures if @procedures;
+}
+
+# openEHR stores the observation timestamp in timeObserved. Keep the existing
+# precedence for BFF producers that supply date or observationMoment.
+sub _measurement_date {
+    my ( $measure, $report ) = @_;
+    my $date = $measure->{date};
+    if ( defined $date && $date =~ /\S/ ) {
+        $report->pair( 'field', 'measures.date', 'MEASUREMENT.measurement_date', $date, $date,
+            'preserved', 'Date copied' ) if $report;
+        return $date;
+    }
+
+    for my $field (qw(observationMoment timeObserved)) {
+        my $moment = $measure->{$field};
+        my $path = "measures.$field";
+        if ( ref($moment) eq 'HASH' ) {
+            $moment = $moment->{timestamp};
+            $path .= '.timestamp';
+        }
+        my $calendar_date = _calendar_date($moment);
+        next unless defined $calendar_date;
+        $report->pair( 'field', $path, 'MEASUREMENT.measurement_date', $moment, $calendar_date,
+            'transformed', 'Calendar date taken from timestamp' ) if $report;
+        return $calendar_date;
+    }
+    if ($report) {
+        my ($provided) = grep { defined $measure->{$_} && $measure->{$_} =~ /\S/ }
+          qw(observationMoment timeObserved);
+        $report->pair( 'field', 'measures.' . ( $provided || 'date' ), 'MEASUREMENT.measurement_date',
+            $measure->{ $provided || 'date' }, $DEFAULT->{date},
+            'defaulted', $provided ? 'No usable calendar date in time element' : 'Missing date' );
+    }
+    return $DEFAULT->{date};
 }
 
 # Convert BFF measures into OMOP MEASUREMENT rows.
@@ -406,10 +472,7 @@ sub _map_measurements {
             $m->{measurement_source_concept_id}
           ) =
           inverse_map( 'measurement', $measure->{assayCode}, 'label', $self );
-        my $date = $measure->{date};
-        $m->{measurement_date} = defined $date && $date =~ /\S/
-          ? $date
-          : _required_date_from_moment( $measure->{observationMoment} );
+        $m->{measurement_date} = _measurement_date( $measure, $self->{_report} );
 
         # Determine measurement value. Beacon permits either a quantity or an
         # ontology term; the latter maps to OMOP value_as_concept_id.
@@ -462,6 +525,8 @@ sub _map_measurements {
         $m->{measurement_type_concept_id} = $DEFAULT->{concept_id};
 
         _attach_common( $self, $m, $measure, $person_id );
+        check_event( $self->{_report}, 'measures', $measure, $m, $omop_ref->{PERSON} )
+          if $self->{_report};
 
         push @measurements, $m;
     }
@@ -525,20 +590,10 @@ sub _map_treatments {
             $drug->{drug_exposure_end_date} =
               map_iso8601_timestamp2date($resolved_end);
         }
-        elsif ( ref($treatment->{ageOfOnset}) eq 'HASH'
-            && ref($treatment->{ageOfOnset}{age}) eq 'HASH'
-            && $treatment->{ageOfOnset}{age}{iso8601duration} ) {
-            $drug->{drug_exposure_start_date} =
-              get_date_at_age( $treatment->{ageOfOnset}{age}{iso8601duration},
-                $omop_ref->{PERSON}{year_of_birth} );
-
-            # TEMPORARY
-            $drug->{drug_exposure_end_date} = $drug->{drug_exposure_start_date};
-        }
         else {
-            $drug->{drug_exposure_start_date} = $DEFAULT->{date};
-
-            # TEMPORARY
+            $drug->{drug_exposure_start_date} = _date_from_age(
+                $self, $bff, $omop_ref->{PERSON}{year_of_birth}, _onset_age($treatment),
+                'treatments.ageOfOnset', 'DRUG_EXPOSURE.drug_exposure_start_date' );
             $drug->{drug_exposure_end_date} = $drug->{drug_exposure_start_date};
         }
 
@@ -551,6 +606,8 @@ sub _map_treatments {
           : '';
 
         _attach_common( $self, $drug, $treatment, $person_id );
+        check_event( $self->{_report}, 'treatments', $treatment, $drug, $omop_ref->{PERSON} )
+          if $self->{_report};
 
         push @treatments, $drug;
     }

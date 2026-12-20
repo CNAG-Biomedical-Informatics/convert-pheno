@@ -3,7 +3,7 @@ import { ArrowDown, ArrowUp, ArrowUpDown, ChevronFirst, ChevronLast, ChevronLeft
 import Checklist from './Checklist'
 import ColumnFilter, { displayValue } from './ColumnFilter'
 
-type Column<T> = { label: string; key?: string; value?: (row: T) => unknown; filterable?: boolean }
+type Column<T> = { label: string; key?: string; help?: string; value?: (row: T) => unknown; filterable?: boolean }
 type Sort = { key: string; direction: 'ascending' | 'descending' }
 type Props<T> = {
   label: string
@@ -94,11 +94,12 @@ export default function DataTable<T>({label,rows,columns,renderRow,filter='',cla
           const direction = key === sort?.key ? sort.direction : undefined
           const Icon = direction === 'ascending' ? ArrowUp : direction === 'descending' ? ArrowDown : ArrowUpDown
           const next = !direction ? 'ascending' : direction === 'ascending' ? 'descending' : undefined
+          const sortHint = next ? 'Sort ' + next : 'Restore original order'
           const value = column.value
           const applied = filters.get(key)
           return <th scope="col" key={key} aria-sort={direction || 'none'} aria-label={column.label}>
             <div className="table-heading" data-filtered={!!applied}>
-            <button type="button" className="table-sort" title={next ? 'Sort ' + next : 'Restore original order'}
+            <button type="button" className="table-sort" title={column.help ? column.help + '\n' + sortHint : sortHint}
               onClick={() => {setSort(next ? {key,direction:next} : undefined); move(0)}}>
               {column.label}<Icon aria-hidden="true"/>
             </button>

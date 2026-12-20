@@ -457,8 +457,11 @@ See [FHIR to BFF](fhir2bff) for the exact policy.
 </details>
 ## Step 2: Conversion to the final model
 
-:::tip[Development validation]
-The validator-assisted development process is described in [Development Validation](development-validation), including the Beacon/BFF, Phenopackets/PXF, and OMOP CSV checks.
+:::tip[Reviewing a two-step conversion]
+If a date looks wrong in OMOP, check the **Fields** view in the
+[conversion report](graphical-interface#conversion-report). A date supplied
+by default in the first step may have been copied unchanged in the second.
+Both files can pass [schema checks](development-validation).
 :::
 ### To Phenopackets 
 

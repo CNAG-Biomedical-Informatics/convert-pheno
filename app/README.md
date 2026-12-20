@@ -33,8 +33,9 @@ The Desktop toolbar, About dialog and repository README use
 `public/convert-pheno-mark.svg`. After editing it, run `npm run icons` here to
 regenerate the native icons and the PNG used by the documentation site.
 
-Settings offers Light, Dark, and Follow system themes, plus visibility controls
-for the explorer, inspector, and task panel. Preferences persist on this device.
+Settings > Appearance offers Light, Dark, and System themes, plus visibility
+controls for the explorer, inspector, and task panel. Preferences persist on this
+device. Project output folder applies only to the current project.
 Open Settings from the application menu on macOS or the Edit menu elsewhere.
 
 File, Edit, View, Conversion, and Help are native menus. Standard editing commands
@@ -67,14 +68,22 @@ manifest, keeping previous snapshots intact.
 
 Start the conversion from Review and convert, below its configuration summary,
 or use the native Conversion menu. Mapping is shown only for applicable routes;
-Terminology Review appears when the selected run has a report.
+Report summarizes each conversion step. Expand Records, Fields, Terminology
+or Record relationships to inspect counts and reasons. The report is enabled
+by default where available. Choose Configure output > Keep field examples in
+Report to see sample input and output values. These may include identifiers
+and stay in local run history, not in the JSON report. Built-in examples
+enable this option automatically. With a terminology audit, select Review
+terms next to an outcome to inspect its decisions, then Back to report.
+
 Completed runs show the output file count, total size and warning count, and
 automatically preview the first data file. The toolbar identifies the selected
 run while inspecting results; returning to Conversion restores the draft context.
 
 The Runs sidebar keeps the active job first, followed by queued jobs and history.
 Queued runs display their queue position. Filter by conversion, run ID, status,
-or source filename. One conversion executes at a time.
+or source filename. One conversion runs at a time by default. Change the limit
+in Settings > Jobs.
 
 Each run has its own controls. Cancel a running conversion, remove a queued one,
 or cancel all pending runs without stopping the active conversion. These actions
@@ -175,7 +184,7 @@ Developer ID/notarization and Authenticode release credentials.
 temporary file, verifies its size and SHA-256, then installs it. Progress and
 cancellation are available during the download. Install from file supports an
 existing local copy. It is not embedded in the application installers.
-Resources shows the destination and offers Change folder. The selected location
+Expand Resource folder and choose Change folder to set the destination. The selected location
 is saved in `resource-settings.json` under the app-data directory and immediately
 applied to the local engine. Existing database files are not moved. Folder changes
 are blocked while an installation or queued/running conversion is in progress.

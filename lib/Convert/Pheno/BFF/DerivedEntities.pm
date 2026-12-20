@@ -109,6 +109,15 @@ sub synthesize_bundle_entities {
         );
     }
 
+    if ( my $report = $self->{_report} ) {
+        for my $entity (qw(datasets cohorts)) {
+            next unless $report->for_entity($entity);
+            $report->records( 'Individuals grouped', $entity,
+                scalar @$individuals, scalar @{ $bundle->entities($entity) },
+                note => 'Derived from the individuals collection' );
+        }
+    }
+
     return $bundle;
 }
 

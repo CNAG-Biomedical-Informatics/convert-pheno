@@ -8,7 +8,7 @@ use File::Spec::Functions qw(catfile);
 use JSON::XS;
 use MIME::Base64 qw(encode_base64);
 use Path::Tiny qw(path);
-use Scalar::Util qw(blessed looks_like_number);
+use Scalar::Util qw(blessed looks_like_number refaddr);
 use Text::CSV_XS;
 use DBI;
 use DBD::SQLite::Constants qw(SQLITE_OPEN_READONLY);
@@ -396,7 +396,9 @@ sub _execute_arguments {
     }
 
     my @warnings;
-    my ( $result, $artifacts, $audit_review );
+    my ( $result, $artifacts, $audit_review, $report );
+    my %examples;
+    $arguments->{collect_report} = 1 if delete $arguments->{conversion_report};
     my $ok = eval {
         local $SIG{__WARN__} = sub {
             my ($warning) = @_;
@@ -405,6 +407,8 @@ sub _execute_arguments {
         };
         if ($delivery->{directory}) {
             $arguments->{out_dir} = $delivery->{directory};
+            $arguments->{conversion_report_file} = catfile( $delivery->{directory}, 'conversion-report.json' )
+              if $arguments->{collect_report};
             my $filename = $spec->{target} eq 'beacon' ? 'individuals.json'
               : $spec->{target} eq 'pxf' ? 'pxf.json'
               : $spec->{target} eq 'csv' ? 'result.csv'
@@ -417,6 +421,7 @@ sub _execute_arguments {
         }
         my $convert = Convert::Pheno->new($arguments);
         if ($delivery->{directory}) {
+            $convert->{_report_examples} = \%examples if $delivery->{native} && $delivery->{report_examples};
             execute_file_conversion($convert, $arguments);
             $artifacts = [];
             for my $file (sort { "$a" cmp "$b" } path($delivery->{directory})->children) {
@@ -450,6 +455,7 @@ sub _execute_arguments {
             $artifacts = _artifacts_for_result( $conversion, $spec, $result );
         }
         $audit_review = $convert->term_audit_review;
+        $report = $convert->conversion_report;
         1;
     };
     unless ($ok) {
@@ -465,8 +471,14 @@ sub _execute_arguments {
     @warnings = map { _display_message( $_, $display_paths ) } @warnings;
 
     my %meta = ( conversion => $conversion );
+    if ($report) {
+        $meta{conversionReport} = $report;
+        push @$artifacts, _json_artifact( 'conversion-report', 'conversion-report.json',
+            'application/json', 'json', $report ) unless $delivery->{directory};
+    }
     $meta{terminologyAudit} = _public_audit_review($audit_review)
       if $audit_review;
+    _report_details( \%meta, $report, $audit_review, \%examples ) if $delivery->{native} && $report;
 
     return {
         ok        => JSON::XS::true,
@@ -474,6 +486,26 @@ sub _execute_arguments {
         warnings  => \@warnings,
         meta      => \%meta,
     };
+}
+
+# The report and audit are sorted independently. Join the original check
+# references before serialization, never by label, participant or row number.
+sub _report_details {
+    my ( $meta, $report, $review, $examples ) = @_;
+    my %decisions;
+    for my $link ( @{ $review->{report_checks} || [] } ) {
+        my $item = $decisions{refaddr($link->{check})} ||= {};
+        $item->{conceptId} //= $link->{concept_id} if defined $link->{concept_id};
+        push @{ $item->{decisions} }, $link->{index};
+    }
+    for my $step ( @{ $report->{stages} } ) {
+        my $rows = $step->{checks};
+        for my $i ( 0 .. $#$rows ) {
+            my $key = refaddr($rows->[$i]);
+            $meta->{reportDetails}{$step->{stage}}{$i} = $decisions{$key} if $decisions{$key};
+            $meta->{reportExamples}{$step->{stage}}{$i} = $examples->{$key} if $examples->{$key};
+        }
+    }
 }
 
 sub _public_audit_review {
@@ -659,6 +691,7 @@ sub _applicable_options {
     my ( $name, $spec, $metadata ) = @_;
     my $profiles = $metadata->{http_profiles};
     my @names;
+    push @names, 'conversion_report' if $spec->{conversion_report};
     push @names, @{ $profiles->{bff_output_options} || [] }
       if $spec->{target} eq 'beacon';
     push @names, @{ $profiles->{common_options} || [] }

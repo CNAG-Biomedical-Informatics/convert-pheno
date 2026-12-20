@@ -98,7 +98,7 @@ repeated Beacon fields into OMOP row arrays such as `CONDITION_OCCURRENCE`,
 | Source field | Target field | Notes |
 | --- | --- | --- |
 | `measures[].assayCode` | `MEASUREMENT.measurement_concept_id`, `measurement_source_value`, `measurement_source_concept_id` | Resolved as an OMOP Measurement term |
-| `measures[].date` | `MEASUREMENT.measurement_date` | If empty, use the date from the `observationMoment` timestamp. If neither provides a date, `1900-01-01` marks an unknown date because OMOP requires this field. |
+| `measures[].date` | `MEASUREMENT.measurement_date` | If empty, use the date from `observationMoment`, then `timeObserved.timestamp`. If none provides a calendar date, use `1900-01-01`. |
 | `measures[].measurementValue` (scalar) | `MEASUREMENT.value_as_number` | Direct |
 | `measures[].measurementValue.quantity.value` | `MEASUREMENT.value_as_number` | Used when the measurement value is a quantity object |
 | `measures[].measurementValue.quantity.referenceRange.low` | `MEASUREMENT.range_low` | Direct |

@@ -76,6 +76,7 @@ when your backend also requires that field on individuals and biosamples.
 | **Include source provenance** | Keep or omit original source-field copies in `info`; mapped fields remain |
 | **Include datasetId in records** | Copy `beacon.datasets.defaults.id` to individuals and biosamples for backends requiring this non-standard extension; off by default |
 | **Default vital status** | PXF status used when the source has none |
+| **Conversion report** | Count records and check selected fields, terms and record relationships in each supported step |
 | **Terminology search** | Exact, mixed, or fuzzy; similarity controls appear for mixed/fuzzy |
 | **OMOP processing limit** | Limit participants in non-streaming processing and rows per table in SQL imports; `0` means unlimited |
 | **OMOP input tables** | Choose tables, or leave empty for all supported tables |
@@ -142,7 +143,7 @@ draft. **Save as...** writes a separate mapping file for reuse.
 Conversions run **asynchronously**, so you can continue using the app while a
 job processes your data. Follow its status in **Runs**, inspect earlier results,
 or queue another conversion. By default, jobs execute **one at a time**. In
-**Settings → Maximum concurrent jobs**, you can allow more conversions to run
+**Settings → Jobs → Maximum concurrent jobs**, you can allow more conversions to run
 simultaneously. Each conversion generally uses one CPU core, and running more
 jobs is limited to the detected logical CPU count (up to 16). Running more
 jobs also needs more memory; this setting does not reserve CPU cores.
@@ -150,7 +151,8 @@ Lowering the limit lets active jobs finish before starting more queued work.
 **Keep the app open** until your jobs finish.
 :::
 
-Each run writes to its own folder.
+Each run writes to its own folder. Choose **Settings → Project output folder**
+to change where this project's next runs are saved. Existing files stay in place.
 
 Use a run's three-dot menu to cancel it, **Delete from history** (keep files),
 or **Delete run and output files**. The **Runs** menu offers bulk deletion.
@@ -164,11 +166,79 @@ lookup in the installed OHDSI database.
 
 **Compare** shows run settings, output filenames, and audit counts, not
 record-by-record differences. Resize or collapse the left navigation as needed;
-choose light/dark themes in **Settings**.
+choose **Light**, **Dark** or **System** in **Settings → Appearance**.
+
+## Data flow
+
+Open **Data flow** and expand the matching number under **Conversion steps**.
+For example, CSV to OMOP uses Beacon v2 (BFF) as its **internal target**.
+This intermediate step runs in memory. No BFF file is written.
+
+The drawing shows how records are grouped. CSV and REDCap produce one Beacon
+individual per mapped row, so two visits for one person can produce two objects.
+OMOP groups events by `person_id` unless you enable [streaming](omop-cdm#memory-and-streaming).
+
+Open a completed run from **Runs**, then select **Data flow** to see its counts.
+For steps with a report, **View report** takes you to the corresponding checks.
+
+## Conversion report
+
+Open **Report** after a conversion to OMOP-CDM or Phenopackets, or after converting CSV,
+REDCap, CDISC-ODM, OMOP or openEHR to Beacon. Each step has its own summary.
+Start with **Review** rows. They flag skipped entries, default values or terms
+to check. **Info** explains what the conversion did. Try **openEHR to OMOP-CDM**:
+
+1. **openEHR to Beacon** groups four compositions into one individual.
+   Open **Records → Skipped entries** to see which entries lacked a required
+   value or had no event mapping.
+2. In **Beacon to OMOP**, open **Records → Excluded by rule**. Four of the
+   seven findings were marked absent, so only three became `OBSERVATION` rows.
+
+![Desktop report summarizing both steps of the openEHR to OMOP example](../static/img/desktop-conversion-report.png)
+
+| View | What to look for |
+| --- | --- |
+| **Records** | How many entries were read, written, excluded by a rule or skipped. **Partial results** lists any OMOP tables or individuals cut short by a processing limit. |
+| **Fields** | Select **Defaulted** to see where a placeholder was used. **Source only** means a value survives in the original data attached to the record but has no separate Beacon field. |
+| **Terminology** | How often a lookup succeeded. Repeated terms count each time. Terms assigned directly in a mapping file don't count as lookups. |
+| **Person IDs / People and visits** | Three measurements for one person count as three person ID checks. Visit IDs are checked separately. |
+| **Visit information** | When converting Beacon to Phenopackets, this row appears only for entries with `_visit`. It counts omitted visit links, not distinct visits. |
+
+In **Fields**, compare the values below each field name. The measurement
+timestamp `2014-02-05T12:54:54` became `2014-02-05` (**Transformed**).
+The missing onset date became `1900-01-01` (**Defaulted**).
+
+<details>
+<summary>See the input and output values in Fields</summary>
+
+![Source values and corresponding OMOP columns in the synthetic example](../static/img/desktop-report-fields.png)
+
+</details>
+
+Built-in examples show these values automatically. For your own files, select
+**Configure output → Keep field examples in Report** before running.
+Desktop keeps one example per check where available (up to 200 per run)
+in local run history. **Examples can include patient identifiers.**
+
+In the example, **2 of 16** term occurrences matched a standard OMOP concept.
+Open **Terminology → Unresolved** in the second step. With **Create terminology
+audit** enabled, select **Review term** beside a source label to see the lookup.
+**Back to report** returns to the same row and filter.
+
+Repeated terms share a row. **Count** shows how often the term occurred.
+If the preview shows only one example for a group, open **Terminology Review →
+Save full Excel report** for every lookup.
+
+**Conversion report** is on by default in **Advanced options**.
+`conversion-report.json` contains counts and field names, not patient values.
+The report checks selected fields. Use it to [review your mapping](development-validation#reviewing-a-mapping)
+against a few known records, not as proof that the mapping is correct.
 
 ## OHDSI terminology database
 
-In **Resources**, choose the resource folder, then **Download and install**.
+In **Resources**, check **Resource folder**. To use another location, expand
+it and select **Change folder...**. Under **Athena OHDSI vocabulary**, select
+**Download and install**.
 The app downloads, verifies, and installs `ohdsi.db`. Keep it open until finished.
 Already have the file? Use **Install from file**.
 

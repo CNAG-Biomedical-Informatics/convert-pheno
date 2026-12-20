@@ -26,7 +26,7 @@ options and input constraints.
 | [i2b2](#i2b2-input-bff-output) | BFF, PXF, OMOP-CDM | Exported star-schema tables, directory, or ZIP |
 | [OMOP-CDM](#omop-cdm-input-bff-output) | BFF, PXF | CSV/TSV files, directory, ZIP, or SQL dump |
 | [OpenClinica ODM](#openclinica-odm-input) | BFF, PXF, OMOP-CDM | Mapping file; metadata embedded in Snapshot ODM |
-| [openEHR](#openehr-input-bff-output) | BFF, PXF | Canonical JSON or YAML compositions |
+| [openEHR](#openehr-input-bff-output) | BFF, PXF, OMOP-CDM | Canonical JSON or YAML compositions |
 | [PCORnet CDM](#pcornet-input-bff-output) | BFF, PXF, OMOP-CDM | Exported tables, directory, or ZIP |
 | [Phenopackets v2 / PXF](#pxf-input-bff-output) | BFF, OMOP-CDM | Phenopacket JSON or YAML |
 | [REDCap](#redcap-input-bff-output) | BFF, PXF, OMOP-CDM | Data export, dictionary, and mapping file |
@@ -237,7 +237,8 @@ convert-pheno \
   -obff individuals.json
 ```
 
-See [openEHR](openehr).
+For PXF use `-opxf phenopackets.json`. For OMOP CSV tables, see
+[openEHR to OMOP](openehr#omop-output).
 
 ### i2b2 {#i2b2-input-bff-output}
 

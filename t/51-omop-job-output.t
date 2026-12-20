@@ -15,6 +15,7 @@ for my $method (qw(omop2bff omop2pxf)) {
     delete $request->{conversion};
     $request->{options}={test=>JSON::XS::true};
     $request->{options}{stream}=JSON::XS::false if $method eq 'omop2bff';
+    $request->{options}{conversion_report}=JSON::XS::true if $method eq 'omop2bff';
     $request->{output}=$method eq 'omop2bff' ? {entities=>['individuals']} : {};
     my $expected=execute($method,$request);
     my $job=$jobs->submit({conversion=>$method,%$request});
@@ -25,6 +26,11 @@ for my $method (qw(omop2bff omop2pxf)) {
     }
     my $status=$jobs->status($job->{id});
     is($status->{status},'completed',"$method JSON job completes") or diag explain $status;
+    if ($method eq 'omop2bff') {
+        ok($status->{result}{meta}{conversionReport}{stages}[0]{records}[0], 'completed job has conversion statistics');
+        is_deeply($status->{result}{meta}{conversionReport},$expected->{meta}{conversionReport},
+            'Desktop and in-memory API get identical aggregate checks');
+    }
     for my $entry (@{$expected->{artifacts}}) {
         my ($file)=$jobs->artifact($job->{id},$entry->{id});
         ok(-s $file,"$method output file is nonempty");

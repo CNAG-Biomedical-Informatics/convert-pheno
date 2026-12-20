@@ -1,33 +1,35 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import * as api from './api'
 import { openExternal, revealRun, selectPaths, connection, confirmAction, saveMappingCopy, installOhdsi, downloadOhdsi, cancelOhdsiDownload, resourceDirectory, chooseResourceDirectory, projectFile, finishQuit, type DownloadProgress } from './desktop'
 import DataView, { type Inspection } from './components/DataView'
-import DataTable from './components/DataTable'
+import { fileSize as size } from './downloads'
+import ConversionReport from './components/ConversionReport'
+import RunComparison from './components/RunComparison'
+import DataFlow from './components/DataFlow'
 import TerminologyReview from './components/TerminologyReview'
 import { TerminologyPane, type TermSearchRequest } from './components/TermSearch'
 import InspectorSearch from './components/InspectorSearch'
-import PaneHeader from './components/PaneHeader'
+import Resources from './components/Resources'
 import ConceptDetails from './components/ConceptDetails'
 import About from './components/About'
 import { Sources, RunFilter, RunsTitle, RunSummary } from './components/WorkspaceTree'
 import RunActions from './components/RunActions'
 import CopyButton from './components/CopyButton'
 import ConversionPanel from './components/ConversionPanel'
-import JobSettings from './components/JobSettings'
+import UserSettings from './components/UserSettings'
 const MappingEditor = lazy(() => import('./components/MappingEditor'))
-import type { Artifact, Conversion, Draft, FileHandle, Job, Preview, Resource } from './types'
-import { readSettings, saveSettings, type ThemeChoice } from './settings'
+import type { Artifact, Conversion, Draft, FileHandle, Job, Preview, Resource, ReviewScope } from './types'
+import { readSettings, saveSettings } from './settings'
 import { isTauri } from '@tauri-apps/api/core'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { listen } from '@tauri-apps/api/event'
-import { FolderOpen, FileText, Save, Square, Database, Search, Settings as SettingsIcon, BookOpen, GitFork, ArrowRightLeft, PanelLeftClose, PanelLeftOpen, Trash2, RotateCcw, LoaderCircle, Download, X, Pencil, ClipboardPaste, Eye, GitBranch, TriangleAlert, ListChecks, Files } from 'lucide-react'
+import { FolderOpen, FileText, Save, Square, Database, Search, Settings as SettingsIcon, BookOpen, GitFork, Columns2, ArrowRightLeft, PanelLeftClose, PanelLeftOpen, Trash2, RotateCcw, LoaderCircle, X, Pencil, ClipboardPaste, Eye, GitBranch, TriangleAlert, ListChecks, Files, ChartColumn } from 'lucide-react'
 
-type Tab = 'Input' | 'Conversion' | 'Mapping' | 'Outputs' | 'Terminology Review' | 'Warnings' | 'Compare'
-const tabIcons = { Input: FileText, Conversion: ArrowRightLeft, Mapping: GitBranch, Outputs: Files, 'Terminology Review': ListChecks, Warnings: TriangleAlert, Compare: GitFork }
+type Tab = 'Data flow' | 'Input' | 'Conversion' | 'Mapping' | 'Outputs' | 'Report' | 'Terminology Review' | 'Warnings' | 'Compare'
+const tabIcons = { 'Data flow': GitFork, Input: FileText, Conversion: ArrowRightLeft, Mapping: GitBranch, Outputs: Files, Report: ChartColumn, 'Terminology Review': ListChecks, Warnings: TriangleAlert, Compare: Columns2 }
 type MissingSource = { role: string; path: string; directory: boolean; index?: number }
 type Project = { file: FileHandle; settings: Draft; files: Record<string, FileHandle[]>; jsonInput?: string; mapping?: string; mappingDirty?: boolean; destination?: FileHandle; missing: MissingSource[]; runs: string[] }
 const busy = (job: Job) => ['queued', 'running', 'cancelling'].includes(job.status)
-const size = (bytes: number) => bytes >= 1073741824 ? `${(bytes / 1073741824).toFixed(1)} GiB` : bytes > 1048576 ? `${(bytes / 1048576).toFixed(1)} MiB` : `${Math.ceil(bytes / 1024)} KiB`
 const DEFAULT: Draft = { conversion: '', options: {}, output: {} }
 
 export default function App() {
@@ -50,7 +52,10 @@ export default function App() {
   const [resourceChanging, setResourceChanging] = useState(false)
   const [downloadProgress, setDownloadProgress] = useState<DownloadProgress>()
   const [downloadCancelling, setDownloadCancelling] = useState(false)
-  const [tab, setTab] = useState<Tab>('Conversion')
+  const [{tab, scope, runFlow, reportStage}, navigate] = useState<{tab: Tab; runFlow?: boolean; reportStage?:string; scope?: ReviewScope | 'all'}>({tab:'Conversion'})
+  const setTab = (next: Tab, scope?: ReviewScope | 'all') => navigate({tab:next, scope})
+  const workspace = useRef<HTMLDivElement>(null)
+  const reportScroll = useRef(0)
   const [aboutOpen, setAboutOpen] = useState(false)
   const [section, setSection] = useState<'workspace' | 'resources' | 'settings' | 'terminology'>('workspace')
   const [lookup, setLookup] = useState<{id:number; request?:TermSearchRequest; backTo?:string}>({id:0})
@@ -87,6 +92,10 @@ export default function App() {
   }
   async function inspectOutput(runId: string, id: string) {
     const selected = jobs.find((item) => item.id === runId)
+    if (id === 'conversion-report' && selected?.result?.meta.conversionReport?.stages.length) {
+      setSelectedJob(runId); setTab('Report'); setSection('workspace')
+      return
+    }
     if (['term-audit', 'term-audit-tsv'].includes(id) && selected?.result?.meta.terminologyAudit) {
       setSelectedJob(runId); setTab('Terminology Review'); setSection('workspace')
       return
@@ -130,7 +139,7 @@ export default function App() {
   const [inspection, setInspection] = useState<Inspection>()
   const [selectedJob, setSelectedJob] = useState('')
   const [selectedOutput, setSelectedOutput] = useState('')
-  const [comparison, setComparison] = useState('')
+  const [comparison, setComparison] = useState<{reference:string; selected:string}>()
   const [mapping, setMapping] = useState('')
   const [mappingDirty, setMappingDirty] = useState(false)
   const mappingEpoch = useRef(0)
@@ -160,7 +169,10 @@ export default function App() {
   // An example can turn auditing on, but must not silently enable it for
   // a replacement file. An explicit choice or a saved project takes priority.
   const [exampleInput, setExampleInput] = useState<{autoAudit:boolean}>()
+  // Permission to keep field values belongs to this run, not the project.
+  const [reportExamples, setReportExamples] = useState(false)
   function useOwnInput() {
+    setReportExamples(false)
     setExampleInput(undefined)
     if (!exampleInput?.autoAudit) return
     setDraft(current => current.options.term_audit === 'xlsx'
@@ -188,24 +200,38 @@ export default function App() {
   const tableSource = route && ['csv', 'redcap'].includes(route.source.id) ? files.source?.[0] : undefined
   const sampleRoute = tableSource && routes.find(item=>item.source.id===route?.source.id && item.target.id==='beacon')
   const sampleOptions = sampleRoute && Object.fromEntries(sampleRoute.options
-    .filter(option=>option.name!=='term_audit' && Object.hasOwn(draft.options,option.name))
+    .filter(option=>!['term_audit','conversion_report'].includes(option.name) && Object.hasOwn(draft.options,option.name))
     .map(option=>[option.name,draft.options[option.name]]))
   const sourceSelected = sourcePreview && files.source?.some(file => file.id === sourcePreview.file.id)
   const separator = typeof draft.options.separator === 'string' ? draft.options.separator : undefined
   useEffect(() => { if (tab !== 'Mapping') setMappingField(undefined) }, [tab])
   const job = jobs.find((item) => item.id === selectedJob)
   const jobRoute = routes.find((item) => item.id === job?.conversion)
-  const other = jobs.find((item) => item.id === comparison)
   const outputs = job?.result?.artifacts || []
-  const browsingRun = section === 'workspace' && ['Outputs', 'Terminology Review', 'Warnings', 'Compare'].includes(tab) && Boolean(job)
+  const report = job?.result?.meta.conversionReport
+  const audit = job?.result?.meta.terminologyAudit
+  useLayoutEffect(() => {
+    if (tab !== 'Report' && tab !== 'Terminology Review') reportScroll.current = 0
+    if (workspace.current) workspace.current.scrollTop = tab === 'Report' ? reportScroll.current : 0
+    if (tab === 'Report' && reportStage) {
+      const stage = Array.from(workspace.current?.querySelectorAll<HTMLElement>('[data-stage]') ?? [])
+        .find(node => node.dataset.stage === reportStage)
+      stage?.scrollIntoView?.({block:'start'})
+    }
+  }, [tab, job?.id, reportStage])
+  const reportFile = outputs.find(file => file.id === 'conversion-report')
+  const browsingRun = section === 'workspace' && ((tab === 'Data flow' && runFlow) || ['Outputs', 'Report', 'Terminology Review', 'Warnings', 'Compare'].includes(tab)) && Boolean(job)
   const displayedRoute = browsingRun ? jobRoute : route
-  const tabs: Tab[] = ['Conversion', 'Input']
+  const flowRequest = browsingRun && job ? job : draft
+  const tabs: Tab[] = ['Conversion', 'Data flow', 'Input']
   if (route?.input.files.some((file) => file.name === 'mapping')) tabs.push('Mapping')
   tabs.push('Outputs')
+  if (report?.stages.length) tabs.push('Report')
   if (job?.result?.meta.terminologyAudit) tabs.push('Terminology Review')
   if (job?.result?.warnings.length) tabs.push('Warnings')
   if (job && jobs.length > 1) tabs.push('Compare')
-  const firstPreview = outputs.find((file) => ['json', 'jsonld', 'csv', 'tsv'].includes(file.kind) && !file.id.startsWith('term-audit'))
+  const firstPreview = outputs.find((file) => ['json', 'jsonld', 'csv', 'tsv'].includes(file.kind) &&
+    !file.id.startsWith('term-audit') && file !== reportFile)
   useEffect(() => {
     if (!tabs.includes(tab)) setTab(['Mapping', 'Input', 'Conversion'].includes(tab) ? 'Conversion' : 'Outputs')
   }, [tab, tabs.join('|')])
@@ -237,9 +263,11 @@ export default function App() {
   const run = async (action: () => Promise<void>) => { setError(''); setMessage(''); try { await action() } catch (reason) { setError((reason as Error).message) } }
   function selectRoute(next: Conversion, retainInputs = false) {
     stopExample()
+    if (!retainInputs || !exampleInput) setReportExamples(false)
     setMessage(''); setError('')
     mappingEpoch.current++
     const options: Draft['options'] = Object.fromEntries(next.options.filter(item => item.default !== undefined).map(item => [item.name, item.default]))
+    if (next.options.some(item => item.name === 'conversion_report')) options.conversion_report = true
     if (retainInputs) {
       // The registry defines file roles by source. Metadata can be specific to the target.
       const supported = new Set(next.input.files.map(file => file.name))
@@ -280,10 +308,19 @@ export default function App() {
     return () => { alive = false; window.clearInterval(timer) }
   }, [hasActiveJobs])
 
+  function chooseOutputFolder(reset: boolean) {
+    void run(async () => {
+      const selected = reset ? undefined : (await selectPaths(true))[0]
+      if (!reset && !selected) return
+      setDestination(selected)
+      setMissingSources(current => current.filter(item => item.role !== 'destination'))
+    })
+  }
   async function choose(role: string, directory = false, multiple = false) {
     const selected = await selectPaths(directory, multiple)
     if (!selected.length) return
     stopExample()
+    setReportExamples(false)
     const epoch = ++mappingEpoch.current
     setFiles((current) => ({ ...current, [role]: selected }))
     setMissingSources((current) => current.filter((item) => item.role !== role))
@@ -317,7 +354,9 @@ export default function App() {
         selected.source = await api.uploadFiles([new File([jsonInput], 'input.json', {type: 'application/json'})])
       }
       const input = jsonInput.trim() && !hasAuxiliaryFiles ? { data: JSON.parse(jsonInput) } : { files: Object.fromEntries(Object.entries(selected).map(([key, value]) => [key, value.map((item) => item.id)])) }
-      const created = await api.submitJob({ ...draft, input, ...(destination ? { destination: destination.id } : {}) })
+      const created = await api.submitJob({ ...draft, input, ...(destination ? { destination: destination.id } : {}),
+        ...(draft.options.conversion_report && reportExamples ? {reportExamples:true} : {}) })
+      if (!exampleInput) setReportExamples(false)
       setProjectRuns((current) => [...current, created.id])
       setJobs((current) => [created, ...current]); setSelectedJob(created.id); setSelectedOutput(''); setTab('Outputs'); resetPreviews()
     } finally { setSubmitting(false) }
@@ -401,6 +440,7 @@ export default function App() {
       setMapping(text); setMappingDirty(false); setPasteInput(false)
       setMissingSources(current => current.filter(item => item.role === 'destination'))
       setExampleInput({autoAudit:true})
+      setReportExamples(true)
       const audit = route.options.some(option=>option.name==='term_audit')
       setDraft(current => ({...current, options: {...current.options, ...(uploads ? data.options : {}),
         ...(audit ? {term_audit:'xlsx'} : {})}}))
@@ -434,6 +474,7 @@ export default function App() {
     mappingEpoch.current++
     stopExample()
     setExampleInput(undefined)
+    setReportExamples(false)
     setLookup(current=>({id:current.id+1}))
     setDraft(saved.settings); setFiles(saved.files); setJsonInput(saved.jsonInput || ''); setMapping(saved.mapping || '')
     setMappingDirty(!!saved.mappingDirty); setDestination(saved.destination); setProjectRuns(saved.runs)
@@ -450,7 +491,7 @@ export default function App() {
   async function locateSource(missing: MissingSource) {
     const [file] = await selectPaths(missing.directory)
     if (!file) return
-    if (missing.role !== 'destination') mappingEpoch.current++
+    if (missing.role !== 'destination') { mappingEpoch.current++; setReportExamples(false) }
     if (missing.role === 'destination') setDestination(file)
     else setFiles((current) => {
       const items = [...(current[missing.role] || [])]
@@ -556,7 +597,6 @@ export default function App() {
     <header className="desktop-titlebar desktop-toolbar">
       <img src="/convert-pheno-toolbar.svg" alt="" /><strong>Convert-Pheno</strong>
       <button aria-label={settings.explorer ? 'Collapse left navigation' : 'Expand left navigation'} title={settings.explorer ? 'Collapse left navigation' : 'Expand left navigation'} aria-expanded={settings.explorer} aria-controls="workspace-navigation" onClick={() => setSettings((value) => ({ ...value, explorer: !value.explorer }))}>{settings.explorer ? <PanelLeftClose aria-hidden="true" /> : <PanelLeftOpen aria-hidden="true" />}</button>
-      <button onClick={() => { setSection('workspace'); setTab('Conversion') }}><ArrowRightLeft aria-hidden="true" />Conversion</button>
       {displayedRoute ? <div className="route-badges" aria-label="Conversion formats"><span className={`format-label format-${displayedRoute.source.id}`}>{displayedRoute.source.label}</span><span aria-hidden="true">→</span><span className={`format-label format-${displayedRoute.target.id}`}>{displayedRoute.target.label}</span>{browsingRun && job && <span className="run-context">Run {job.id.slice(0, 6)} · {new Date(job.created * 1000).toLocaleString()}</span>}</div>
         : <span className="route-title">{browsingRun ? job?.conversion : 'Connecting to the conversion engine'}</span>}
       {job && busy(job) && <button disabled={Boolean(pendingAction)} onClick={() => void run(() => cancelRun(job))}><Square aria-hidden="true" />Cancel selected run</button>}
@@ -635,43 +675,30 @@ export default function App() {
         {error && <div className="desktop-alert" role="alert">{error}<button aria-label="Dismiss error" title="Dismiss error" onClick={()=>setError('')}><X aria-hidden="true" /></button></div>}
         {message && <div className="desktop-message" role="status">{message}<button aria-label="Dismiss message" title="Dismiss message" onClick={()=>setMessage('')}><X aria-hidden="true" /></button></div>}
         <TerminologyPane key={lookup.id} request={lookup.request} backTo={lookup.backTo} active={section==='terminology'} onClose={closePane}/>
-        {section === 'resources' ? <section className="settings-pane resources-pane"><PaneHeader title="Terminology resources" onClose={closePane}/><p>Small terminology databases are included with Convert-Pheno. Install OHDSI separately only for routes that use the OMOP vocabulary.</p>
-          <section className="external-resource" aria-labelledby="ohdsi-resource"><div className="resource-heading"><div><span className="eyebrow">Optional database</span><h2 id="ohdsi-resource">Athena OHDSI vocabulary</h2></div><span className={`resource-status ${ohdsi?.installed ? 'installed' : 'missing'}`}>{ohdsi?.installed ? 'Installed' : 'Not installed'}</span></div>
-            <dl><div><dt>Content version</dt><dd>{ohdsi?.contentVersion || 'Current supported bundle'}</dd></div><div><dt>Download size</dt><dd>{ohdsi?.byteSize ? size(ohdsi.byteSize) : 'About 3.2 GB'}</dd></div></dl>
-            <p>Download and install the database here, or select a copy you already have.</p>
-            <p>Resource folder: <code className="resource-path">{resourcePath || 'Loading...'}</code></p>
-            <button disabled={resourceInstalling || resourceChanging || hasActiveJobs} onClick={() => void run(changeResourceFolder)}><FolderOpen aria-hidden="true" />{resourceChanging ? 'Changing folder...' : 'Change folder...'}</button>
-            <p className="resource-note">Existing files are not moved. Folder changes are available when downloads and conversions have finished.</p>
-            <div className="resource-actions">
-              <button className="primary" disabled={resourceInstalling || resourceChanging} onClick={() => void run(() => installOhdsiResource(true))}><Download aria-hidden="true" />{ohdsi?.installed ? 'Download and reinstall' : 'Download and install'}</button>
-              <button disabled={resourceInstalling || resourceChanging} onClick={() => void run(() => installOhdsiResource())}><Database aria-hidden="true" />Install from file...</button>
-              {downloadProgress && <button disabled={downloadCancelling} onClick={() => { setDownloadCancelling(true); void run(cancelOhdsiDownload) }}><Square aria-hidden="true" />{downloadCancelling ? 'Cancelling...' : 'Cancel download'}</button>}
-            </div>
-            {downloadProgress && <div><progress aria-label="OHDSI download progress" value={downloadProgress.completedBytes} max={downloadProgress.totalBytes || 1} /><p>{size(downloadProgress.completedBytes)} / {size(downloadProgress.totalBytes)} downloaded</p></div>}
-            <p className="resource-note" role="status" aria-live="polite">{resourceInstalling ? (downloadProgress ? 'Downloading and checking the database. Keep Convert-Pheno open until installation finishes.' : 'Verifying and installing the selected database...') : 'The file size and SHA-256 checksum are checked before installation. The database is stored outside the application bundle.'}</p>
-          </section>
-          <details className="bundled-resources"><summary>Included terminology databases ({bundledResources.length})</summary><DataTable label="Included databases" rows={bundledResources}
-            columns={[{label:'Resource',value:item=>item.id},{label:'Version',value:item=>item.contentVersion},{label:'Status',value:item=>item.installed?'Included':'Unavailable'}]}
-            renderRow={item=><tr key={item.id}><td>{item.id.toUpperCase()}</td><td>{item.contentVersion}</td><td><span className={`resource-status ${item.installed ? 'installed' : 'missing'}`}>{item.installed?'Included':'Unavailable'}</span></td></tr>}/></details>
-        </section> : section === 'settings' ? <section className="settings-pane"><PaneHeader title="Settings" onClose={closePane}/>
-          <h2>Appearance</h2><div className="appearance-settings">
-            <label>Theme<select value={settings.theme} onChange={(event) => setSettings({ ...settings, theme: event.target.value as ThemeChoice })}><option value="system">Follow system</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
-            <label><input type="checkbox" checked={settings.explorer} onChange={(event) => setSettings({ ...settings, explorer: event.target.checked })} />Show workspace explorer</label>
-            <label><input type="checkbox" checked={settings.inspector} onChange={(event) => setSettings({ ...settings, inspector: event.target.checked })} />Show record inspector</label>
-            <label><input type="checkbox" checked={taskPanel} onChange={(event)=>setTaskPanel(event.target.checked)} />Show task panel during conversions</label>
-          </div><p>Appearance settings are remembered on this device.</p>
-          <JobSettings />
-          <p>Inputs remain unchanged. Results are written into a separate run directory.</p></section> : null}
+        {section === 'resources' ? <Resources ohdsi={ohdsi} included={bundledResources} folder={resourcePath}
+          changingFolder={resourceChanging} activeJobs={hasActiveJobs} installing={resourceInstalling}
+          progress={downloadProgress} cancelling={downloadCancelling} onClose={closePane}
+          onChangeFolder={() => void run(changeResourceFolder)}
+          onInstall={download => void run(() => installOhdsiResource(download))}
+          onCancel={() => { setDownloadCancelling(true); void run(cancelOhdsiDownload) }}/>
+          : section === 'settings' ? <UserSettings settings={settings} onChange={setSettings}
+          outputRoot={outputRoot} destination={destination} missingFolder={missingSources.find(item => item.role === 'destination')?.path}
+          onLocation={chooseOutputFolder} onClose={closePane}/> : null}
         <div className="workspace-panes" hidden={section!=='workspace'}>
-          <nav className="workspace-tabs" aria-label="Workspace views">{tabs.map((item)=>{ const Icon = tabIcons[item]; return <button key={item} aria-current={item===tab?'page':undefined} onClick={()=>{setTab(item);setMessage('')}}><Icon aria-hidden="true" />{item}{item==='Warnings'&&job?.result?.warnings.length ? ` (${job.result.warnings.length})`:''}</button> })}
+          <nav className="workspace-tabs" aria-label="Workspace views">{tabs.map((item)=>{ const Icon = tabIcons[item]; return <button key={item} aria-current={item===tab?'page':undefined} onClick={()=>{if (item === 'Data flow') navigate({tab:item,runFlow:Boolean(browsingRun)}); else setTab(item);setMessage('')}}><Icon aria-hidden="true" />{item}{item==='Warnings'&&job?.result?.warnings.length ? ` (${job.result.warnings.length})`:''}</button> })}
             {(tab === 'Input' || tab === 'Mapping') && <button className="primary back-conversion" onClick={() => {setTab('Conversion');setMessage('')}}><ArrowRightLeft aria-hidden="true" />Back to conversion</button>}
           </nav>
-          <div className={`workspace-view${tab === 'Mapping' ? ' mapping-workspace' : ''}`}>
+          <div ref={workspace} className={`workspace-view${tab === 'Mapping' ? ' mapping-workspace' : ''}`}>
             {!!missingSources.length && <section aria-label="Missing project files"><h2>Missing project files</h2>{missingSources.map((item, index) => <p key={index}><code>{item.path}</code> <button onClick={() => void run(() => locateSource(item))}>Locate missing file</button></p>)}</section>}
+            {tab === 'Data flow' && displayedRoute && <DataFlow conversion={displayedRoute.id}
+              stream={flowRequest.options.stream === true}
+              entities={Array.isArray(flowRequest.output.entities) ? flowRequest.output.entities : undefined}
+              report={browsingRun ? report : undefined} onReport={stage => navigate({tab:'Report',reportStage:stage})}/>}
             {tab === 'Conversion' && route && <ConversionPanel
               routes={routes} route={route} draft={draft} files={files} destination={destination} outputRoot={outputRoot}
               hasJson={hasJson} mappingDirty={mappingDirty} blocked={blocked} submitting={submitting}
               loadingExample={loadingExample} exampleLoaded={!!exampleInput}
+              reportExamples={reportExamples} onReportExamples={setReportExamples}
               onRoute={next => void run(() => changeRoute(next))} onDraft={next=>{
                 if (exampleInput && next.options.term_audit !== draft.options.term_audit) setExampleInput({autoAudit:false})
                 setDraft(next)
@@ -680,11 +707,7 @@ export default function App() {
               onPreview={file => { if (file) void run(() => inspectSource(file)); else {resetPreviews(); setTab('Input')} }}
               onMapping={() => setTab('Mapping')} onPaste={() => { resetPreviews(); setPasteInput(true); setTab('Input') }}
               onExample={() => void run(example)} onRun={() => void run(submit)} onResources={() => menuAction.current('resources')}
-              onLocation={reset => void run(async () => {
-                if (reset) { setDestination(undefined); return }
-                const [chosen] = await selectPaths(true)
-                if (chosen) setDestination(chosen)
-              })} />}
+              onLocation={chooseOutputFolder} />}
             {tab === 'Input' && <section className="input-pane">{sourcePreview ? <>
               <div className="pane-heading"><FileText aria-hidden="true" /><h1>{sourcePreview.file.filename}</h1>
                 <button onClick={() => {resetPreviews(); setTab('Input')}}>All inputs</button>
@@ -718,7 +741,7 @@ export default function App() {
                   initialField={mappingField} source={route?.source.id} sourceHandle={tableSource?.id} separator={separator}
                   dictionaryHandle={files.dictionary?.[0]?.id} sampleOptions={sampleOptions}
                   preview={sourceSelected ? sourcePreview?.data : undefined}
-                  onChange={text => { mappingEpoch.current++; setMapping(text); setMappingDirty(true) }}
+                  onChange={text => { mappingEpoch.current++; setMapping(text); setMappingDirty(true); setReportExamples(false) }}
                   onValidate={validateMapping} onSave={saveMappingCopy}/>
               </Suspense>
             </>}
@@ -734,9 +757,32 @@ export default function App() {
                     : <p role="status">Loading output preview...</p>}
                 </> : <div className="empty-state"><FileText aria-hidden="true" /><h2>{busy(job)?'Conversion in progress':'Your converted files'}</h2><p>{busy(job)?'You can continue navigating while the engine works.':'Select a file on the left to inspect its records or save a copy.'}</p></div>}
               </div></div></>}</section>}
-            {tab === 'Terminology Review' && (job?.result?.meta.terminologyAudit ? <TerminologyReview key={job.id} onSearch={searchFromWorkspace} audit={job.result.meta.terminologyAudit} report={{...outputs.find((file)=>file.id===job.result?.meta.terminologyAudit?.reportArtifactId)!,content:'',encoding:'utf-8'} as Artifact} onHelp={() => void run(() => openExternal('https://cnag-biomedical-informatics.github.io/convert-pheno/terminology-search'))} onDownload={(file)=>void run(()=>api.downloadOutput(job.id,file.id,file.filename))}/>:<div className="empty-state"><h1>Terminology review</h1><p>Enable Create terminology audit before running a supported conversion, then select the completed run here. Auditing is optional because it adds processing time.</p></div>)}
+            {(tab === 'Report' || (tab === 'Terminology Review' && scope)) && job && report && report.stages.length > 0 &&
+              <div hidden={tab !== 'Report'}>
+                <ConversionReport key={job.id} report={report} details={job.result?.meta.reportDetails} decisions={audit?.rows}
+                  examplesFor={job.result?.meta.hasReportExamples ? job.id : undefined}
+                  routes={routeByName}
+                  onSave={reportFile ? () => void run(() => api.downloadOutput(job.id, reportFile.id, reportFile.filename)) : undefined}
+                  onReview={audit ? selection => {
+                    reportScroll.current = workspace.current?.scrollTop ?? 0
+                    setTab('Terminology Review', selection ?? 'all')
+                  } : undefined}/>
+              </div>}
+            {tab === 'Terminology Review' && job && audit && <TerminologyReview
+              key={job.id + (scope === 'all' ? ':all' : scope ? ':filtered' : '')} onSearch={searchFromWorkspace} audit={audit}
+              scope={scope} onBack={() => setTab('Report')} onClearScope={() => setTab('Terminology Review', 'all')}
+              report={{...outputs.find(file => file.id === audit.reportArtifactId)!,content:'',encoding:'utf-8'} as Artifact}
+              onHelp={() => void run(() => openExternal('https://cnag-biomedical-informatics.github.io/convert-pheno/terminology-search'))}
+              onDownload={file => void run(() => api.downloadOutput(job.id,file.id,file.filename))}/>}
             {tab === 'Warnings' && <section className="settings-pane"><h1>Conversion warnings</h1>{job?.result?.warnings.length?<ul>{job.result.warnings.map((warning,index)=><li key={index}>{warning}</li>)}</ul>:<p>No warnings are recorded for this selection.</p>}</section>}
-            {tab === 'Compare' && <section className="settings-pane"><h1>Compare runs</h1><p>Compare configuration and terminology review counts. This is not a claim of semantic equivalence.</p><select aria-label="Comparison run" value={comparison} onChange={(event)=>setComparison(event.target.value)}><option value="">Select another run</option>{jobs.filter((item)=>item.id!==selectedJob).map((item)=><option key={item.id} value={item.id}>{item.conversion} · {new Date(item.created*1000).toLocaleString()}</option>)}</select><div className="comparison">{[job,other].map((item,index)=><div key={index}><h2>{item?.conversion || 'Select a run'}</h2>{item&&<pre>{JSON.stringify({options:item.options,entities:item.output,outputs:item.result?.artifacts.map((file)=>file.filename),terminology:item.result?.meta.terminologyAudit?.counts},null,2)}</pre>}</div>)}</div></section>}
+            {tab === 'Compare' && job && <RunComparison jobs={jobs} current={job} routes={routeByName}
+              reference={comparison?.selected === job.id ? comparison.reference : undefined}
+              onChoose={(reference,selected) => {
+                setComparison({reference,selected})
+                if (selected !== job.id) {
+                  setSelectedJob(selected); setSelectedOutput(''); resetPreviews()
+                }
+              }}/>}
           </div>
         </div>
       </main>

@@ -89,6 +89,8 @@ sub map_tabular_biosamples {
 
 sub _map_individual {
     my ( $self, $participant, $mapping ) = @_;
+    local $self->{_report} = $self->{_report} && $self->{_report}->for_entity('individuals');
+    my $report = $self->{_report};
     my $individual_mapping = $mapping->{beacon}{individuals};
     my $record = blessed($participant) && $participant->can('value')
       ? $participant
@@ -105,8 +107,17 @@ sub _map_individual {
     my $id_mapping = $individual_mapping->{id};
     my $primary_key = $id_mapping->{source}{primaryKey};
     my $sex_field   = $individual_mapping->{sex}{source}{field};
-    return unless _has_value( $record->value($primary_key) );
-    return unless _has_value( $record->value($sex_field) );
+    my $rows = ($self->{method} // '') eq 'cdiscodm2bff' ? 'ODM study events' : 'Source rows';
+    for my $field ( $primary_key, $sex_field ) {
+        next if _has_value( $record->value($field) );
+        if ($report) {
+            my $key = $field eq $primary_key ? 'id' : 'sex';
+            $report->records( $rows, 'individuals', 1, 0, skipped => 1,
+                note => "Missing required value for $key" );
+            $report->check( 'field', $field, $key, 'missing', 'Required value missing, no individual written' );
+        }
+        return;
+    }
 
     my $individual_id = _join_id( $record, $id_mapping );
     my $ctx = {
@@ -130,6 +141,21 @@ sub _map_individual {
     _map_scalar_term( $individual, 'sex', $individual_mapping->{sex}, $ctx );
     _map_treatments( $individual, $individual_mapping->{treatments}, $ctx );
 
+    if ($report) {
+        $report->records( $rows, 'individuals', 1, 1 );
+        my $fields = $id_mapping->{source}{fields};
+        if (@$fields == 1) {
+            $report->copied( $fields->[0], 'id', $record->value($fields->[0]), $individual->{id} );
+        }
+        else {
+            for my $key (@$fields) {
+                my $part = $record->value($key);
+                $report->pair( 'field', $key, 'id', $part, $individual->{id}, _has_value($part)
+                    ? ( 'transformed', 'Part of a composite identifier' )
+                    : ( 'defaulted', 'Missing part of a composite identifier' ) );
+            }
+        }
+    }
     return ( $individual, $record );
 }
 
@@ -179,7 +205,7 @@ sub _map_scalar_term {
     return 1 unless ref($rule) eq 'HASH';
     return 1 unless _source_matches( $rule->{source}, $ctx->{record} );
 
-    my $term = _map_term( $rule->{target}, $rule->{source}{field}, $ctx );
+    my $term = _map_term( $rule->{target}, $rule->{source}{field}, $ctx, target => $property );
     $individual->{$property} = $term if defined $term;
     return 1;
 }
@@ -197,10 +223,10 @@ sub _map_scalar_value {
 sub _map_diseases {
     my ( $individual, $rules, $ctx ) = @_;
     for my $rule ( @{ $rules || [] } ) {
-        for my $item_ctx ( @{ _matching_contexts( $rule->{source}, $ctx ) } ) {
+        for my $item_ctx ( @{ _matching_contexts( $rule->{source}, $ctx, 'diseases' ) } ) {
             my $field  = $rule->{source}{field};
             my $target = $rule->{target};
-            my $code = _map_term( $target->{diseaseCode}, $field, $item_ctx );
+            my $code = _map_term( $target->{diseaseCode}, $field, $item_ctx, target => 'diseases.diseaseCode' );
             next unless defined $code;
 
             my $disease = {
@@ -225,7 +251,7 @@ sub _map_diseases {
             }
 
             _add_visit( $disease, $item_ctx );
-            push @{ $individual->{diseases} }, $disease;
+            _append_event( $individual, 'diseases', $disease, $item_ctx );
         }
     }
     return 1;
@@ -234,10 +260,10 @@ sub _map_diseases {
 sub _map_exposures {
     my ( $individual, $rules, $ctx ) = @_;
     for my $rule ( @{ $rules || [] } ) {
-        for my $item_ctx ( @{ _matching_contexts( $rule->{source}, $ctx ) } ) {
+        for my $item_ctx ( @{ _matching_contexts( $rule->{source}, $ctx, 'exposures' ) } ) {
             my $field  = $rule->{source}{field};
             my $target = $rule->{target};
-            my $code = _map_term( $target->{exposureCode}, $field, $item_ctx );
+            my $code = _map_term( $target->{exposureCode}, $field, $item_ctx, target => 'exposures.exposureCode' );
             next unless defined $code;
 
             my $source_value = $item_ctx->{record}->value($field);
@@ -254,7 +280,7 @@ sub _map_exposures {
                     )
                   )
                 : _clone( $DEFAULT->{age} ),
-                unit => _map_term( $target->{unit}, $field, $item_ctx ),
+                unit => _map_term( $target->{unit}, $field, $item_ctx, target => 'exposures.unit' ),
                 value => defined $value && looks_like_number($value)
                 ? dotify_and_coerce_number($value)
                 : -1,
@@ -268,7 +294,7 @@ sub _map_exposures {
             $exposure->{_info} = $field
               if _source_info_enabled( $item_ctx->{self} );
             _add_visit( $exposure, $item_ctx );
-            push @{ $individual->{exposures} }, $exposure;
+            _append_event( $individual, 'exposures', $exposure, $item_ctx );
         }
     }
     return 1;
@@ -329,10 +355,11 @@ sub _map_info {
 sub _map_procedures {
     my ( $individual, $rules, $ctx ) = @_;
     for my $rule ( @{ $rules || [] } ) {
-        for my $item_ctx ( @{ _matching_contexts( $rule->{source}, $ctx ) } ) {
+        for my $item_ctx ( @{ _matching_contexts( $rule->{source}, $ctx, 'interventionsOrProcedures' ) } ) {
             my $field  = $rule->{source}{field};
             my $target = $rule->{target};
-            my $code = _map_term( $target->{procedureCode}, $field, $item_ctx );
+            my $code = _map_term( $target->{procedureCode}, $field, $item_ctx,
+                target => 'interventionsOrProcedures.procedureCode' );
             next unless defined $code;
 
             my $procedure = {
@@ -345,7 +372,7 @@ sub _map_procedures {
                   )
                 : _clone( $DEFAULT->{age} ),
                 bodySite => exists $target->{bodySite}
-                ? _map_term( $target->{bodySite}, $field, $item_ctx )
+                ? _map_term( $target->{bodySite}, $field, $item_ctx, target => 'interventionsOrProcedures.bodySite' )
                 : _clone( $DEFAULT->{ontology_term} ),
                 dateOfProcedure => _mapped_date(
                     $target->{dateOfProcedure}, $field, $item_ctx
@@ -354,7 +381,7 @@ sub _map_procedures {
             $procedure->{_info} = $field
               if _source_info_enabled( $item_ctx->{self} );
             _add_visit( $procedure, $item_ctx );
-            push @{ $individual->{interventionsOrProcedures} }, $procedure;
+            _append_event( $individual, 'interventionsOrProcedures', $procedure, $item_ctx );
         }
     }
     return 1;
@@ -363,16 +390,17 @@ sub _map_procedures {
 sub _map_measures {
     my ( $individual, $rules, $ctx ) = @_;
     for my $rule ( @{ $rules || [] } ) {
-        for my $item_ctx ( @{ _matching_contexts( $rule->{source}, $ctx ) } ) {
+        for my $item_ctx ( @{ _matching_contexts( $rule->{source}, $ctx, 'measures' ) } ) {
             my $measure = _map_measure_rule( $rule, $item_ctx );
-            push @{ $individual->{measures} }, $measure if defined $measure;
+            _append_event( $individual, 'measures', $measure, $item_ctx );
         }
     }
     return 1;
 }
 
 sub _map_measure_rule {
-    my ( $rule, $ctx ) = @_;
+    my ( $rule, $ctx, $path ) = @_;
+    $path //= 'measures';
     return unless _source_matches( $rule->{source}, $ctx->{record} );
     my $field  = $rule->{source}{field};
     my $target = $rule->{target};
@@ -388,6 +416,7 @@ sub _map_measure_rule {
         $quantity_rule->{unit},
         $field,
         $ctx,
+        target => "$path.measurementValue.quantity.unit",
         field_note => $field_note,
     );
     my $mapped_value = exists $quantity_rule->{value}
@@ -399,7 +428,7 @@ sub _map_measure_rule {
     );
 
     my $measure = {
-        assayCode => _map_term( $target->{assayCode}, $field, $ctx ),
+        assayCode => _map_term( $target->{assayCode}, $field, $ctx, target => "$path.assayCode" ),
         date      => $DEFAULT->{date},
         measurementValue => {
             quantity => {
@@ -410,11 +439,27 @@ sub _map_measure_rule {
         },
     };
     return unless defined $measure->{assayCode};
+    if ( my $report = $ctx->{self}{_report} ) {
+        my $rule = $quantity_rule->{value} || {};
+        my $source = exists $rule->{literal} ? 'Mapping constant' : $rule->{sourceField} // $field;
+        my $result = $measure->{measurementValue}{quantity}{value};
+        my $destination = "$path.measurementValue.quantity.value";
+        if ( defined $mapped_value && defined $result && $mapped_value ne $result &&
+            looks_like_number($mapped_value) && looks_like_number($result) && $mapped_value == $result ) {
+            $report->pair( 'field', $source, $destination, $mapped_value, $result,
+                'transformed', 'Numeric format changed' );
+        }
+        else {
+            $report->copied( $source, $destination, $mapped_value, $result );
+        }
+        $report->pair( 'field', $field, "$path.date", undef, $measure->{date},
+            'defaulted', 'Measurement rule uses the default date' );
+    }
 
     if ( exists $target->{procedure} ) {
         $measure->{procedure} = {
             procedureCode => _map_term(
-                $target->{procedure}{procedureCode}, $field, $ctx
+                $target->{procedure}{procedureCode}, $field, $ctx, target => "$path.procedure.procedureCode"
             ),
         };
     }
@@ -453,10 +498,13 @@ sub _reference_range {
 sub _map_phenotypic_features {
     my ( $individual, $rules, $ctx ) = @_;
     for my $rule ( @{ $rules || [] } ) {
-        for my $item_ctx ( @{ _matching_contexts( $rule->{source}, $ctx ) } ) {
+        for my $item_ctx ( @{ _matching_contexts( $rule->{source}, $ctx, 'phenotypicFeatures' ) } ) {
             my $field = $rule->{source}{field};
             my $raw = $item_ctx->{record}->working_value($field);
-            next unless defined $raw && $raw ne q{};
+            unless ( defined $raw && $raw ne q{} ) {
+                _append_event( $individual, 'phenotypicFeatures', undef, $item_ctx );
+                next;
+            }
 
             my $feature = {
                 excluded_ori => dotify_and_coerce_number($raw),
@@ -467,6 +515,7 @@ sub _map_phenotypic_features {
                     $rule->{target}{featureType},
                     $field,
                     $item_ctx,
+                    target => 'phenotypicFeatures.featureType',
                 ),
             };
             next unless defined $feature->{featureType};
@@ -480,7 +529,7 @@ sub _map_phenotypic_features {
             }
 
             _add_visit( $feature, $item_ctx );
-            push @{ $individual->{phenotypicFeatures} }, $feature;
+            _append_event( $individual, 'phenotypicFeatures', $feature, $item_ctx );
         }
     }
     return 1;
@@ -489,10 +538,10 @@ sub _map_phenotypic_features {
 sub _map_treatments {
     my ( $individual, $rules, $ctx ) = @_;
     for my $rule ( @{ $rules || [] } ) {
-        for my $item_ctx ( @{ _matching_contexts( $rule->{source}, $ctx ) } ) {
+        for my $item_ctx ( @{ _matching_contexts( $rule->{source}, $ctx, 'treatments' ) } ) {
             my $field  = $rule->{source}{field};
             my $target = $rule->{target};
-            my $code = _map_term( $target->{treatmentCode}, $field, $item_ctx );
+            my $code = _map_term( $target->{treatmentCode}, $field, $item_ctx, target => 'treatments.treatmentCode' );
             next unless defined $code;
 
             my $treatment = {
@@ -505,7 +554,7 @@ sub _map_treatments {
             };
 
             $treatment->{routeOfAdministration} = _map_term(
-                $target->{routeOfAdministration}, $field, $item_ctx
+                $target->{routeOfAdministration}, $field, $item_ctx, target => 'treatments.routeOfAdministration'
               )
               if exists $target->{routeOfAdministration};
 
@@ -539,7 +588,7 @@ sub _map_treatments {
             }
 
             _add_visit( $treatment, $item_ctx );
-            push @{ $individual->{treatments} }, $treatment;
+            _append_event( $individual, 'treatments', $treatment, $item_ctx );
         }
     }
     return 1;
@@ -554,7 +603,8 @@ sub _map_quantity {
       ? dotify_and_coerce_number($value)
       : -1;
 
-    my $unit = _map_term( $rule->{unit}, $field, $ctx );
+    my $unit = _map_term( $rule->{unit}, $field, $ctx,
+        target => $with_range ? 'treatments.doseIntervals.quantity.unit' : 'treatments.cumulativeDose.unit' );
     my $quantity = { value => $value, unit => $unit };
     $quantity->{referenceRange} = _clone( $DEFAULT->{referenceRange} )
       if $with_range;
@@ -573,21 +623,26 @@ sub _map_biosamples {
         individual_id => $individual_id,
     };
     my @biosamples;
+    my $report = $self->{_report};
 
     for my $rule ( @{ $config->{mappings} || [] } ) {
-        for my $item_ctx ( @{ _matching_contexts( $rule->{source}, $ctx ) } ) {
+        for my $item_ctx ( @{ _matching_contexts( $rule->{source}, $ctx, 'biosamples' ) } ) {
             my $field  = $rule->{source}{field};
             my $target = $rule->{target};
             my $id = _resolve_value( $target->{id}, $field, $item_ctx );
-            next unless _has_value($id);
+            unless ( _has_value($id) ) {
+                $report->records( $field, 'biosamples', 1, 0, skipped => 1, note => 'Missing sample ID' )
+                  if $report;
+                next;
+            }
 
             my $biosample = {
                 id              => "$id",
                 biosampleStatus => _map_term(
-                    $target->{biosampleStatus}, $field, $item_ctx
+                    $target->{biosampleStatus}, $field, $item_ctx, target => 'biosamples.biosampleStatus'
                 ),
                 sampleOriginType => _map_term(
-                    $target->{sampleOriginType}, $field, $item_ctx
+                    $target->{sampleOriginType}, $field, $item_ctx, target => 'biosamples.sampleOriginType'
                 ),
             };
             $biosample->{individualId} = exists $target->{individualId}
@@ -609,7 +664,7 @@ sub _map_biosamples {
 
             for my $property (qw(sampleOriginDetail)) {
                 $biosample->{$property} = _map_term(
-                    $target->{$property}, $field, $item_ctx
+                    $target->{$property}, $field, $item_ctx, target => "biosamples.$property"
                   )
                   if exists $target->{$property};
             }
@@ -620,21 +675,18 @@ sub _map_biosamples {
                         $target->{obtentionProcedure}{procedureCode},
                         $field,
                         $item_ctx,
+                        target => 'biosamples.obtentionProcedure.procedureCode',
                     ),
                 };
             }
 
             for my $measure_rule ( @{ $target->{measurements} || [] } ) {
                 for my $measure_ctx (
-                    @{ _matching_contexts( $measure_rule->{source}, $item_ctx ) }
+                    @{ _matching_contexts( $measure_rule->{source}, $item_ctx, 'biosamples.measurements' ) }
                   )
                 {
-                    my $measure = _map_measure_rule(
-                        $measure_rule,
-                        $measure_ctx,
-                    );
-                    push @{ $biosample->{measurements} }, $measure
-                      if defined $measure;
+                    my $measure = _map_measure_rule( $measure_rule, $measure_ctx, 'biosamples.measurements' );
+                    _append_event( $biosample, 'measurements', $measure, $measure_ctx, 'biosamples.measurements' );
                 }
             }
 
@@ -656,6 +708,14 @@ sub _map_biosamples {
               if !$self->{test} && defined $self->{convertPheno};
 
             push @biosamples, $biosample;
+            if ($report) {
+                my $linked_id = $biosample->{individualId};
+                $report->records( $field, 'biosamples', 1, 1 );
+                $report->pair( 'relationship', 'individuals.id', 'biosamples.individualId', $individual_id, $linked_id,
+                    !defined $linked_id ? ('missing', 'No individual ID')
+                  : $linked_id eq $individual_id ? ('linked', 'Sample belongs to the mapped individual')
+                  : ('mismatch', 'Sample refers to a different individual') );
+            }
         }
     }
 
@@ -674,6 +734,7 @@ sub _map_term {
             {
                 self              => $ctx->{self},
                 source_field      => $source_field,
+                report_target     => $arg{target},
                 source_value      => $source_value,
                 source_label      => $source_label,
                 ontology          => $ontology,
@@ -720,6 +781,7 @@ sub _map_term {
             {
                 self              => $ctx->{self},
                 source_field      => $source_field,
+                report_target     => $arg{target},
                 source_value      => $source_value,
                 source_label      => $source_label,
                 ontology          => $ontology,
@@ -739,6 +801,7 @@ sub _map_term {
             {
                 self              => $ctx->{self},
                 source_field      => $source_field,
+                report_target     => $arg{target},
                 source_value      => $source_value,
                 source_label      => $source_label,
                 ontology          => $ontology,
@@ -771,6 +834,7 @@ sub _map_term {
             ontology => $ontology,
             self     => $ctx->{self},
             source_field => $source_field,
+            report_target => $arg{target},
             source_value => $source_value,
             source_label => $source_label,
         }
@@ -808,18 +872,46 @@ sub _source_matches {
 }
 
 sub _matching_contexts {
-    my ( $source, $ctx ) = @_;
+    my ( $source, $ctx, $target ) = @_;
     my $record = $ctx->{record};
     my $views = blessed($record) && $record->can('views_for')
       ? $record->views_for( $source->{field} )
       : [$record];
 
+    my $report = $target && $ctx->{self}{_report};
+    my $field = $source->{field};
     my @contexts;
     for my $view ( @{$views} ) {
-        next unless _source_matches( $source, $view );
-        push @contexts, { %{$ctx}, record => $view };
+        if ( _source_matches( $source, $view ) ) {
+            push @contexts, { %{$ctx}, record => $view, source_column => $field };
+        }
+        elsif ($report) {
+            my $missing = !defined $view->working_value($field);
+            $report->records( $field, $target, 1, 0,
+                ($missing ? 'skipped' : 'excluded') => 1,
+                note => $missing ? 'No source value' : 'Mapping condition not met' );
+        }
     }
     return \@contexts;
+}
+
+sub _append_event {
+    my ( $parent, $key, $item, $ctx, $target ) = @_;
+    push @{ $parent->{$key} }, $item if defined $item;
+    my $report = $ctx->{self}{_report} or return;
+    $target //= $key;
+    my $field = $ctx->{source_column};
+    $report->records( $field, $target, 1, defined $item ? 1 : 0,
+        skipped => defined $item ? 0 : 1, note => defined $item ? undef : 'No usable value' );
+    return unless defined $item;
+    if (my $visit = $ctx->{mapping}{records}{visitId}) {
+        my $column = $visit->{sourceField};
+        $report->pair( 'relationship', $column, "$target._visit.occurrence_id",
+            $ctx->{record}->value($column), ($item->{_visit} || {})->{occurrence_id},
+            defined( ($item->{_visit} || {})->{occurrence_id} )
+              ? ('linked', 'Visit ID assigned from the individual and visit')
+              : ('missing', 'No visit value') );
+    }
 }
 
 sub _add_source_provenance {

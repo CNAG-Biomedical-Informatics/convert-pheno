@@ -95,16 +95,13 @@ sub _term_audit_config {
 sub record_term_audit {
     my ($arg) = @_;
     my $self = $arg->{self};
-    return 1 unless defined $self->{term_audit_file} && length $self->{term_audit_file};
+    my $write = defined $self->{term_audit_file} && length $self->{term_audit_file};
+    my $report = $arg->{report_target} && $self->{_report};
+    return 1 unless $write || $report;
 
     my $entry = $arg->{term} || {};
-    my $config = _term_audit_config($self);
     my $lookup_column = $arg->{lookup_column} // q{};
     my $status = $arg->{match_status} // _term_match_status($entry);
-    my $effective_search_mode = $arg->{effective_search_mode}
-      // ( $lookup_column eq 'id' || $lookup_column eq 'concept_id'
-        ? 'exact'
-        : length($lookup_column) ? $config->{search} : 'not_used' );
     my $resolution = $arg->{lookup_resolution}
       // $entry->{search_resolution}
       // ( $status eq 'matched' ? 'exact' : 'fallback_na' );
@@ -113,6 +110,24 @@ sub record_term_audit {
     my $evidence = $entry->{search_evidence} || {};
     my $decision_reason = $arg->{decision_reason}
       // _term_decision_reason( $status, $resolution, $evidence );
+    my $check = $arg->{report_check};
+    if ($report) {
+        my $source = $arg->{source_field};
+        $source .= " ($arg->{ontology}.$lookup_column)" if length $lookup_column;
+        $check = $report->pair( 'terminology', $source, $arg->{report_target},
+            $arg->{source_value}, $entry,
+            $status eq 'configured' ? ('assigned', $decision_reason)
+          : !length $lookup_column ? ('unassigned', 'No assignment or query for this value')
+          : $status eq 'matched' ? ('resolved', $decision_reason)
+          : $decision_reason eq 'identifier_ambiguous' ? ('ambiguous', $decision_reason)
+          : ('unresolved', $decision_reason) );
+    }
+    return 1 unless $write;
+    my $config = _term_audit_config($self);
+    my $effective_search_mode = $arg->{effective_search_mode}
+      // ( $lookup_column eq 'id' || $lookup_column eq 'concept_id'
+        ? 'exact'
+        : length($lookup_column) ? $config->{search} : 'not_used' );
     my %retrieval_path_name = (
         exact_index => 'exact_lookup',
         strict_fts  => 'all_tokens',
@@ -160,7 +175,8 @@ sub record_term_audit {
             best_candidate_score      => $evidence->{best_candidate_score},
             score_margin              => $evidence->{score_margin},
             mapping_path              => $evidence->{mapping_path},
-        }
+        },
+        $check, $arg->{report_concept_id}
     );
 
     return 1;
@@ -209,10 +225,13 @@ sub map_ontology_term {
     # matches in generic ontology lookups, so we still short-circuit them for
     # label-like queries. Do not apply this to explicit concept_id resolution,
     # or OMOP fallback by concept_id will never reach the DB.
-    return $DEFAULT->{ontology_term}
-      if looks_like_number($query)
-      && $column ne 'concept_id'
-      && $column ne 'id';
+    if ( looks_like_number($query) && $column ne 'concept_id' && $column ne 'id' ) {
+        $self->{_report}->pair( 'terminology', $arg->{source_field}, $arg->{report_target},
+            $arg->{source_value} // $query, $DEFAULT->{ontology_term},
+            'unassigned', 'Numeric values are not searched as labels' )
+          if $arg->{report_target} && $self->{_report};
+        return $DEFAULT->{ontology_term};
+    }
 
     # 2) If already an object, assume pre‑mapped
     return $query if ref $query eq 'HASH';
@@ -244,6 +263,7 @@ sub map_ontology_term {
                 self                  => $self,
                 source_record         => $arg->{source_record},
                 source_field          => $arg->{source_field},
+                report_target         => $arg->{report_target},
                 source_value          => $arg->{source_value} // $query,
                 source_label          => $arg->{source_label} // $query,
                 lookup_query          => $query,
@@ -330,6 +350,7 @@ sub map_ontology_term {
             self                  => $self,
             source_record         => $arg->{source_record},
             source_field          => $arg->{source_field},
+            report_target         => $arg->{report_target},
             source_value          => $arg->{source_value} // $query,
             source_label          => $arg->{source_label} // $query,
             lookup_query          => $query,
@@ -897,7 +918,9 @@ sub get_metaData {
 }
 
 sub merge_omop_tables {
-    my $individuals = shift;    # Expect an arrayref of individual OMOP structures
+    my $individuals = shift;
+    # A single patient (e.g. one openEHR composition set) yields one table set.
+    $individuals = [$individuals] if ref($individuals) eq 'HASH' && exists $individuals->{PERSON};
     die "Expected an array reference" unless ref($individuals) eq 'ARRAY';
 
     my %merged;

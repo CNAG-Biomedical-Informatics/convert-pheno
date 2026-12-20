@@ -217,8 +217,12 @@ sub submit {
     my ($self, $request) = @_;
     die "The job service has stopped\n" if $self->{stopped};
     die "Request must be an object\n" unless ref($request) eq 'HASH';
-    my %allowed = map { $_ => 1 } qw(conversion input output options destination);
+    my %allowed = map { $_ => 1 } qw(conversion input output options destination reportExamples);
     die "Unknown job field\n" if grep { !$allowed{$_} } keys %$request;
+    die "reportExamples must be a boolean\n"
+      if exists $request->{reportExamples} && !JSON::XS::is_bool($request->{reportExamples});
+    die "Enable the conversion report to collect field examples\n"
+      if $request->{reportExamples} && !(ref($request->{options}) eq 'HASH' && $request->{options}{conversion_report});
     die "The conversion queue is full\n" if @{$self->{queue}} >= 16;
     my $conversion = $request->{conversion};
     my ($route) = grep { defined($conversion) && !ref($conversion) && $_->{id} eq $conversion } @{catalog()->{data}};
@@ -248,7 +252,7 @@ sub submit {
     _write($dir->child('request.json'), { conversion => $conversion, files => \%files,
         request => { (exists($input->{data}) ? (input => {data => $input->{data}}) : ()),
             options => $request->{options} || {}, output => $request->{output} || {} },
-        destination => $destination });
+        reportExamples => $request->{reportExamples}, destination => $destination });
     _write($dir->child('status.json'), $status);
     push @{$self->{queue}}, $id;
     $self->_next;
@@ -282,6 +286,7 @@ sub delete_history {
     # Hide the entry, not its directory: default output files live beside status.json.
     # Never follow an outputDirectory or source path when removing a history entry.
     $status->{deletedFromHistory} = JSON::XS::true;
+    delete $status->{result}{meta}{reportExamples} if $status->{result};
     _write($self->_directory($id)->child('status.json'), $status);
     return {id => $id, deletedFromHistory => JSON::XS::true};
 }
@@ -352,6 +357,13 @@ sub list {
             else { 0 }
         } path($self->{root})->children];
     $runs = [grep { !$_->{deletedFromHistory} } @$runs] unless $args{include_deleted};
+    # Polling the whole run list does not need copies of participant values.
+    # Only an explicit request for the individual run retrieves its examples.
+    for my $run (@$runs) {
+        next unless $run->{result};
+        my $meta = $run->{result}{meta};
+        $meta->{hasReportExamples} = JSON::XS::true if $meta && delete $meta->{reportExamples};
+    }
     my %positions;
     my $position = 0;
     $positions{$_} = ++$position for @{$self->{queue}};
@@ -629,7 +641,7 @@ sub perform {
                 }
             }
         }
-        my $delivery={directory=>"$staging",workspace=>"$staging",native=>1};
+        my $delivery={directory=>"$staging",workspace=>"$staging",native=>1,report_examples=>$job->{reportExamples}};
         my $result=exists($job->{request}{input})
           ? execute($job->{conversion},$job->{request},$delivery)
           : execute_files($job->{conversion},$job->{request},$job->{files},$delivery);

@@ -81,6 +81,12 @@ Rabbit-in-a-Hat, or Usagi.
 
 ### Output Review
 
+Open [Report](graphical-interface#conversion-report) in Desktop or add
+`--conversion-report report.json` to the CLI command for BFF, PXF or OMOP output.
+In the bundled CSV example, the `AlcoholUse` rule writes eight exposures
+from twenty rows. The other twelve do not meet the mapping condition.
+For PXF or OMOP output, the report shows the two steps separately.
+
 BFF output preserves each source row under `info.CSV_columns` by default. Use
 `--no-source-info` to omit that copy. Mapping-file routes can map biosamples
 through `beacon.biosamples.rules` and synthesize `datasets` and `cohorts`,

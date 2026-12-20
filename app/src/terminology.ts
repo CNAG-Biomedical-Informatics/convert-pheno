@@ -25,6 +25,34 @@ export function actionMetadata(action: ReviewAction) {
   return ACTIONS.find((item) => item.action === action) || ACTIONS[0]
 }
 
+export function fieldLabel(field: string) {
+  return field.replaceAll('_', ' ').replace(/^./, (character) => character.toUpperCase())
+}
+
+export function decisionReason(reason?: string) {
+  switch (reason?.replace(/^mapped_/, '')) {
+    case 'direct_mapping': return 'Assigned without a lookup'
+    case 'source_value_preserved': return 'Source value kept'
+    case 'not_searched': return 'No lookup performed'
+    case 'no_candidate': return 'No matching term'
+    case 'no_standard_concept': return 'No eligible standard concept'
+    case 'identifier_standard': return 'Exact standard concept'
+    case 'identifier_maps_to_standard': return 'Mapped to a standard concept'
+    case 'domain_label_exact': return 'Exact label match'
+    case 'identifier_ambiguous': return 'Multiple concepts share this code'
+    case 'label_ambiguous': return 'Multiple concepts share this label'
+    case 'mapping_ambiguous': return 'Multiple standard concepts'
+    case 'similarity_ambiguous': return 'Tied similarity scores'
+    case 'domain_label_similarity':
+    case 'similarity_accepted': return 'Similarity match'
+    case 'score_below_threshold': return 'Below the minimum score'
+    case 'inactive_exact_label': return 'Exact label: inactive'
+    case 'non_standard_exact_label': return 'Exact label: non-standard'
+    case 'inactive_and_non_standard_labels': return 'Exact label: inactive and non-standard'
+    default: return fieldLabel(reason || 'not recorded')
+  }
+}
+
 export function decisionSource(row: TerminologyAuditRow) {
   switch (row.match_source) {
     case 'db': return 'SQLite'

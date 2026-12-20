@@ -122,7 +122,11 @@ per requested entity; OMOP outputs have one CSV per emitted table.
 With `term_audit` enabled, `data.result.meta.terminologyAudit` contains summary
 counts and a limited preview. Download the XLSX or TSV output for the full report.
 
-Runs execute one at a time. Request errors return `401` for missing
+If `GET /api/conversions` lists `conversion_report` for your route, set
+`"options": {"conversion_report": true}`. The [mapping counts](graphical-interface#conversion-report)
+are in `data.result.meta.conversionReport` and `conversion-report.json`.
+
+Runs execute one at a time by default. Request errors return `401` for missing
 authentication, `403` for denied access, or `422` for rejected job requests.
 Failures after submission appear in the job status.
 
