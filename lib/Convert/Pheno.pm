@@ -263,11 +263,17 @@ sub bff2omop {
     my $self = shift;
     local $self->{_report} = _start_report($self);
     local $self->{_omop_source_blanks} = 0;
+    local $self->{_omop_ids} = {};
     Convert::Pheno::OMOP::Vocabulary::prepare_terminology_mapping($self);
     my $tables = merge_omop_tables( _run_primary_view($self) );
-    if ( my $count = $self->{_omop_source_blanks} ) {
-        warn "OMOP source fields left blank: $count. Values exceeded 50 characters and no source ID fit. See --term-audit for the original values.\n";
+    my @warnings;
+    if ( my $count = $self->{_omop_ids}{assigned} ) {
+        push @warnings, "New OMOP person_id values assigned: $count. Original IDs are in PERSON.person_source_value.";
     }
+    if ( my $count = $self->{_omop_source_blanks} ) {
+        push @warnings, "OMOP source fields left blank: $count. Values exceeded 50 characters and no source ID fit. See --term-audit for the original values.";
+    }
+    warn join( ' ', @warnings ) . "\n" if @warnings;
     return $tables;
 }
 
@@ -755,6 +761,8 @@ sub _run_view {
       if $self->{mapping_file} && $self->{method} =~ /^bff2/
       && $self->{method} ne 'bff2omop';
     my $input = _dispatcher_input_data($self);
+    local $self->{_omop_ids}{people} = ref($input) eq 'ARRAY' ? $input : [$input]
+      if $self->{method} eq 'bff2omop';
 
     return _with_prepared_data_cleanup(
         $self,
@@ -814,12 +822,16 @@ sub process_sqldump_stream {
 }
 
 sub omop2bff_stream_processing {
-    my ( $self, $data ) = @_;
-    return Convert::Pheno::OMOP::ToBFF::run_omop_to_bundle(
-        $self, $data, $self->{conversion_context}
-      )
-      if omop_streams_multiple_entities($self);
+    my ( $self, $data, $multiple ) = @_;
+    $multiple //= omop_streams_multiple_entities($self);
+    my $context = $self->{conversion_context};
+    return Convert::Pheno::OMOP::ToBFF::run_omop_to_bundle( $self, $data, $context )
+      if $multiple;
 
+    # Most streams emit just one individual per row. Only build a bundle
+    # when it has work to do, such as attaching the optional datasetId.
+    return Convert::Pheno::OMOP::ToBFF::map_participant( $self, $data )
+      if $context && !defined $context->options->{datasetId};
     return do_omop2bff( $self, $data );
 }
 

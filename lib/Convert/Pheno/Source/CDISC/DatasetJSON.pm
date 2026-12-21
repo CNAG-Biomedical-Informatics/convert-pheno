@@ -5,7 +5,6 @@ use warnings;
 
 use File::ShareDir::ProjectDistDir qw(dist_dir);
 use File::Spec::Functions qw(catfile);
-use JSON::Validator;
 use Storable qw(dclone);
 
 use Convert::Pheno::CDISC::DefineXML qw(
@@ -52,6 +51,7 @@ sub load {
         }
     }
 
+    require JSON::Validator;
     my $validator = JSON::Validator->new;
     $validator->schema( read_json($SCHEMA_FILE) );
     for my $index ( 0 .. $#datasets ) {

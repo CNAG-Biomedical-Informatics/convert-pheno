@@ -3,7 +3,7 @@ package Convert::Pheno::Emit::OMOP;
 use strict;
 use warnings;
 use autodie;
-use feature qw(say);
+use feature qw(say state);
 
 use Exporter 'import';
 use JSON::XS;
@@ -30,7 +30,8 @@ sub dispatcher_open_stream_out {
     my ($self) = @_;
     return unless ( $self->{method} eq 'omop2bff' && $self->{omop_cli} );
 
-    my $fh = Convert::Pheno::open_filehandle( $self->{out_file}, 'a' );
+    # JSON::XS writes UTF-8 bytes directly. Do not encode the same output again.
+    my $fh = Convert::Pheno::open_filehandle( $self->{out_file}, 'a', raw => 1 );
     say $fh "[";
     return { fh => $fh, first => 1 };
 }
@@ -38,7 +39,7 @@ sub dispatcher_open_stream_out {
 sub transform_item {
     my ( $self, $method_result, $fh_out, $is_last_item, $json ) = @_;
 
-    $json //= JSON::XS->new->canonical->pretty;
+    $json //= JSON::XS->new->canonical->pretty->utf8;
 
     my $out;
 
@@ -99,7 +100,7 @@ sub omop_stream_targets_open {
         for my $entity (@entities) {
             my $path   = _stream_output_path( $self, $entity );
             my $staged = create_staged_path($path);
-            my $fh     = Convert::Pheno::open_filehandle( $staged, 'w' );
+            my $fh     = Convert::Pheno::open_filehandle( $staged, 'w', raw => 1 );
             $targets{$entity} = {
                 fh     => $fh,
                 path   => $path,
@@ -126,7 +127,7 @@ sub omop_stream_targets_open {
 sub omop_stream_targets_write {
     my ( $self, $result ) = @_;
     my $targets = omop_stream_targets_open($self);
-    my $json    = JSON::XS->new->canonical;
+    state $json = JSON::XS->new->canonical->utf8;
     my $seen    = $self->{_omop_stream_seen} ||= {};
 
     if ( blessed($result) && $result->can('entities') ) {

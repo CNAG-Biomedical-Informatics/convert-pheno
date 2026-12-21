@@ -53,8 +53,9 @@ subtest 'Phenopacket onset timestamps and sub-year ages reach OMOP without a bir
         }],
     );
     my $tables;
-    warning_like { $tables = $convert->pxf2omop } qr/Unsupported duration format: P9M/,
-      'unsupported age is reported';
+    warnings_like { $tables = $convert->pxf2omop }
+      [ qr/Unsupported duration format: P9M/, qr/New OMOP person_id values assigned: 1\b/ ],
+      'reports both the unsupported age and the assigned person ID';
     is_deeply( [ map { $_->{observation_date} } @{ $tables->{OBSERVATION} } ],
         ['2021-02-01', '1900-01-01'], 'keeps the timestamp date and defaults only the unsupported age' );
 };

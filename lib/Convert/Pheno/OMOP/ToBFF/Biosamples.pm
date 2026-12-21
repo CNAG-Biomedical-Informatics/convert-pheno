@@ -7,6 +7,7 @@ use autodie;
 use Exporter 'import';
 use Convert::Pheno::Mapping::Shared qw(get_age_from_date_and_birthday map2ohdsi);
 use Convert::Pheno::Utils::Default qw(get_defaults);
+use Convert::Pheno::Utils::Scalar qw(as_number);
 use Convert::Pheno::Audit::OMOP qw(check_specimen);
 
 our @EXPORT_OK = qw(extract_participant_biosamples map_specimen_to_biosample);
@@ -108,7 +109,8 @@ sub map_specimen_to_biosample {
 
 sub _map_specimen_quantity_measurement {
     my ( $self, $ohdsi_dict, $specimen ) = @_;
-    return unless _has_numeric_value( $specimen->{quantity} );
+    my $quantity = as_number( $specimen->{quantity}, 'SPECIMEN.quantity' );
+    return unless defined $quantity;
 
     my $unit = _map_concept( $self, $ohdsi_dict, $specimen->{unit_concept_id} )
       || _unit_from_source_value( $specimen->{unit_source_value} )
@@ -124,7 +126,7 @@ sub _map_specimen_quantity_measurement {
         },
         measurementValue => {
             quantity => {
-                value => $specimen->{quantity} + 0,
+                value => $quantity,
                 unit  => $unit,
             },
         },
@@ -169,12 +171,6 @@ sub _has_value {
     return 0 if $value eq q{};
     return 0 if $value eq '\\N';
     return 1;
-}
-
-sub _has_numeric_value {
-    my ($value) = @_;
-    return 0 unless _has_value($value);
-    return $value =~ /\A[+-]?(?:\d+(?:\.\d*)?|\.\d+)\z/;
 }
 
 sub _unit_from_source_value {

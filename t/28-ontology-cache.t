@@ -74,6 +74,13 @@ sub cache_self {
 
     is( $first_result->{label}, 'first', 'first converter receives its lookup result' );
     is_deeply( $first_cached, $first_result, 'identical lookup reuses the object-local cache' );
+    is_deeply( [sort keys %$first_cached], [qw(id label)], 'ordinary terms omit lookup metadata' );
+    $first_cached->{label} = 'changed by caller';
+    my $metadata = map_ontology_term( {
+        self => $first, ontology => 'ncit', query => 'shared query', return_metadata => 1,
+    } );
+    is( $metadata->{label}, 'first', 'editing an emitted term does not alter the cache' );
+    is( $metadata->{match_source}, 'cache', 'a metadata request still identifies a cache hit' );
     is( $second_result->{label}, 'second', 'second converter does not reuse another converter cache' );
     is( $calls, 2, 'only identical lookups on the same converter are cached' );
 }

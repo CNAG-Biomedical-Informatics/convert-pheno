@@ -220,14 +220,14 @@ sub _collect_omop_input {
             print "$message\n"
               if $converter->{verbose} || $converter->{debug};
             $data->{$table_name} = read_csv(
-                { in => $file, sep => $converter->{sep}, self => $converter }
+                { in => $file, sep => $converter->{sep}, self => $converter, omop => 1 }
             );
         }
         elsif ( any { $_ eq $table_name } @stream_ram_memory_tables ) {
             print "$message\n"
               if $converter->{verbose} || $converter->{debug};
             $data->{$table_name} = read_csv(
-                { in => $file, sep => $converter->{sep}, self => $converter }
+                { in => $file, sep => $converter->{sep}, self => $converter, omop => 1 }
             );
         }
         else {

@@ -50,7 +50,6 @@ WriteMakefile(
          #'Test::Deep'                     => '1.204',
          #'Test::Exception'                => '0.43',
          #'Test::Warn'                     => '0.37',
-        'Data::Leaf::Walker' => '0.21',
         'Hash::Fold'         => '1.0.0',
         'JSONLD'             => '0.006',
         'Devel::Size'        => '0.84',

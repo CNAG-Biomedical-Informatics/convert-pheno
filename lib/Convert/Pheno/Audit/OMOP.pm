@@ -3,7 +3,7 @@ package Convert::Pheno::Audit::OMOP;
 use strict;
 use warnings;
 use Exporter 'import';
-use Scalar::Util qw(looks_like_number);
+use Convert::Pheno::OMOP::Definitions qw(omop_integer_id);
 use Convert::Pheno::Utils::Default qw(get_defaults);
 
 our @EXPORT_OK = qw(check_person check_event check_term check_source_value check_beacon_event
@@ -329,9 +329,9 @@ sub check_event {
         my $expected = $visit->{$id};
         next unless defined $expected && length $expected;
         my $actual = $row->{"visit_$id"};
-        my $remapped = $id eq 'occurrence_id' && !looks_like_number($expected);
+        my $remapped = $id eq 'occurrence_id' && !defined omop_integer_id($expected);
         my $ok = defined $actual && length $actual
-          && ( $remapped ? looks_like_number($actual) : $actual eq $expected );
+          && ( $remapped ? defined omop_integer_id($actual) : $actual eq $expected );
         $report->pair( 'relationship', "$field._visit.$id", "$table.visit_$id", $expected, $actual,
             !$ok ? ('lost', 'Visit ID not retained')
           : $remapped ? ('transformed', 'Assigned a numeric visit ID')

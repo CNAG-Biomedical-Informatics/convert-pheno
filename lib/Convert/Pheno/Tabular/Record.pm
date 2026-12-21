@@ -3,17 +3,19 @@ package Convert::Pheno::Tabular::Record;
 use strict;
 use warnings;
 use autodie;
-use Convert::Pheno::Mapping::Shared qw(dotify_and_coerce_number);
 use Scalar::Util qw(blessed);
 
 sub new {
     my ( $class, $arg ) = @_;
     my $raw = $arg->{raw} || {};
+    my $dict = $arg->{redcap_dict};
     my $self = {
         source      => $arg->{source},
         raw         => { %{$raw} },
         values      => { %{$raw} },
-        redcap_dict => $arg->{redcap_dict} || {},
+        redcap_dict => $dict,
+        decode_choices => lc( $arg->{source} // '' ) eq 'redcap'
+          && blessed($dict) && $dict->can('choice_label') ? 1 : 0,
     };
     return bless $self, $class;
 }
@@ -28,12 +30,9 @@ sub value {
     my $value = $self->{values}{$field};
     return undef unless defined $value;
 
-    return $value unless lc( $self->{source} // q{} ) eq 'redcap';
-    return $value unless $self->has_choice_labels($field);
-
-    my $mapped = $self->{redcap_dict}->choice_label( $field, $value );
-
-    return defined $mapped ? dotify_and_coerce_number($mapped) : $value;
+    # choice_label already checks for a missing field or choice list.
+    return $value unless $self->{decode_choices};
+    return $self->{redcap_dict}->choice_label( $field, $value ) // $value;
 }
 
 sub working_value {

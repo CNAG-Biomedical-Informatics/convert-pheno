@@ -6,7 +6,7 @@ use autodie;
 
 use Exporter 'import';
 use JSON::XS;
-use Scalar::Util qw(blessed looks_like_number);
+use Scalar::Util qw(blessed);
 use Storable qw(dclone);
 
 use Convert::Pheno::Context;
@@ -14,6 +14,7 @@ use Convert::Pheno::Mapping::Shared;
 use Convert::Pheno::Model::Bundle;
 use Convert::Pheno::Tabular::Record;
 use Convert::Pheno::Utils::Default qw(get_defaults);
+use Convert::Pheno::Utils::Scalar qw(as_number quantity_value);
 
 our @EXPORT_OK = qw(
   map_tabular_biosamples
@@ -284,9 +285,7 @@ sub _map_exposures {
                   )
                 : _clone( $DEFAULT->{age} ),
                 unit => _map_term( $target->{unit}, $field, $item_ctx, target => 'exposures.unit' ),
-                value => defined $value && looks_like_number($value)
-                ? dotify_and_coerce_number($value)
-                : -1,
+                value => as_number( $value, $field ) // $DEFAULT->{value},
                 date => exists $target->{date}
                 ? _resolve_value( $target->{date}, $field, $item_ctx )
                 : $DEFAULT->{date},
@@ -323,7 +322,7 @@ sub _map_info {
           )
         {
             $individual->{info}{objects}{ $field . '_obj' } = {
-                value => dotify_and_coerce_number($value),
+                value => $value,
                 map { $_ => $meta->{$_} } @REDCAP_META_FIELDS,
             };
         }
@@ -427,6 +426,8 @@ sub _map_measure_rule {
     my $mapped_value = exists $quantity_rule->{value}
       ? _resolve_value( $quantity_rule->{value}, $field, $ctx )
       : $value;
+    my $rule_value = $quantity_rule->{value} || {};
+    my $source = exists $rule_value->{literal} ? 'Mapping constant' : $rule_value->{sourceField} // $field;
 
     my $reference_range = _reference_range(
         $quantity_rule->{referenceRange}, $unit, $field, $ctx
@@ -439,19 +440,16 @@ sub _map_measure_rule {
         measurementValue => {
             quantity => {
                 unit           => $unit,
-                value          => dotify_and_coerce_number($mapped_value),
+                value          => quantity_value( $mapped_value, $source ),
                 referenceRange => $reference_range,
             },
         },
     };
     return unless defined $measure->{assayCode};
     if ( my $report = $ctx->{self}{_report} ) {
-        my $rule = $quantity_rule->{value} || {};
-        my $source = exists $rule->{literal} ? 'Mapping constant' : $rule->{sourceField} // $field;
         my $result = $measure->{measurementValue}{quantity}{value};
         my $destination = "$value_path.quantity.value";
-        if ( defined $mapped_value && defined $result && $mapped_value ne $result &&
-            looks_like_number($mapped_value) && looks_like_number($result) && $mapped_value == $result ) {
+        if ( defined $mapped_value && defined $result && $mapped_value ne $result ) {
             $report->pair( 'field', $source, $destination, $mapped_value, $result,
                 'transformed', 'Numeric format changed' );
         }
@@ -515,11 +513,10 @@ sub _map_phenotypic_features {
                 next;
             }
 
+            my $flag = as_number( $raw, $field );
             my $feature = {
-                excluded_ori => dotify_and_coerce_number($raw),
-                excluded => looks_like_number($raw)
-                ? ( $raw ? JSON::XS::false : JSON::XS::true )
-                : JSON::XS::false,
+                excluded_ori => $flag // $raw,
+                excluded => defined $flag && $flag == 0 ? JSON::XS::true : JSON::XS::false,
                 featureType => _map_term(
                     $rule->{target}{featureType},
                     $field,
@@ -608,9 +605,8 @@ sub _map_quantity {
     my $value = exists $rule->{value}
       ? _resolve_value( $rule->{value}, $field, $ctx )
       : $ctx->{record}->value($field);
-    $value = defined $value && looks_like_number($value)
-      ? dotify_and_coerce_number($value)
-      : -1;
+    my $source = ( $rule->{value} || {} )->{sourceField} // $field;
+    $value = as_number( $value, $source ) // $DEFAULT->{value};
 
     my $unit = _map_term( $rule->{unit}, $field, $ctx,
         target => $with_range ? 'treatments.doseIntervals.quantity.unit' : 'treatments.cumulativeDose.unit' );
@@ -983,7 +979,7 @@ sub _add_visit {
     my $value = $ctx->{record}->value( $visit->{sourceField} );
     return 1 unless defined $value;
 
-    $item->{_visit}{id} = dotify_and_coerce_number($value);
+    $item->{_visit}{id} = "$value";
     my $composite = join '.', grep { length } $ctx->{individual_id}, $value;
     $item->{_visit}{composite} = $composite;
     $item->{_visit}{occurrence_id} = allocate_surrogate_integer(

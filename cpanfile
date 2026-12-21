@@ -19,7 +19,6 @@ requires 'JSON::Validator';
 requires 'IO::Socket::SSL';
 requires 'Types::Standard';
 requires 'File::ShareDir::ProjectDistDir';
-requires 'Data::Leaf::Walker';
 requires 'Hash::Fold';
 requires 'JSONLD';
 requires 'Devel::Size';

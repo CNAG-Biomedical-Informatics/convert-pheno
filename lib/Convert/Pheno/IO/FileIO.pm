@@ -12,7 +12,8 @@ $YAML::XS::Boolean = 'JSON::PP';    # use JSON::PP::Boolean objects
 use JSON::XS;
 use IO::Compress::Gzip     qw($GzipError);
 use IO::Uncompress::Gunzip qw($GunzipError);
-use Data::Leaf::Walker;
+use Scalar::Util qw(isdual refaddr);
+use Convert::Pheno::Utils::Scalar qw(as_number);
 use Exporter 'import';
 our @EXPORT = qw(read_json read_yaml io_yaml_or_json write_json write_yaml);
 
@@ -54,24 +55,6 @@ sub _slurp_raw {
     return path($file)->slurp_raw;
 }
 
-sub _spew_text {
-    my ( $file, $text ) = @_;
-
-    if ( $file =~ /\.gz$/ ) {
-        # JSON strings produced without ->utf8 are Perl text and should be
-        # encoded exactly once at the filehandle boundary.
-        # Gzip's binmode is a no-op; its Encode option handles Perl text.
-        my $fh = IO::Compress::Gzip->new($file, Encode => 'UTF-8')
-          or die "Cannot gzip <$file>: $GzipError";
-        print {$fh} $text;
-        close $fh;
-        return 1;
-    }
-
-    path($file)->spew_utf8($text);
-    return 1;
-}
-
 sub _spew_raw {
     my ( $file, $text ) = @_;
 
@@ -104,8 +87,7 @@ sub read_yaml {
     # Do not replace the plain-file branch with slurp+Load. LoadFile and
     # Path::Tiny had stable semantics here and changing that broke fixtures
     # containing non-ASCII text.
-    traverse_yaml_data_to_coerce_numbers($data)
-      ;    # revert floatings getting stringified by YAML::XS
+    _normalize_yaml_numbers( $data, {} );
     return $data;
 }
 
@@ -141,10 +123,8 @@ sub write_json {
     my $arg       = shift;
     my $file      = $arg->{filepath};
     my $json_data = $arg->{data};
-    # Intentionally omit ->utf8 here. We want a Perl character string for
-    # plain files and let the writer encode once at the boundary.
-    my $json = JSON::XS->new->canonical->pretty->encode($json_data);
-    return _spew_text( $file, $json );
+    my $json = JSON::XS->new->canonical->pretty->utf8->encode($json_data);
+    return _spew_raw( $file, $json );
 }
 
 sub write_yaml {
@@ -156,15 +136,23 @@ sub write_yaml {
     return _spew_raw( $file, Dump($json_data) );
 }
 
-sub traverse_yaml_data_to_coerce_numbers {
-    my $data = shift;
-
-    # Traversing the data to force numbers to be numbers
-    # NB: Changing the original data structure
-    my $walker = Data::Leaf::Walker->new($data);
-    while ( my ( $key_path, $value ) = $walker->each ) {
-        $walker->store( $key_path, $value + 0 )
-          if Scalar::Util::looks_like_number $value;
+sub _normalize_yaml_numbers {
+    my ( $node, $active ) = @_;
+    # YAML::XS gives plain numbers both numeric and string flags. Quoted
+    # codes have only a string flag; JSON booleans are objects.
+    if ( !ref $node ) {
+        $_[0] = as_number( $node, 'YAML' ) if isdual($node);
+        return;
+    }
+    return unless ref($node) eq 'HASH' || ref($node) eq 'ARRAY';
+    my $address = refaddr($node);
+    die "Circular reference in YAML input.\n" if $active->{$address};
+    local $active->{$address} = 1;
+    if ( ref($node) eq 'ARRAY' ) {
+        _normalize_yaml_numbers( $_, $active ) for @$node;
+    }
+    else {
+        _normalize_yaml_numbers( $_, $active ) for values %$node;
     }
 }
 

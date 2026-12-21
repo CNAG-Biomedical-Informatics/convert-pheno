@@ -133,7 +133,7 @@ sub run_operation {
     my $stream  = $view eq 'primary'
       ? Convert::Pheno::_dispatcher_open_stream_out($self)
       : undef;
-    my $json = $stream ? JSON::XS->new->canonical->pretty : undef;
+    my $json = $stream ? JSON::XS->new->canonical->pretty->utf8 : undef;
 
     my $out_data =
       $view eq 'bundle'

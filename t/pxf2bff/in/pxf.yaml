@@ -1,6 +1,6 @@
 ---
 - diseases:
-  - excluded: !!perl/scalar:JSON::PP::Boolean 0
+  - excluded: false
     onset:
       ontologyClass:
         id: HP:0011463
@@ -210,14 +210,14 @@
       url: https://drugcentral.org/
       version: 2022-08-22
   phenotypicFeatures:
-  - excluded: !!perl/scalar:JSON::PP::Boolean 0
+  - excluded: false
     onset:
       age:
         iso8601duration: P10Y
     type:
       id: HP:0001288
       label: Gait disturbance
-  - excluded: !!perl/scalar:JSON::PP::Boolean 0
+  - excluded: false
     modifiers:
     - id: HP:0012837
       label: Generalized
@@ -227,77 +227,77 @@
     type:
       id: HP:0001324
       label: Muscle weakness
-  - excluded: !!perl/scalar:JSON::PP::Boolean 0
+  - excluded: false
     onset:
       age:
         iso8601duration: P16Y
     type:
       id: HP:0002066
       label: Gait ataxia
-  - excluded: !!perl/scalar:JSON::PP::Boolean 0
+  - excluded: false
     onset:
       age:
         iso8601duration: P16Y
     type:
       id: HP:0001308
       label: Tongue fasciculations
-  - excluded: !!perl/scalar:JSON::PP::Boolean 0
+  - excluded: false
     onset:
       age:
         iso8601duration: P16Y
     type:
       id: HP:0002080
       label: Intention tremor
-  - excluded: !!perl/scalar:JSON::PP::Boolean 0
+  - excluded: false
     onset:
       age:
         iso8601duration: P16Y
     type:
       id: HP:0002075
       label: Dysdiadochokinesis
-  - excluded: !!perl/scalar:JSON::PP::Boolean 0
+  - excluded: false
     onset:
       age:
         iso8601duration: P16Y
     type:
       id: HP:0001251
       label: Ataxia
-  - excluded: !!perl/scalar:JSON::PP::Boolean 0
+  - excluded: false
     onset:
       age:
         iso8601duration: P16Y
     type:
       id: HP:0001284
       label: Areflexia
-  - excluded: !!perl/scalar:JSON::PP::Boolean 0
+  - excluded: false
     onset:
       age:
         iso8601duration: P16Y
     type:
       id: HP:0011448
       label: Ankle clonus
-  - excluded: !!perl/scalar:JSON::PP::Boolean 0
+  - excluded: false
     onset:
       age:
         iso8601duration: P16Y
     type:
       id: HP:0003690
       label: Limb muscle weakness
-  - excluded: !!perl/scalar:JSON::PP::Boolean 1
+  - excluded: true
     onset:
       age:
         iso8601duration: P16Y
     type:
       id: HP:0003474
       label: Somatic sensory dysfunction
-  - excluded: !!perl/scalar:JSON::PP::Boolean 1
+  - excluded: true
     onset:
       age:
         iso8601duration: P16Y
     type:
       id: HP:0002599
       label: Head titubation
-  - excluded: !!perl/scalar:JSON::PP::Boolean 1
+  - excluded: true
     onset:
       age:
         iso8601duration: P16Y
@@ -385,7 +385,7 @@
         description: 'COL6A1 mutation leading to Bethlem myopathy with recurrent hematuria:
           a case report'
         id: PMID:30808312
-    excluded: !!perl/scalar:JSON::PP::Boolean 0
+    excluded: false
     onset:
       ontologyClass:
         id: HP:0003577
@@ -401,7 +401,7 @@
         description: 'COL6A1 mutation leading to Bethlem myopathy with recurrent hematuria:
           a case report'
         id: PMID:30808312
-    excluded: !!perl/scalar:JSON::PP::Boolean 0
+    excluded: false
     type:
       id: HP:0000280
       label: Coarse facial features
@@ -413,7 +413,7 @@
         description: 'COL6A1 mutation leading to Bethlem myopathy with recurrent hematuria:
           a case report'
         id: PMID:30808312
-    excluded: !!perl/scalar:JSON::PP::Boolean 0
+    excluded: false
     onset:
       ontologyClass:
         id: HP:0003577
@@ -429,7 +429,7 @@
         description: 'COL6A1 mutation leading to Bethlem myopathy with recurrent hematuria:
           a case report'
         id: PMID:30808312
-    excluded: !!perl/scalar:JSON::PP::Boolean 0
+    excluded: false
     onset:
       ontologyClass:
         id: HP:0011461
@@ -445,7 +445,7 @@
         description: 'COL6A1 mutation leading to Bethlem myopathy with recurrent hematuria:
           a case report'
         id: PMID:30808312
-    excluded: !!perl/scalar:JSON::PP::Boolean 0
+    excluded: false
     onset:
       ontologyClass:
         id: HP:0003577
@@ -461,7 +461,7 @@
         description: 'COL6A1 mutation leading to Bethlem myopathy with recurrent hematuria:
           a case report'
         id: PMID:30808312
-    excluded: !!perl/scalar:JSON::PP::Boolean 0
+    excluded: false
     onset:
       ontologyClass:
         id: HP:0003577
@@ -477,7 +477,7 @@
         description: 'COL6A1 mutation leading to Bethlem myopathy with recurrent hematuria:
           a case report'
         id: PMID:30808312
-    excluded: !!perl/scalar:JSON::PP::Boolean 0
+    excluded: false
     type:
       id: HP:0001320
       label: Cerebellar vermis hypoplasia
@@ -489,7 +489,7 @@
         description: 'COL6A1 mutation leading to Bethlem myopathy with recurrent hematuria:
           a case report'
         id: PMID:30808312
-    excluded: !!perl/scalar:JSON::PP::Boolean 0
+    excluded: false
     onset:
       ontologyClass:
         id: HP:0003593
@@ -505,7 +505,7 @@
         description: 'COL6A1 mutation leading to Bethlem myopathy with recurrent hematuria:
           a case report'
         id: PMID:30808312
-    excluded: !!perl/scalar:JSON::PP::Boolean 0
+    excluded: false
     type:
       id: HP:0002198
       label: Dilated fourth ventricle
@@ -517,7 +517,7 @@
         description: 'COL6A1 mutation leading to Bethlem myopathy with recurrent hematuria:
           a case report'
         id: PMID:30808312
-    excluded: !!perl/scalar:JSON::PP::Boolean 0
+    excluded: false
     onset:
       ontologyClass:
         id: HP:0003577
@@ -533,15 +533,15 @@
       age:
         iso8601duration: P6Y3M
 - diseases:
-  - excluded: !!perl/scalar:JSON::PP::Boolean 1
+  - excluded: true
     term:
       id: MONDO:0005015
       label: diabetes mellitus
-  - excluded: !!perl/scalar:JSON::PP::Boolean 0
+  - excluded: false
     term:
       id: MONDO:0004994
       label: cardiomyopathy
-  - excluded: !!perl/scalar:JSON::PP::Boolean 0
+  - excluded: false
     onset:
       timestamp: 2020-03-17T00:00:00Z
     term:
@@ -724,31 +724,31 @@
       url: https://ucum.org
       version: '2.1'
   phenotypicFeatures:
-  - excluded: !!perl/scalar:JSON::PP::Boolean 0
+  - excluded: false
     onset:
       timestamp: 2021-02-01T05:00:00Z
     type:
       id: HP:0001945
       label: 'Fever '
-  - excluded: !!perl/scalar:JSON::PP::Boolean 0
+  - excluded: false
     onset:
       timestamp: 2021-02-01T05:00:00Z
     type:
       id: HP:0030157
       label: Flank pain
-  - excluded: !!perl/scalar:JSON::PP::Boolean 0
+  - excluded: false
     onset:
       timestamp: 2021-02-01T05:00:00Z
     type:
       id: HP:0000790
       label: Hematuria
-  - excluded: !!perl/scalar:JSON::PP::Boolean 0
+  - excluded: false
     onset:
       timestamp: 2021-02-01T05:00:00Z
     type:
       id: HP:0012625
       label: Stage 3 chronic kidney disease
-  - excluded: !!perl/scalar:JSON::PP::Boolean 0
+  - excluded: false
     onset:
       interval:
         end: 2020-03-20T00:00:00Z
@@ -756,7 +756,7 @@
     type:
       id: HP:0003326
       label: Myalgia
-  - excluded: !!perl/scalar:JSON::PP::Boolean 0
+  - excluded: false
     onset:
       interval:
         end: 2020-03-20T00:00:00Z
@@ -764,7 +764,7 @@
     type:
       id: HP:0002014
       label: Diarrhea
-  - excluded: !!perl/scalar:JSON::PP::Boolean 0
+  - excluded: false
     onset:
       interval:
         end: 2020-03-20T00:00:00Z
@@ -772,7 +772,7 @@
     type:
       id: HP:0002094
       label: Dyspnea
-  - excluded: !!perl/scalar:JSON::PP::Boolean 0
+  - excluded: false
     onset:
       timestamp: 2020-03-20T00:00:00Z
     type:
@@ -826,7 +826,7 @@
                         value: '31785736'
                       startNumber:
                         value: '31774144'
-                  reverseComplement: !!perl/scalar:JSON::PP::Boolean 0
+                  reverseComplement: false
                 number:
                   value: '1'
     id: interpretation.id
@@ -855,14 +855,14 @@
       url: http://purl.obolibrary.org/obo/geno.owl
       version: 2022-03-05
   phenotypicFeatures:
-  - excluded: !!perl/scalar:JSON::PP::Boolean 0
+  - excluded: false
     onset:
       age:
         iso8601duration: P1Y6M
     type:
       id: HP:0031936
       label: Delayed ability to walk
-  - excluded: !!perl/scalar:JSON::PP::Boolean 0
+  - excluded: false
     onset:
       ontologyClass:
         id: HP:0011463
@@ -870,7 +870,7 @@
     type:
       id: HP:0003707
       label: Calf muscle pseudohypertrophy
-  - excluded: !!perl/scalar:JSON::PP::Boolean 0
+  - excluded: false
     onset:
       ontologyClass:
         id: HP:0011463
@@ -878,14 +878,14 @@
     type:
       id: HP:0009046
       label: Difficulty running
-  - excluded: !!perl/scalar:JSON::PP::Boolean 0
+  - excluded: false
     onset:
       age:
         iso8601duration: P10Y
     type:
       id: HP:0003458
       label: 'EMG: myopathic abnormalities'
-  - excluded: !!perl/scalar:JSON::PP::Boolean 0
+  - excluded: false
     onset:
       age:
         iso8601duration: P10Y
@@ -971,7 +971,7 @@
       reference:
         description: Xiong J, et al., 2019
         id: PMID:30855487
-    excluded: !!perl/scalar:JSON::PP::Boolean 0
+    excluded: false
     onset:
       gestationalAge:
         weeks: 40
@@ -985,7 +985,7 @@
       reference:
         description: Xiong J, et al., 2019
         id: PMID:30855487
-    excluded: !!perl/scalar:JSON::PP::Boolean 0
+    excluded: false
     onset:
       ontologyClass:
         id: HP:0003577
@@ -1000,7 +1000,7 @@
       reference:
         description: Xiong J, et al., 2019
         id: PMID:30855487
-    excluded: !!perl/scalar:JSON::PP::Boolean 0
+    excluded: false
     onset:
       gestationalAge:
         weeks: 40
@@ -1014,7 +1014,7 @@
       reference:
         description: Xiong J, et al., 2019
         id: PMID:30855487
-    excluded: !!perl/scalar:JSON::PP::Boolean 0
+    excluded: false
     onset:
       age:
         iso8601duration: P9M
@@ -1028,7 +1028,7 @@
       reference:
         description: Xiong J, et al., 2019
         id: PMID:30855487
-    excluded: !!perl/scalar:JSON::PP::Boolean 0
+    excluded: false
     onset:
       age:
         iso8601duration: P9M
@@ -1042,7 +1042,7 @@
       reference:
         description: Xiong J, et al., 2019
         id: PMID:30855487
-    excluded: !!perl/scalar:JSON::PP::Boolean 0
+    excluded: false
     onset:
       age:
         iso8601duration: P9M
@@ -1056,7 +1056,7 @@
       reference:
         description: Xiong J, et al., 2019
         id: PMID:30855487
-    excluded: !!perl/scalar:JSON::PP::Boolean 0
+    excluded: false
     onset:
       ontologyClass:
         id: HP:0003593
@@ -1071,7 +1071,7 @@
       reference:
         description: Xiong J, et al., 2019
         id: PMID:30855487
-    excluded: !!perl/scalar:JSON::PP::Boolean 0
+    excluded: false
     onset:
       gestationalAge:
         weeks: 40
@@ -1086,7 +1086,7 @@
       age:
         iso8601duration: P9M
 - diseases:
-  - excluded: !!perl/scalar:JSON::PP::Boolean 0
+  - excluded: false
     term:
       id: OMIM:154700
       label: Marfan syndrome
@@ -1148,7 +1148,7 @@
       url: https://ucum.org
       version: '2.1'
   phenotypicFeatures:
-  - excluded: !!perl/scalar:JSON::PP::Boolean 0
+  - excluded: false
     type:
       id: HP:0002616
       label: Aortic root aneurysm
@@ -1162,7 +1162,7 @@
 - biosamples:
   - id: biosample.1
     phenotypicFeatures:
-    - excluded: !!perl/scalar:JSON::PP::Boolean 0
+    - excluded: false
       type:
         id: HP:0003798
         label: Nemaline bodies
@@ -1286,14 +1286,14 @@
       url: http://purl.obolibrary.org/obo/geno.owl
       version: 2022-03-05
   phenotypicFeatures:
-  - excluded: !!perl/scalar:JSON::PP::Boolean 0
+  - excluded: false
     onset:
       gestationalAge:
         weeks: 23
     type:
       id: HP:0001558
       label: Decreased fetal movement
-  - excluded: !!perl/scalar:JSON::PP::Boolean 0
+  - excluded: false
     onset:
       gestationalAge:
         days: 4
@@ -1301,7 +1301,7 @@
     type:
       id: HP:0025672
       label: Fetal skin edema
-  - excluded: !!perl/scalar:JSON::PP::Boolean 0
+  - excluded: false
     onset:
       gestationalAge:
         days: 4
@@ -1309,7 +1309,7 @@
     type:
       id: HP:0010557
       label: Overlapping fingers
-  - excluded: !!perl/scalar:JSON::PP::Boolean 0
+  - excluded: false
     modifiers:
     - id: HP:0012827
       label: Borderline
@@ -1320,7 +1320,7 @@
     type:
       id: HP:0001561
       label: Polyhydramnios
-  - excluded: !!perl/scalar:JSON::PP::Boolean 0
+  - excluded: false
     onset:
       ontologyClass:
         id: HP:0003577
@@ -1328,7 +1328,7 @@
     type:
       id: HP:0030931
       label: 1-minute APGAR score of 4
-  - excluded: !!perl/scalar:JSON::PP::Boolean 0
+  - excluded: false
     onset:
       ontologyClass:
         id: HP:0003577
@@ -1336,7 +1336,7 @@
     type:
       id: HP:0030922
       label: 5-minute APGAR score of 2
-  - excluded: !!perl/scalar:JSON::PP::Boolean 0
+  - excluded: false
     onset:
       ontologyClass:
         id: HP:0003577
@@ -1344,7 +1344,7 @@
     type:
       id: HP:0033469
       label: 10-minute APGAR score of 1
-  - excluded: !!perl/scalar:JSON::PP::Boolean 0
+  - excluded: false
     onset:
       ontologyClass:
         id: HP:0003577
@@ -1352,7 +1352,7 @@
     type:
       id: HP:0012027
       label: Laryngeal edema
-  - excluded: !!perl/scalar:JSON::PP::Boolean 0
+  - excluded: false
     onset:
       ontologyClass:
         id: HP:0003577
@@ -1373,7 +1373,7 @@
         label: nemaline myopathy 8
       status: DECEASED
 - diseases:
-  - excluded: !!perl/scalar:JSON::PP::Boolean 0
+  - excluded: false
     onset:
       ontologyClass:
         id: HP:0003581
@@ -1691,7 +1691,7 @@
       url: https://www.snomed.org/
       version: 2023-03-31
   phenotypicFeatures:
-  - excluded: !!perl/scalar:JSON::PP::Boolean 1
+  - excluded: true
     modifiers:
     - id: HP:0012834
       label: Right
@@ -1701,7 +1701,7 @@
     type:
       id: HP:0000539
       label: Abnormality of refraction
-  - excluded: !!perl/scalar:JSON::PP::Boolean 0
+  - excluded: false
     modifiers:
     - id: HP:0012834
       label: Right
@@ -1711,7 +1711,7 @@
     type:
       id: HP:0000545
       label: Myopia
-  - excluded: !!perl/scalar:JSON::PP::Boolean 0
+  - excluded: false
     modifiers:
     - id: HP:0012834
       label: Right
@@ -1721,15 +1721,15 @@
     type:
       id: NCIT:C50618
       label: Intraocular Pressure Increased
-  - excluded: !!perl/scalar:JSON::PP::Boolean 1
+  - excluded: true
     type:
       id: HP:0007686
       label: Abnormal pupillary function
-  - excluded: !!perl/scalar:JSON::PP::Boolean 1
+  - excluded: true
     type:
       id: HP:0012629
       label: Phakodonesis
-  - excluded: !!perl/scalar:JSON::PP::Boolean 1
+  - excluded: true
     type:
       id: SNOMEDCT:414775001
       label: monovision
@@ -1768,11 +1768,11 @@
     - id: NCIT:C140711
       label: Retinoblastoma pN0 TNM Finding v8
     phenotypicFeatures:
-    - excluded: !!perl/scalar:JSON::PP::Boolean 0
+    - excluded: false
       type:
         id: NCIT:C35941
         label: Flexner-Wintersteiner Rosette Formation
-    - excluded: !!perl/scalar:JSON::PP::Boolean 0
+    - excluded: false
       type:
         id: NCIT:C132485
         label: Apoptosis and Necrosis
@@ -1799,7 +1799,7 @@
     diseaseStage:
     - id: LOINC:LA24739-7
       label: Group E
-    excluded: !!perl/scalar:JSON::PP::Boolean 0
+    excluded: false
     onset:
       age:
         iso8601duration: P4M
@@ -1844,7 +1844,7 @@
                         value: '61706822'
                       startNumber:
                         value: '25981249'
-                  reverseComplement: !!perl/scalar:JSON::PP::Boolean 0
+                  reverseComplement: false
                 number:
                   value: '1'
       - interpretationStatus: CAUSATIVE
@@ -2052,7 +2052,7 @@
       url: https://drugcentral.org/
       version: 2022-08-22
   phenotypicFeatures:
-  - excluded: !!perl/scalar:JSON::PP::Boolean 0
+  - excluded: false
     modifiers:
     - id: HP:0012834
       label: Right
@@ -2062,7 +2062,7 @@
     type:
       id: HP:0030084
       label: Clinodactyly
-  - excluded: !!perl/scalar:JSON::PP::Boolean 0
+  - excluded: false
     modifiers:
     - id: HP:0012835
       label: Left
@@ -2072,7 +2072,7 @@
     type:
       id: HP:0000555
       label: Leukocoria
-  - excluded: !!perl/scalar:JSON::PP::Boolean 0
+  - excluded: false
     modifiers:
     - id: HP:0012835
       label: Left
@@ -2082,7 +2082,7 @@
     type:
       id: HP:0000486
       label: Strabismus
-  - excluded: !!perl/scalar:JSON::PP::Boolean 0
+  - excluded: false
     modifiers:
     - id: HP:0012835
       label: Left
@@ -2159,7 +2159,7 @@
       label: N1 Stage Finding
     - id: NCIT:C48699
       label: M0 Stage Finding
-    excluded: !!perl/scalar:JSON::PP::Boolean 0
+    excluded: false
     term:
       id: NCIT:C4024
       label: Esophageal Squamous Cell Carcinoma
@@ -2201,14 +2201,14 @@
       age:
         iso8601duration: P38Y
 - diseases:
-  - excluded: !!perl/scalar:JSON::PP::Boolean 0
+  - excluded: false
     onset:
       age:
         iso8601duration: P55Y
     term:
       id: MONDO:0005148
       label: type 2 diabetes mellitus
-  - excluded: !!perl/scalar:JSON::PP::Boolean 0
+  - excluded: false
     onset:
       age:
         iso8601duration: P55Y
@@ -2403,49 +2403,49 @@
       url: https://drugcentral.org/
       version: 2022-08-22
   phenotypicFeatures:
-  - excluded: !!perl/scalar:JSON::PP::Boolean 0
+  - excluded: false
     onset:
       age:
         iso8601duration: P65Y
     type:
       id: HP:0008994
       label: Proximal muscle weakness in lower limbs
-  - excluded: !!perl/scalar:JSON::PP::Boolean 0
+  - excluded: false
     onset:
       age:
         iso8601duration: P65Y
     type:
       id: HP:0007289
       label: Limb fasciculations
-  - excluded: !!perl/scalar:JSON::PP::Boolean 0
+  - excluded: false
     onset:
       age:
         iso8601duration: P65Y
     type:
       id: HP:0008956
       label: Proximal lower limb amyotrophy
-  - excluded: !!perl/scalar:JSON::PP::Boolean 1
+  - excluded: true
     onset:
       age:
         iso8601duration: P65Y
     type:
       id: HP:0003808
       label: Abnormal muscle tone
-  - excluded: !!perl/scalar:JSON::PP::Boolean 0
+  - excluded: false
     onset:
       age:
         iso8601duration: P65Y
     type:
       id: HP:0003391
       label: Gowers sign
-  - excluded: !!perl/scalar:JSON::PP::Boolean 0
+  - excluded: false
     onset:
       age:
         iso8601duration: P65Y
     type:
       id: HP:0003551
       label: Difficulty climbing stairs
-  - excluded: !!perl/scalar:JSON::PP::Boolean 0
+  - excluded: false
     onset:
       age:
         iso8601duration: P65Y
@@ -2571,7 +2571,7 @@
     diseaseStage:
     - id: NCIT:C27971
       label: Stage IV
-    excluded: !!perl/scalar:JSON::PP::Boolean 0
+    excluded: false
     term:
       id: NCIT:C39853
       label: Infiltrating Urothelial Carcinoma
@@ -2620,14 +2620,14 @@
       url: http://purl.obolibrary.org/obo/hp.owl
       version: 2022-06-11
   phenotypicFeatures:
-  - excluded: !!perl/scalar:JSON::PP::Boolean 0
+  - excluded: false
     severity:
       id: HP:0012828
       label: Severe
     type:
       id: HP:0100518
       label: Dysuria
-  - excluded: !!perl/scalar:JSON::PP::Boolean 0
+  - excluded: false
     type:
       id: HP:0000790
       label: Hematuria
@@ -2637,7 +2637,7 @@
     karyotypicSex: UNKNOWN_KARYOTYPE
     sex: MALE
 - diseases:
-  - excluded: !!perl/scalar:JSON::PP::Boolean 0
+  - excluded: false
     onset:
       age:
         iso8601duration: P4D
@@ -2663,7 +2663,7 @@
       url: http://purl.obolibrary.org/obo/mondo.obo
       version: v2022-04-04
   phenotypicFeatures:
-  - excluded: !!perl/scalar:JSON::PP::Boolean 0
+  - excluded: false
     onset:
       gestationalAge:
         days: 2
@@ -2671,7 +2671,7 @@
     type:
       id: HP:0034248
       label: Increased fetal lens echogenicity
-  - excluded: !!perl/scalar:JSON::PP::Boolean 1
+  - excluded: true
     onset:
       gestationalAge:
         days: 2
@@ -2679,21 +2679,21 @@
     type:
       id: HP:0000568
       label: Microphthalmia
-  - excluded: !!perl/scalar:JSON::PP::Boolean 0
+  - excluded: false
     onset:
       age:
         iso8601duration: P4D
     type:
       id: HP:0000369
       label: Low-set ears
-  - excluded: !!perl/scalar:JSON::PP::Boolean 0
+  - excluded: false
     onset:
       age:
         iso8601duration: P4D
     type:
       id: HP:0008936
       label: Axial hypotonia
-  - excluded: !!perl/scalar:JSON::PP::Boolean 0
+  - excluded: false
     onset:
       age:
         iso8601duration: P4D

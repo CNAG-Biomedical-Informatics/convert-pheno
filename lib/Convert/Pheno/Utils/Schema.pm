@@ -6,7 +6,6 @@ use autodie;
 use feature qw(say);
 use Moo;
 use File::Spec::Functions qw(catfile);
-use JSON::Validator;
 use Term::ANSIColor qw(:constants);
 use Convert::Pheno::IO::FileIO;
 
@@ -39,6 +38,7 @@ sub BUILD {
 #########################
 
 sub json_validate {
+    require JSON::Validator;
     my $self   = shift;
     my $data   = $self->{data};
     my $schema = $self->{schema};
@@ -62,6 +62,7 @@ sub json_validate {
 }
 
 sub self_validate {
+    require JSON::Validator::Schema;
     my $validator = JSON::Validator::Schema->new(shift);
     my @errors    = $validator->is_invalid;
     die

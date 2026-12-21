@@ -4,8 +4,10 @@ Unreleased
 
  - Added conversion reports for BFF, PXF and OMOP output, with counts and mapping checks for each step
  - Fixed excluded diagnoses being written to OMOP CONDITION_OCCURRENCE
+ - Preserved leading zeros in source codes and prevented distinct IDs from sharing an OMOP person_id
+ - Sped up OMOP input and fixed missing individuals in repeated streaming conversions
  - Used source IDs for OMOP labels longer than 50 characters
- - Replaced the REDCap and CDISC-ODM examples with synthetic records and improved their shared mapping
+ - Updated the REDCap and CDISC-ODM examples and their shared mapping
 
 0.36 2026-12-17T00:00:00Z (Manuel Rueda <mrueda@cpan.org>)
 

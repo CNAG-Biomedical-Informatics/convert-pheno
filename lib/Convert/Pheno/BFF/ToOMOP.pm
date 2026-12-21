@@ -4,7 +4,8 @@ use strict;
 use warnings;
 use autodie;
 use feature qw(say);
-use Scalar::Util                   qw(looks_like_number);
+use Convert::Pheno::OMOP::Definitions qw(omop_integer_id);
+use Convert::Pheno::Utils::Scalar qw(quantity_value);
 use Convert::Pheno::Utils::Default qw(get_defaults);
 use Convert::Pheno::Mapping::Shared;
 use Convert::Pheno::OMOP::Vocabulary qw(resolve_standard_concept fit_source_value);
@@ -56,6 +57,50 @@ my %SOURCE_FIELDS = (
 ###############
 ###############
 
+sub _reserved_ids {
+    my ( $people, $scope ) = @_;
+    my %reserved;
+    for my $person (@$people) {
+        next unless ref($person) eq 'HASH';
+        if ( $scope eq 'person' ) {
+            my $id = omop_integer_id( $person->{id} );
+            $reserved{$id} = 1 if defined $id && $id > 0;
+            next;
+        }
+        for my $field (qw(diseases exposures phenotypicFeatures interventionsOrProcedures measures treatments)) {
+            for my $event ( @{ $person->{$field} || [] } ) {
+                my $visit = $event->{_visit} or next;
+                my $id = omop_integer_id( $visit->{occurrence_id} );
+                $reserved{$id} = 1 if defined $id && $id > 0;
+            }
+        }
+    }
+    return \%reserved;
+}
+
+sub _omop_id {
+    my ( $self, $scope, $source, $key ) = @_;
+    my $integer = omop_integer_id($source);
+    return $integer if defined $integer;
+
+    # Only scan the batch if a surrogate is needed. A numeric ID later in
+    # the file must never collide with an earlier text ID.
+    my $state = $self->{_omop_ids};
+    my $reserved = $state->{$scope} //= _reserved_ids( $state->{people}, $scope );
+    my $assigned = allocate_surrogate_integer( $state, $scope, $key // $source, $reserved );
+    if ( $scope eq 'person' ) {
+        # Count distinct source IDs, not repeated rows or gaps in the sequence.
+        my $count = keys %{ $state->{_surrogate_integer_map}{person} };
+        if ( $count > ( $state->{assigned} // 0 ) ) {
+            $state->{assigned} = $count;
+            $self->{_report}->pair( 'field', 'id', 'PERSON.person_id', $source, $assigned,
+                'transformed', 'Assigned an integer ID; original kept in PERSON.person_source_value' )
+              if $self->{_report};
+        }
+    }
+    return $assigned;
+}
+
 sub do_bff2omop {
     my ( $self, $bff ) = @_;
 
@@ -66,10 +111,8 @@ sub do_bff2omop {
     die "Input format error: Are you sure your input is not already OMOP?\n"
       unless validate_format( $bff, 'bff' );
 
-    # Convert ID string to ID integer
-    my $person_id = looks_like_number( $bff->{id} )
-      ? 0 + $bff->{id}
-      : allocate_surrogate_integer( $self, 'omop_person_id', $bff->{id} );
+    $self->{_omop_ids} ||= { people => [$bff] };
+    my $person_id = _omop_id( $self, 'person', $bff->{id} );
 
     # Create a new OMOP structure.
     # This will be a hash with keys corresponding to OMOP table names.
@@ -109,7 +152,8 @@ sub _map_person {
     my ( $self, $bff, $omop_ref, $person_id ) = @_;
     my $person;
     $person->{person_id}           = $person_id;
-    $person->{person_source_value} = $bff->{id};
+    my $source_id = $bff->{id};
+    $person->{person_source_value} = defined $source_id ? "$source_id" : undef;
 
     my $date_of_birth = _date_of_birth($bff);
     $person->{birth_datetime} = $date_of_birth // $DEFAULT->{timestamp};
@@ -302,7 +346,7 @@ sub _map_exposures {
 
         # BFF only accepts numeric
         $obs->{value_as_number} =
-          defined $exposure->{value} ? $exposure->{value} : -1;
+          quantity_value( $exposure->{value}, 'exposures.value' ) // $DEFAULT->{value};
 
         ( $obs->{unit_concept_id}, $obs->{unit_source_value} ) =
           inverse_map( 'unit', $exposure->{unit}, 'label', $self, 'exposures.unit' );
@@ -380,7 +424,7 @@ sub _map_phenotypicFeatures {
 
         # BFF only accepts numeric
         $obs->{value_as_number} =
-          defined $feature->{value} ? $feature->{value} : -1;
+          quantity_value( $feature->{value}, 'phenotypicFeatures.value' ) // $DEFAULT->{value};
 
         ( $obs->{unit_concept_id}, $obs->{unit_source_value} ) =
           inverse_map( 'unit', $feature->{unit}, 'label', $self, 'phenotypicFeatures.unit' );
@@ -522,7 +566,8 @@ sub _map_measurements {
                   : undef;
 
                 if ( ref($quantity) eq 'HASH' ) {
-                    $m->{value_as_number} = $quantity->{value} // -1;
+                    $m->{value_as_number} = quantity_value( $quantity->{value},
+                        'measures.measurementValue.quantity.value' ) // $DEFAULT->{value};
                     if ( ref( $quantity->{referenceRange} ) eq 'HASH' ) {
                         $m->{range_low}  = $quantity->{referenceRange}{low};
                         $m->{range_high} = $quantity->{referenceRange}{high};
@@ -546,7 +591,7 @@ sub _map_measurements {
                 }
             }
             else {
-                $m->{value_as_number} = $value;
+                $m->{value_as_number} = quantity_value( $value, 'measures.measurementValue' );
             }
         }
         else {
@@ -594,7 +639,8 @@ sub _map_treatments {
             and @{ $treatment->{doseIntervals} } )
         {
             my $quantity = $treatment->{doseIntervals}[0]{quantity} // {};
-            $drug->{quantity} = $quantity->{value} // -1;
+            $drug->{quantity} = quantity_value( $quantity->{value}, 'treatments.doseIntervals.quantity.value' )
+              // $DEFAULT->{value};
             $drug->{dose_unit_source_value} = _source_text(
                 $self, 'treatments.doseIntervals.quantity.unit', $quantity->{unit} );
         }
@@ -685,19 +731,15 @@ sub _attach_common {
     # Taking information if Convert-Pheno set it
 
     my ( $self, $row, $ent, $pid ) = @_;
+    $row->{person_id} = $pid;
     my $v = $ent->{_visit} // undef;
     my $visit_occurrence_id = $v->{occurrence_id} // '';
-    if ( defined $visit_occurrence_id
-        && $visit_occurrence_id ne ''
-        && !looks_like_number($visit_occurrence_id) )
-    {
+    if ( length $visit_occurrence_id ) {
         my $visit_key = $v->{composite} // $visit_occurrence_id;
-        $visit_occurrence_id =
-          allocate_surrogate_integer( $self, 'omop_visit_occurrence_id', $visit_key );
+        $visit_occurrence_id = _omop_id( $self, 'visit', $visit_occurrence_id, "$pid:$visit_key" );
     }
     $row->{visit_occurrence_id} = $visit_occurrence_id;
     $row->{visit_detail_id}     = $v->{detail_id} // '';
-    $row->{person_id}           = $pid;
 }
 
 1;

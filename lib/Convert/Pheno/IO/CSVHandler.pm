@@ -3,7 +3,8 @@ package Convert::Pheno::IO::CSVHandler;
 use strict;
 use warnings;
 use autodie;
-use feature qw(say);
+use feature qw(say state);
+use JSON::XS ();
 use File::Basename;
 use Text::CSV_XS           qw(csv);
 use Sort::Naturally        qw(nsort);
@@ -22,6 +23,7 @@ use Convert::Pheno::Tabular::REDCap::Dictionary;
 use Convert::Pheno::OMOP::Definitions;
 use Convert::Pheno::Audit::OMOP qw(skip_ungrouped_row);
 use Convert::Pheno::Utils::Schema;
+use Convert::Pheno::Utils::Scalar qw(as_number);
 use Convert::Pheno::Mapping::Shared;
 use Exporter 'import';
 our @EXPORT =
@@ -77,6 +79,38 @@ sub _open_sql_dump {
     return $fh;
 }
 
+# Decide once per header, not once per cell. Unlisted columns (including
+# concept_code, specimen_source_id and *_source_value) are text.
+my %OMOP_NUMERIC = map { $_ => 1 } qw(
+    concept_id person_id provider_id location_id care_site_id
+    condition_occurrence_id procedure_occurrence_id drug_exposure_id specimen_id
+    measurement_id measurement_event_id observation_id observation_event_id
+    visit_occurrence_id preceding_visit_occurrence_id visit_detail_id
+    year_of_birth month_of_birth day_of_birth refills days_supply quantity
+    value_as_number range_low range_high
+);
+
+sub _omop_numeric_columns {
+    my ($headers) = @_;
+    return [ map { $OMOP_NUMERIC{$_} || /_concept_id\z/ ? 1 : 0 } @$headers ];
+}
+
+sub _typed_row {
+    my ( $headers, $numeric, $fields ) = @_;
+    # Build fresh numeric scalars, rather than retaining each input string's
+    # buffer on the number. Most OMOP cells are small integer keys.
+    my $row;
+    my $i = -1;
+    @{$row}{@$headers} = map {
+        ++$i;
+        !defined || !length            ? undef
+          : !$numeric->[$i] || $_ eq '\\N' ? $_
+          : /\A-?[0-9]{1,10}\z/         ? 0 + $_
+          : as_number( $_, $headers->[$i] ) // $_
+    } @$fields;
+    return $row;
+}
+
 sub read_sqldump {
     my $arg      = shift;
     my $filepath = $arg->{in};
@@ -115,6 +149,7 @@ sub read_sqldump {
     my $local_count = 0;
     my $total_count = 0;
     my @headers;
+    my $numeric;
     my $headers_data_structure;
     my $table_name;
 
@@ -150,6 +185,7 @@ sub read_sqldump {
 
             # Discarding headers which are not terms/variables
             @headers = @headers[ 2 .. $#headers - 2 ];
+            $numeric = _omop_numeric_columns(\@headers);
 
             # Turning on the switch for later
             $switch = 1;
@@ -190,33 +226,7 @@ sub read_sqldump {
             $local_count++;
             $total_count++;
 
-            # Columns are separated by \t
-            # NB: 'split' and 'Text::CSV' split to strings
-            # We go with 'split'. Coercing a posteriori
-            my @fields = split /\t/, $line;
-
-            # Loading the fields like this:
-            #
-            #  $VAR1 = {
-            #  'PERSON' => [  # NB: This is the table name
-            #             {
-            #              'person_id' => 123,
-            #               'test' => 'abc'
-            #             },
-            #             {
-            #               'person_id' => 456,
-            #               'test' => 'def'
-            #             }
-            #           ]
-            #         };
-
-            # Using tmp hashref to load all fields at once with slice
-            my $hash_slice;
-            @{$hash_slice}{@headers} =
-              map { dotify_and_coerce_number($_) } @fields;
-
-            # Adding them as an array element (AoH)
-            push @{ $data->{$table_name} }, $hash_slice;
+            push @{ $data->{$table_name} }, _typed_row( \@headers, $numeric, [ split /\t/, $line ] );
 
             # Print
             say "Rows read: $local_count"
@@ -275,12 +285,13 @@ sub read_sqldump_stream {
     # Open filehandles
     my $fh_in  = _open_sql_dump($filein);
     my $fh_out =
-      $entity_stream_mode ? undef : open_filehandle( $self->{out_file}, 'a' );
+      $entity_stream_mode ? undef : open_filehandle( $self->{out_file}, 'a', raw => 1 );
 
     # Determine the print interval based on file size
     my $print_interval = get_print_interval($filein);
 
     my @headers = _stream_table_headers( $fh_in, $table_name, $self->{_omop_stream_index} );
+    my $numeric = _omop_numeric_columns(\@headers);
     my $count = 0;
     while ( @headers && defined( my $line = <$fh_in> ) ) {
         $line =~ s/\r?\n\z//;
@@ -289,14 +300,14 @@ sub read_sqldump_stream {
             $self->{_report}->truncated( $table_name, $max_lines_sql ) if $self->{_report};
             last;
         }
-        my $hash_slice = {};
-        @{$hash_slice}{@headers} = map { dotify_and_coerce_number($_) } split /\t/, $line;
+        my $hash_slice = _typed_row( \@headers, $numeric, [ split /\t/, $line ] );
 
-        die "We could not find person_id:$hash_slice->{person_id}. Try increasing the #lines with --max-lines-sql\n"
-          unless exists $person->{ $hash_slice->{person_id} };
+        my $person_id = $hash_slice->{person_id};
+        die "We could not find person_id:$person_id. Try increasing the #lines with --max-lines-sql\n"
+          unless exists $person->{$person_id};
 
         my $encoded_data =
-          encode_omop_stream( $table_name, $hash_slice, $person, ++$count, $self );
+          encode_omop_stream( $table_name, $hash_slice, $person, ++$count, $self, $entity_stream_mode );
         say $fh_out $encoded_data if defined $encoded_data && $encoded_data ne 'null';
 
         say "Rows processed: $count"
@@ -311,7 +322,7 @@ sub read_sqldump_stream {
 }
 
 sub encode_omop_stream {
-    my ( $table_name, $hash_slice, $person, $count, $self ) = @_;
+    my ( $table_name, $hash_slice, $person, $count, $self, $entity_stream_mode ) = @_;
 
     # *** IMPORTANT ***
     # Table PERSON only has 1 individual
@@ -326,18 +337,15 @@ sub encode_omop_stream {
         }
     };
 
-    # Obtain
-    my $stream = Convert::Pheno::omop2bff_stream_processing( $self, $data );
+    my $stream = Convert::Pheno::omop2bff_stream_processing( $self, $data, $entity_stream_mode );
 
-    if ( Convert::Pheno::omop_streams_multiple_entities_wrapper($self) ) {
+    if ($entity_stream_mode) {
         Convert::Pheno::omop_stream_targets_write_wrapper( $self, $stream );
         return undef;
     }
 
-    # Return JSON string
-    #  - canonical has some overhead but needed for t/)
-    #  - $fh is already utf-8, no need to encode again here
-    return JSON::XS->new->canonical->encode($stream);
+    state $json = JSON::XS->new->canonical->utf8;
+    return $json->encode($stream);
 }
 
 sub sqldump2csv {
@@ -441,6 +449,7 @@ sub transpose_omop_data_structure {
 
     # Only performed for $omop_main_table
     for my $table ( @{ $omop_main_table->{$omop_version} } ) {    # global
+        my $multiple = any { $_ eq $table } @omop_array_tables;
 
         # We void the table when reading to avoid data duplication in RAM
         while ( my $item = shift @{ $data->{$table} } ) {         # We want to keep order (!pop)
@@ -449,7 +458,7 @@ sub transpose_omop_data_structure {
                 my $person_id = $item->{person_id};
 
                 # {person_id} can have multiple rows in @omop_array_tables
-                if ( any { $_ eq $table } @omop_array_tables ) {
+                if ($multiple) {
                     push @{ $omop_person_id->{$person_id}{$table} }, $item;    # array
                 }
 
@@ -494,13 +503,21 @@ sub transpose_omop_data_structure {
     #                        }
     #          }
     #        ];
-    # NB: We nsort keys to always have the same result but it's not needed
     say "> Sorting OMOP data by <person_id>..." if $self->{debug};
 
+    # Native numeric sort avoids splitting and comparing text on every
+    # comparison. Keep the original natural order for non-standard IDs.
+    my @ids = keys %$omop_person_id;
+    if ( any { !/\A[1-9][0-9]{0,9}\z/ } @ids ) {
+        @ids = nsort @ids;
+    }
+    else {
+        @ids = sort { $a <=> $b } @ids;
+    }
+
     my $aoh;
-    for my $key ( nsort keys %{$omop_person_id} ) {
-        push @{$aoh}, $omop_person_id->{$key};
-        delete $omop_person_id->{$key};    # To avoid data duplication
+    for my $key (@ids) {
+        push @$aoh, delete $omop_person_id->{$key};
     }
 
     # RAM usage
@@ -549,7 +566,9 @@ sub read_csv {
 
     # Get headers
     my $headers = $csv->getline($fh);
-    $csv->column_names(@$headers);
+    # CSV and REDCap mappings need the source text, including choice codes.
+    my $numeric = $arg->{omop} ? _omop_numeric_columns($headers)
+      : $coerce_numbers ? [ (1) x @$headers ] : [];
 
     # Check for too many occurrences of separators
     die
@@ -559,8 +578,8 @@ sub read_csv {
     # Load data
     my @aoh;
     my $count = 0;
-    while ( my $row = $csv->getline_hr($fh) ) {
-        push @aoh, $row;
+    while ( my $row = $csv->getline($fh) ) {
+        push @aoh, _typed_row( $headers, $numeric, $row );
         $count++;
 
         say "Rows read: $count"
@@ -575,21 +594,6 @@ sub read_csv {
     print
 "==========================\nRows read (total): $count\n==========================\n\n"
       if $self->{verbose};
-
-    # Generic CSV loading defaults to numeric coercion because OMOP-style tabular
-    # inputs are largely typed. Mapping-file workflows opt out so raw strings such
-    # as REDCap choice codes, identifiers, or leading-zero values survive until a
-    # source-aware mapper decides how to interpret them.
-    for my $item (@aoh) {
-        for my $key ( @{$headers} ) {
-            if ($coerce_numbers) {
-                $item->{$key} = dotify_and_coerce_number( $item->{$key} );
-            }
-            elsif ( defined $item->{$key} && $item->{$key} eq '' ) {
-                $item->{$key} = undef;
-            }
-        }
-    }
 
     # RAM usage
     say ram_usage_str( "read_csv($filepath)", \@aoh )
@@ -635,10 +639,11 @@ sub read_csv_stream {
     # Open filehandles
     my $fh_in  = open_filehandle( $filein,  'r' );
     my $fh_out =
-      $entity_stream_mode ? undef : open_filehandle( $self->{out_file}, 'a' );
+      $entity_stream_mode ? undef : open_filehandle( $self->{out_file}, 'a', raw => 1 );
 
     # Get headers
     my $headers = $csv->getline($fh_in);
+    my $numeric = _omop_numeric_columns($headers);
 
     # *** IMPORTANT ***
     # On Feb-19-2023 I tested Parallel::ForkManager and:
@@ -650,14 +655,9 @@ sub read_csv_stream {
 
     while ( my $row = $csv->getline($fh_in) ) {
 
-        # Load the values as a hash slice
-        my %hash_slice;
-        @hash_slice{@$headers} = map { dotify_and_coerce_number($_) } @$row;
-
-        # Encode data
+        my $record = _typed_row( $headers, $numeric, $row );
         my $encoded_data =
-          encode_omop_stream( $table_name, \%hash_slice, $person, $count,
-            $self );
+          encode_omop_stream( $table_name, $record, $person, $count, $self, $entity_stream_mode );
 
         # Only after encoding we are able to discard 'null'
         say $fh_out $encoded_data
@@ -722,25 +722,27 @@ sub write_csv {
 }
 
 sub open_filehandle {
-    my ( $filepath, $mode ) = @_;
+    my ( $filepath, $mode, %options ) = @_;
     my $handle = $mode eq 'a' ? '>>' : $mode eq 'w' ? '>' : '<';
     my $fh;
     if ( $filepath =~ /\.gz$/ ) {
         if ( $mode eq 'a' || $mode eq 'w' ) {
             # Gzip ignores binmode, so encode character strings here instead.
-            my %gzip_args = (Encode => 'UTF-8');
+            my %gzip_args;
+            $gzip_args{Encode} = 'UTF-8' unless $options{raw};
             $gzip_args{Append} = 1 if ( $mode eq 'a' && -e $filepath );
             $fh = IO::Compress::Gzip->new( $filepath, %gzip_args );
         }
         else {
             $fh = IO::Uncompress::Gunzip->new( $filepath, MultiStream => 1 );
         }
-        binmode( $fh, ":encoding(UTF-8)" );
+        binmode( $fh, ":encoding(UTF-8)" ) unless $options{raw};
     }
     else {
         # Generated records use LF on every OS; embedded source newlines must
         # also pass through unchanged. Input retains its existing read layers.
-        my $layers = $mode eq 'r' ? ':encoding(UTF-8)' : ':raw:encoding(UTF-8)';
+        my $layers = $mode eq 'r' ? '' : ':raw';
+        $layers .= ':encoding(UTF-8)' unless $options{raw};
         open $fh, qq($handle$layers), $filepath;
     }
     return $fh;

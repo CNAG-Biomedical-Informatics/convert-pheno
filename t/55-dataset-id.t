@@ -108,4 +108,25 @@ for my $stream (0, 1) {
         }
     }
 }
+
+subtest 'individual-only streams are independent and preserve the optional dataset ID' => sub {
+    my $id = "study-\x{e9}";
+    my $file = mapping('omop', $id);
+    my @runs;
+    for my $enabled (0, 1) {
+        my $output = "$dir/people-$enabled.json";
+        my $convert = build_convert(method => 'omop2bff',
+            in_files => [map {"t/omop2bff/in/mimic_specimen/$_.csv"} qw(CONCEPT PERSON SPECIMEN)],
+            mapping_file => $file, include_dataset_id => $enabled,
+            entities => ['individuals'], stream => 1, out_file => $output, sep => ';');
+        $convert->omop2bff;
+        my @records = map {decode_json($_)} path($output)->lines_raw;
+        ok(@records > 1, "person-only fragments present with include_dataset_id=$enabled");
+        is_deeply([map {delete $_->{datasetId}} @records],
+            [($enabled ? $id : undef) x @records], 'only opted-in records carry the UTF-8 dataset ID');
+        push @runs, \@records;
+    }
+    is_deeply($runs[1], $runs[0], 'the first stream never suppresses people in the next one');
+};
+
 done_testing;

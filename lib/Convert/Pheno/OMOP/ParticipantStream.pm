@@ -68,6 +68,7 @@ sub omop_stream_dispatcher {
 
     my $multi_entity_stream =
       Convert::Pheno::omop_streams_multiple_entities_wrapper($self);
+    local $self->{_seen_person_fragments} = {};
     my $connections_open = 0;
 
     my $ok = eval {

@@ -39,6 +39,12 @@ use Convert::Pheno::IO::CSVHandler qw(
     is( scalar @$aoh, 2, 'transpose_omop_data_structure returns one entry per person' );
     is( $aoh->[0]{PERSON}{person_id}, 1, 'transpose_omop_data_structure sorts by person_id' );
     is( scalar @{ $aoh->[1]{MEASUREMENT} }, 2, 'transpose_omop_data_structure keeps array tables grouped' );
+
+    for my $ids ( [qw(2 10 101)], [qw(P2 P10 P101)] ) {
+        my $rows = { PERSON => [map { +{person_id => $_} } reverse @$ids] };
+        my $sorted = transpose_omop_data_structure( $self, $rows );
+        is_deeply( [map { $_->{PERSON}{person_id} } @$sorted], $ids, 'preserves natural person order' );
+    }
 }
 
 {

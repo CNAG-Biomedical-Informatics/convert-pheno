@@ -6,8 +6,6 @@ use warnings;
 use JSON::PP;
 use Scalar::Util qw(blessed);
 
-use Convert::Pheno::Mapping::Shared qw(dotify_and_coerce_number);
-
 my $JSON = JSON::PP->new->canonical;
 
 sub new {
@@ -322,12 +320,14 @@ sub _mapped_value {
       && $metadata->has_choice_labels($field);
 
     my $mapped = $metadata->choice_label( $field, $value );
-    return defined $mapped ? dotify_and_coerce_number($mapped) : $value;
+    return $mapped // $value;
 }
 
 sub _coerce_value {
     my ( $self, $field, $value ) = @_;
-    return dotify_and_coerce_number($value)
+    # Treat a REDCap export like the corresponding CSV: the mapping, not
+    # the spelling of an ItemData value, determines which fields are numeric.
+    return defined $value && length $value ? $value : undef
       if $self->{recordProfile} eq 'redcap';
 
     my $metadata = $self->{metadata};

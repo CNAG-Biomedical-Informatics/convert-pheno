@@ -9,14 +9,15 @@ use Data::Dumper;
 use JSON::XS;
 use Time::HiRes qw(gettimeofday);
 use POSIX       qw(strftime);
-use DateTime::Format::ISO8601;
 use Scalar::Util qw(looks_like_number);
 use List::Util   qw(first);
 use Cwd          qw(cwd);
 use Sys::Hostname;
 use Convert::Pheno::Audit::Terminology;
 use Convert::Pheno::DB::SQLite;
+use Convert::Pheno::OMOP::Definitions qw(MAX_OMOP_INTEGER);
 use Convert::Pheno::Utils::Default qw(get_defaults);
+use Convert::Pheno::Utils::Scalar qw(as_number);
 use Exporter 'import';
 use open qw(:std :encoding(UTF-8));
 
@@ -25,16 +26,6 @@ our @EXPORT =
 
 my $DEFAULT = get_defaults();
 use constant DEVEL_MODE => 0;
-use constant MAX_OMOP_INTEGER => 2_147_483_647;
-
-sub _public_ontology_entry {
-    my ($entry) = @_;
-    my %public_entry = %{$entry};
-    delete $public_entry{search_resolution};
-    delete $public_entry{match_source};
-    delete $public_entry{search_evidence};
-    return \%public_entry;
-}
 
 sub _term_match_status {
     my ($entry) = @_;
@@ -260,27 +251,7 @@ sub map_ontology_term {
             $self->{db_profile}{ontology}{$ontology}{final_resolution}
               {$resolution}++;
         }
-        my $cached = { %{ $cache->{$query} }, match_source => 'cache' };
-        record_term_audit(
-            {
-                self                  => $self,
-                source_record         => $arg->{source_record},
-                source_field          => $arg->{source_field},
-                report_target         => $arg->{report_target},
-                source_value          => $arg->{source_value} // $query,
-                source_label          => $arg->{source_label} // $query,
-                lookup_query          => $query,
-                lookup_column         => $column,
-                ontology              => $ontology,
-                term                  => $cached,
-                effective_search_mode => $effective_search,
-                match_source          => 'cache',
-            }
-          )
-          unless exists $arg->{audit} && !$arg->{audit};
-        return $arg->{return_metadata}
-          ? $cached
-          : _public_ontology_entry($cached);
+        return _lookup_result( $arg, $cache->{$query}, 'cache', $column, $effective_search );
     }
 
     # 4) --ohdsi-db
@@ -327,29 +298,31 @@ sub map_ontology_term {
     }
 
     # 6) Store in cache
-    my $entry =
-      $arg->{require_concept_id}
-      ? {
-        id                => $id,
-        label             => $label,
-        concept_id        => $concept_id,
-        search_resolution => $search_resolution,
-        search_evidence   => $search_evidence,
-      }
-      : {
+    my $entry = {
         id                => $id,
         label             => $label,
         search_resolution => $search_resolution,
         search_evidence   => $search_evidence,
-      };
+    };
+    $entry->{concept_id} = $concept_id if $arg->{require_concept_id};
 
     my $match_source = _term_match_status($entry) eq 'matched'
       ? 'db'
       : 'fallback_na';
-    $entry->{match_source} = $match_source;
     $cache->{$query} = $entry;
-    record_term_audit(
-        {
+    return _lookup_result( $arg, $entry, $match_source, $column, $effective_search );
+}
+
+sub _lookup_result {
+    my ( $arg, $entry, $match_source, $column, $effective_search ) = @_;
+    my $self = $arg->{self};
+
+    # Most requests are cache hits. Only assemble audit fields when a
+    # consumer needs them, but still record each occurrence when enabled.
+    if ( ( !exists $arg->{audit} || $arg->{audit} )
+        && ( length( $self->{term_audit_file} // '' ) || ( $self->{_report} && $arg->{report_target} ) ) ) {
+        my $query = $arg->{query};
+        record_term_audit( {
             self                  => $self,
             source_record         => $arg->{source_record},
             source_field          => $arg->{source_field},
@@ -358,34 +331,23 @@ sub map_ontology_term {
             source_label          => $arg->{source_label} // $query,
             lookup_query          => $query,
             lookup_column         => $column,
-            ontology              => $ontology,
+            ontology              => $arg->{ontology},
             term                  => $entry,
             effective_search_mode => $effective_search,
             match_source          => $match_source,
-        }
-      )
-      unless exists $arg->{audit} && !$arg->{audit};
+        } );
+    }
 
-    return $arg->{return_metadata}
-      ? { %{$entry} }
-      : _public_ontology_entry($entry);
+    return { %$entry, match_source => $match_source } if $arg->{return_metadata};
+    my $term = { id => $entry->{id}, label => $entry->{label} };
+    $term->{concept_id} = $entry->{concept_id} if exists $entry->{concept_id};
+    return $term;
 }
 
 sub dotify_and_coerce_number {
     my $val = shift;
-
-    # Premature return
-    return undef unless ( defined $val && $val ne '' );
-
-    # looks_like_number does not work with commas so we must tr first
-    ( my $tr_val = $val ) =~ tr/,/./;
-
-    #print "#$val#$tr_val#\n";
-
-    # coercing to number $tr_val
-    return looks_like_number($tr_val)
-      ? 0 + $tr_val
-      : $val;
+    return undef if !defined $val || $val eq '';
+    return as_number( $val, 'value' ) // $val;
 }
 
 sub get_current_utc_iso8601_timestamp {
@@ -414,6 +376,7 @@ sub map_iso8601_date2timestamp {
         return $date . 'T' . ( $time // '00:00:00' ) . 'Z';
     }
 
+    require DateTime::Format::ISO8601;
     my $dt = DateTime::Format::ISO8601->parse_datetime($iso_str);
     return $dt->strftime('%Y-%m-%dT%H:%M:%SZ');
 }
@@ -532,7 +495,7 @@ sub map2ohdsi {
         # OMOP has local vocabulary labels such as "Type Concept" or "Meas Type".
         # Keep the vocabulary information but make it safe for Beacon CURIE-like ids.
         $vocabulary =~ s/\s+/_/g;
-        $data       = { id => qq($vocabulary:$id), label => $label };
+        $data       = { id => qq($vocabulary:$id), label => defined $label ? "$label" : undef };
     }
 
     ######################
@@ -602,6 +565,7 @@ sub get_date_at_age {
     }
 
     # Preserve the parser's validation and handling of full dates and leap days.
+    require DateTime::Format::ISO8601;
     my $birthdate = DateTime::Format::ISO8601->parse_datetime($birthdate_iso);
 
     # Here we only handle durations expressed solely in years.
@@ -974,7 +938,7 @@ sub convert_label_to_days {
 }
 
 sub allocate_surrogate_integer {
-    my ( $self, $scope, $source_key ) = @_;
+    my ( $self, $scope, $source_key, $reserved ) = @_;
     die "Missing scope for surrogate integer allocation\n"
       unless defined $scope && length $scope;
     die "Missing source key for surrogate integer allocation\n"
@@ -984,10 +948,13 @@ sub allocate_surrogate_integer {
     return $map->{$source_key} if exists $map->{$source_key};
 
     my $next = ( $self->{_surrogate_integer_counter}{$scope} ||= 0 ) + 1;
+    ++$next while $reserved && exists $reserved->{$next};
     die "Surrogate integer overflow for <$scope>; OMOP integer max is <"
       . MAX_OMOP_INTEGER . ">\n"
       if $next > MAX_OMOP_INTEGER;
 
+    # Hash lookups above may have given the counter a string flag.
+    $next = 0 + $next;
     $self->{_surrogate_integer_counter}{$scope} = $next;
     $map->{$source_key} = $next;
     return $next;

@@ -3,10 +3,22 @@ package Convert::Pheno::OMOP::Definitions;
 use strict;
 use warnings;
 use Exporter 'import';
+our @EXPORT_OK = qw(omop_integer_id MAX_OMOP_INTEGER);
 our @EXPORT =
   qw($omop_version $omop_main_table @omop_array_tables @omop_essential_tables @omop_supported_tables @stream_ram_memory_tables $omop_headers);
 
 # NB: Direct export w/o encapsulation in subroutine
+
+use constant MAX_OMOP_INTEGER => 2_147_483_647;
+
+sub omop_integer_id {
+    my ($id) = @_;
+    # Only reuse an ID if converting to a signed CDM integer is lossless.
+    # For example, "001", "1.0" and "1e0" are distinct from "1".
+    return undef unless defined $id && !ref $id && $id =~ /\A(?:0|-?[1-9][0-9]{0,9})\z/;
+    return undef if $id > MAX_OMOP_INTEGER || $id < -2_147_483_648;
+    return 0 + $id;
+}
 
 our $omop_version    = 'v5.4';
 our $omop_main_table = {
