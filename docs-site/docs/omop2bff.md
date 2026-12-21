@@ -39,7 +39,8 @@ Requesting `biosamples` without a `SPECIMEN` table is an error. An empty
 The OMOP-to-BFF route writes one BFF `individuals` object per OMOP person and
 aggregates that person's longitudinal events within it. Where available,
 `VISIT_OCCURRENCE` context is attached to individual events through the private
-`_visit` extension.
+`_visit` extension. Both `visit_occurrence_id` and `person_id` must match.
+Otherwise the event is kept without the visit details.
 
 This differs from snapshot representation, where one JSON object is written per
 person and visit or timepoint. Do not use the number of BFF objects as a visit

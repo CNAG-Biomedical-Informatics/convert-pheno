@@ -152,7 +152,7 @@ subtest 'reviewed assignments are not counted as database matches' => sub {
 subtest 'terminology decisions and field checks use occurrences, not distinct terms' => sub {
     my $person = {
         id => 'synthetic-02', sex => { label => 'Female' },
-        diseases => [ map { +{ diseaseCode => { id => 'SNOMED:195967001', label => 'Asthma' } } } 1..2 ],
+        diseases => [ map { +{ diseaseCode => { id => 'SNOMED:195967001', label => 'Asthma' } } } 1..3 ],
         phenotypicFeatures => [
             { featureType => {label => 'Oral'} },
             { featureType => {label => 'No matching synthetic concept'} },
@@ -167,13 +167,22 @@ subtest 'terminology decisions and field checks use occurrences, not distinct te
         ],
     };
     $person->{diseases}[1]{excluded} = JSON::XS::true;
+    $person->{diseases}[2]{excluded} = JSON::XS::false;
     my $engine = convert( 'bff2omop', [$person] );
     my $tables = $engine->bff2omop;
     my $stage = $engine->conversion_report->{stages}[0];
     is( occurrences( $stage, 'diseases.diseaseCode', 'resolved' ), 2,
-        'both occurrences of a cached term counted' );
-    is( occurrences( $stage, 'diseases.excluded', 'unmapped' ), 1,
-        'a resolved concept does not imply the excluded flag was retained' );
+        'both retained occurrences of a cached term counted' );
+    is_deeply( counts($stage, 'diseases', 'CONDITION_OCCURRENCE'), [3,2,1,0],
+        'an explicit exclusion is distinct from a missing flag or a skipped row' );
+    my $rows = $tables->{CONDITION_OCCURRENCE};
+    is( scalar @$rows, 2, 'missing and false flags both produce conditions' );
+    is( $rows->[1]{condition_occurrence_id}, $rows->[0]{condition_occurrence_id} + 1,
+        'the excluded disease did not consume an ID' );
+    is( occurrences($stage, 'diseases.ageOfOnset', 'defaulted'), 2,
+        'only emitted rows receive a default date' );
+    is( occurrences($stage, 'diseases.excluded', 'unmapped'), 0,
+        'an applied exclusion is not an unmapped field' );
     is( occurrences( $stage, 'phenotypicFeatures.featureType', 'ambiguous' ), 1, 'ambiguous exact match' );
     is( occurrences( $stage, 'phenotypicFeatures.featureType', 'unresolved' ), 1, 'unresolved label' );
     is( occurrences( $stage, 'interventionsOrProcedures.procedureCode', 'ineligible' ), 1,
@@ -186,6 +195,29 @@ subtest 'terminology decisions and field checks use occurrences, not distinct te
         [qw(1900-01-01 2018-01-02 1900-01-01)], 'explicit date takes precedence; unusable age uses default' );
     $engine->bff2omop;
     is_deeply( $engine->conversion_report->{stages}[0], $stage, 'counts reset on repeat' );
+};
+
+subtest 'negative assertions remain in the input, not in OMOP' => sub {
+    my $dir = tempdir( CLEANUP => 1 );
+    my $term = { id => 'SNOMED:195967001', label => 'Asthma' };
+    my $person = {
+        id => 'negative-only', sex => { label => 'Female' },
+        diseases => [
+            { diseaseCode => $term, excluded => JSON::XS::true },
+            { diseaseCode => $term, negated => JSON::XS::true },
+        ],
+    };
+    my $engine = convert( 'bff2omop', [$person], term_audit_file => "$dir/terms.tsv" );
+    my $tables = $engine->bff2omop;
+    is( scalar @{ $tables->{PERSON} }, 1, 'keeps the person' );
+    ok( !@{ $tables->{CONDITION_OCCURRENCE} || [] } && !@{ $tables->{OBSERVATION} || [] },
+        'neither a diagnosis nor a substitute observation is written' );
+    my $stage = $engine->conversion_report->{stages}[0];
+    is_deeply( counts($stage, 'diseases', 'CONDITION_OCCURRENCE'), [2,0,2,0], 'both flags counted' );
+    is( occurrences($stage, 'diseases.diseaseCode', 'resolved'), 0, 'no condition lookup' );
+    unlike( slurp_file("$dir/terms.tsv"), qr/diseases\.diseaseCode|195967001|Asthma/,
+        'excluded conditions never reach the terminology audit' );
+    ok( $person->{diseases}[0]{excluded} && $person->{diseases}[1]{negated}, 'input unchanged' );
 };
 
 subtest 'derived dates distinguish a real birth year from the default' => sub {
@@ -202,6 +234,25 @@ subtest 'derived dates distinguish a real birth year from the default' => sub {
         [qw(1920-01-01 1920-01-01)], 'identical derived dates' );
     is( occurrences( $stage, 'diseases.ageOfOnset', 'transformed' ), 1, 'known birth year' );
     is( occurrences( $stage, 'diseases.ageOfOnset', 'defaulted' ), 1, 'missing birth year' );
+};
+
+subtest 'OMOP visit context belongs to the event participant' => sub {
+    for my $case ( [974, 'linked'], [999, 'mismatch'], [undef, 'missing'] ) {
+        my ($person, $status) = @$case;
+        my $data = load_json_file('t/fixtures/http-omop-request.json')->{input}{data};
+        $data->{VISIT_OCCURRENCE} = [{
+            person_id => $person, visit_occurrence_id => 64994, visit_concept_id => 0,
+            visit_type_concept_id => 44818517, visit_start_date => '1998-10-03', visit_end_date => '1998-10-03',
+        }];
+        my $engine = convert('omop2bff', $data);
+        my $measure = $engine->omop2bff->[0]{measures}[0];
+        is( $measure->{measurementValue}{quantity}{value}, 4, "$status: keeps the measurement" );
+        is( exists $measure->{_visit} ? 1 : 0, $status eq 'linked' ? 1 : 0, "$status: checks ownership" );
+        is( encode_json([$measure->{_visit}{_info}{VISIT_OCCURRENCE}{OMOP_columns}{person_id}]),
+            '[974]', 'visit provenance retains a numeric person ID' ) if $status eq 'linked';
+        is( occurrences($engine->conversion_report->{stages}[0], 'MEASUREMENT.visit_occurrence_id', $status),
+            1, "$status: reports the visit relationship" );
+    }
 };
 
 subtest 'OMOP input: missing external visit, skipped measurement and derived output' => sub {
@@ -293,10 +344,11 @@ subtest 'Phenopackets checks distinguish explicit values from defaults' => sub {
     my $packet = $source->openehr2pxf;
     my $steps = $source->conversion_report->{stages};
     is( occurrences( $steps->[0], 'OBSERVATION.time', 'preserved' ), 2, 'two observation times in BFF' );
-    is( occurrences( $steps->[1], 'measures.timeObserved', 'unmapped' ), 2,
-        'the PXF mapping does not use this source field' );
-    is( scalar (grep { defined $_->{timeObserved} } @{ $packet->{measurements} }), 0,
-        'the report reflects the current packet, not just the intermediate data' );
+    is( occurrences( $steps->[1], 'measures.timeObserved.timestamp', 'preserved' ), 1, 'timestamp with offset' );
+    is( occurrences( $steps->[1], 'measures.timeObserved.timestamp', 'transformed' ), 1, 'local datetime to date' );
+    is_deeply( [map { $_->{timeObserved}{timestamp} } @{ $packet->{measurements} }],
+        ['2014-02-05T00:00:00Z', '2020-05-11T22:53:12.039139+02:00'],
+        'PXF uses the date-only convention for local time and preserves a zoned timestamp' );
 };
 
 subtest 'report includes rows discarded while grouping OMOP tables' => sub {

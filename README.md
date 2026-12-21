@@ -37,7 +37,7 @@ on macOS, Windows or Linux. Conversions run locally. No separate CLI installatio
 
 Try the example shown above:
 
-1. Choose **CSV** and **Beacon v2**, then **Load synthetic example**. It includes the data and the mapping file.
+1. Choose **CSV** and **Beacon v2**, then **Load example**. It includes the data and the mapping file.
 2. Open **Mapping** to see how each column is used. Select **Back to conversion**, then **Run conversion**.
 3. Open `individuals.json` in **Outputs**. In **Terminology Review**, check how
    `Asthma` matched `NCIT:C28397`.

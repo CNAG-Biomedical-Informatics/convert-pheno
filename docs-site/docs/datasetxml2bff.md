@@ -62,7 +62,7 @@ Each usable laboratory or vital-sign row becomes a measure.
 | `VS.VSTESTCD`, fallback `VS.VSTEST` | `measures[].assayCode` | `VSTEST` supplies the preferred source label |
 | `LB.LBSTRESN` or `VS.VSSTRESN` | `measures[].measurementValue.quantity.value` | Used when numeric |
 | `LB.LBSTRESU` or `VS.VSSTRESU` | `measures[].measurementValue.quantity.unit` | Missing units default to `NCIT:C126101` / `Not Available` |
-| `LB.LBSTNRLO/LBSTNRHI` or `VS.VSSTNRLO/VSSTNRHI` | `measures[].measurementValue.quantity.referenceRange` | Both bounds must be numeric; uses the measurement unit |
+| `LB.LBSTNRLO/LBSTNRHI` or `VS.VSSTNRLO/VSSTNRHI` | `measures[].measurementValue.quantity.referenceRange` | Keeps each numeric limit with the measurement unit, even if only one is supplied |
 | `LB.LBSTRESC` or `VS.VSSTRESC` | `measures[].measurementValue` | Categorical term when no numeric result is available; rows without either result are skipped |
 | `LB.LBDTC` or `VS.VSDTC` | `measures[].date` | Date component only |
 

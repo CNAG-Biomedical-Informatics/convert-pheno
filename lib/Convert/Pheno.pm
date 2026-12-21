@@ -262,8 +262,13 @@ sub bff2jsonld {
 sub bff2omop {
     my $self = shift;
     local $self->{_report} = _start_report($self);
+    local $self->{_omop_source_blanks} = 0;
     Convert::Pheno::OMOP::Vocabulary::prepare_terminology_mapping($self);
-    return merge_omop_tables( _run_primary_view($self) );
+    my $tables = merge_omop_tables( _run_primary_view($self) );
+    if ( my $count = $self->{_omop_source_blanks} ) {
+        warn "OMOP source fields left blank: $count. Values exceeded 50 characters and no source ID fit. See --term-audit for the original values.\n";
+    }
+    return $tables;
 }
 
 ################

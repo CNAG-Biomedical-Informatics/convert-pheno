@@ -1,10 +1,11 @@
-import { ACTIONS, ACTIONABLE, fieldLabel } from './terminology'
-import type { Conversion, Job, ReportStage } from './types'
+import { ACTIONS, ACTIONABLE, auditDestinations, fieldLabel } from './terminology'
+import type { Conversion, Job, ReportStage, TerminologyAuditRow } from './types'
 
 export function referenceRun(current: Job, candidates: Job[]) {
   const completed = candidates.filter(job => job.status === 'completed')
   const same = completed.filter(job => job.conversion === current.conversion)
-  return same.find(job => job.created <= current.created) ?? same[0] ?? completed[0] ?? candidates[0]
+  return same.find(job => job.id === current.reviewOf) ??
+    same.find(job => job.created <= current.created) ?? same[0] ?? completed[0] ?? candidates[0]
 }
 
 type Value = number | string | undefined
@@ -98,20 +99,64 @@ export function comparisonGroups(a: Job, b: Job, routes: ReadonlyMap<string, Con
   return groups
 }
 
-export function inputComparison(a: Job, b: Job) {
-  // Pasted JSON and directories have no fingerprints. Matching names alone prove nothing.
-  const signatures = (job: Job) => {
-    const files = job.fingerprints ?? []
-    return {
-      input: files.length && files.length === job.sources.length
-        ? files.filter(file => file.role !== 'mapping').map(file => file.role + ':' + file.sha256).sort().join() : undefined,
-      mapping: files.find(file => file.role === 'mapping')?.sha256,
-    }
+// Roles may arrive in any order. Keep the order of files within each role:
+// a changed row order makes row-by-row comparisons unsafe.
+function signatures(job: Job) {
+  const files = job.fingerprints ?? []
+  return {
+    input: files.length && files.length === job.sources.length
+      ? files.filter(file => file.role !== 'mapping').sort((a,b)=>a.role.localeCompare(b.role))
+        .map(file => file.role + ':' + file.sha256).join() : undefined,
+    mapping: files.find(file => file.role === 'mapping')?.sha256,
   }
+}
+
+export function inputComparison(a: Job, b: Job) {
   const left = signatures(a), right = signatures(b)
   const notes = [!left.input || !right.input ? 'Input contents not verified'
     : left.input === right.input ? 'Same input data' : 'Different input data']
   if (left.mapping && right.mapping) notes.push(left.mapping === right.mapping ? 'Same mapping' : 'Different mappings')
   else if (left.mapping || right.mapping) notes.push('Mapping recorded for ' + (left.mapping ? 'A' : 'B') + ' only')
   return notes
+}
+
+function decisions(job: Job) {
+  const meta = job.result?.meta
+  const targets = auditDestinations(job)
+  const byInput = new Map<string,TerminologyAuditRow | null>()
+  meta?.terminologyAudit?.rows.forEach(row=>{
+    if (!row.source_field || (row.row==null && !row.source_record)) return
+    // At follow-up visits a blank raw cell may inherit its baseline label.
+    // Older lookup audits substitute the query in that cell, while a saved
+    // term leaves it empty. Compare the effective value on the same row.
+    const key = JSON.stringify([row.row,row.source_record,row.source_field,row.source_label ?? row.source_value,row.ontology,targets.get(row)])
+    // Never pair multiple decisions for the same occurrence by their order
+    // in the audit: the preview is regrouped by review action.
+    byInput.set(key,byInput.has(key) ? null : row)
+  })
+  return byInput
+}
+
+function outcome(row:TerminologyAuditRow) {
+  return [row.converted_term_id,row.converted_term_label,row.review_action,row.decision_reason,
+    row.lookup_resolution,row.lookup_query,row.lookup_column]
+}
+
+export function changedTerms(a:Job,b:Job) {
+  const input = signatures(a).input
+  if (!input || input!==signatures(b).input || a.conversion!==b.conversion ||
+    !a.result?.meta.terminologyAudit || !b.result?.meta.terminologyAudit) return []
+  const changes = new Map<string,{key:string; before:TerminologyAuditRow; after:TerminologyAuditRow; count:number}>()
+  const right = decisions(b)
+  for (const [identity,before] of decisions(a)) {
+    const after = right.get(identity)
+    if (!before || !after) continue
+    const from = outcome(before), to = outcome(after)
+    if (JSON.stringify(from)===JSON.stringify(to)) continue
+    const key = JSON.stringify([before.source_field,before.source_label ?? before.source_value,before.ontology,from,to])
+    const group = changes.get(key)
+    if (group) group.count++
+    else changes.set(key,{key,before,after,count:1})
+  }
+  return [...changes.values()]
 }

@@ -1,5 +1,12 @@
 Revision history for Perl distribution Convert-Pheno
 
+Unreleased
+
+ - Added conversion reports for BFF, PXF and OMOP output, with counts and mapping checks for each step
+ - Fixed excluded diagnoses being written to OMOP CONDITION_OCCURRENCE
+ - Used source IDs for OMOP labels longer than 50 characters
+ - Replaced the REDCap and CDISC-ODM examples with synthetic records and improved their shared mapping
+
 0.36 2026-12-17T00:00:00Z (Manuel Rueda <mrueda@cpan.org>)
 
  - Added a visual mapping editor in Desktop with diagrams, validation and undo/redo

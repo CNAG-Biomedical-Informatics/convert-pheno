@@ -2,6 +2,7 @@ package Convert::Pheno::PXF::ToBFF::Individuals;
 
 use strict;
 use warnings;
+use Convert::Pheno::Audit::Phenopacket qw(check_pxf_individual);
 use autodie;
 
 use Exporter 'import';
@@ -28,6 +29,10 @@ sub map_pxf_to_individual {
     _map_phenotypic_features( $phenopacket, $individual );
     _map_sex( $self, $phenopacket, $individual );
     _map_treatments( $phenopacket, $individual );
+
+    if ( my $report = $self->{_report} && $self->{_report}->for_entity('individuals') ) {
+        check_pxf_individual( $report, $phenopacket, $individual );
+    }
 
     return $individual;
 }
@@ -420,6 +425,8 @@ sub _map_sex {
                 query    => $sex,
                 column   => 'label',
                 ontology => 'ncit',
+                source_field => 'subject.sex',
+                report_target => $self->{_report} && $self->{_report}->for_entity('individuals') && 'sex',
                 self     => $self
             }
         );

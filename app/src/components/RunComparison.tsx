@@ -1,7 +1,9 @@
 import { useState } from 'react'
 import { ArrowLeftRight, ChartBar, ChevronDown, CodeXml, ListFilter, TriangleAlert } from 'lucide-react'
-import { comparisonGroups, inputComparison, referenceRun, type Metric } from '../runComparison'
-import type { Conversion, Job } from '../types'
+import { changedTerms, comparisonGroups, inputComparison, referenceRun, type Metric } from '../runComparison'
+import { actionMetadata, decisionReason } from '../terminology'
+import type { Conversion, Job, TerminologyAuditRow } from '../types'
+import DataTable from './DataTable'
 import './runComparison.css'
 
 type Props = {
@@ -49,6 +51,40 @@ function Raw({job}: {job:Job}) {
 
 function partial(job:Job) {
   return job.result?.meta.conversionReport?.stages.some(step => Object.keys(step.truncated ?? {}).length)
+}
+
+function decisionLabel(row:TerminologyAuditRow) {
+  return [row.converted_term_label,row.converted_term_id].filter(Boolean).join(' · ') || actionMetadata(row.review_action).shortLabel
+}
+
+function Decision({row}:{row:TerminologyAuditRow}) {
+  return <td>
+    <strong>{decisionLabel(row)}</strong>
+    <small>{row.lookup_resolution==='direct_term' ? 'Saved term' : decisionReason(row.decision_reason)}
+      {row.lookup_query && ' · '+row.lookup_query}</small>
+  </td>
+}
+
+function TermChanges({a,b}:{a:Job;b:Job}) {
+  const rows = changedTerms(a,b)
+  const preview = a.result?.meta.terminologyAudit?.truncated || b.result?.meta.terminologyAudit?.truncated
+  const reviewed = b.reviewOf===a.id || a.reviewOf===b.id
+  if (!rows.length) return reviewed && preview ? <p className="muted">No changed terms could be paired in both previews. Check the full audits.</p> : null
+  return <details className="compare-terms" open={reviewed || rows.length<=3}>
+    <summary>Terminology changes ({rows.length}){preview && ' · preview'}</summary>
+    {preview && <p className="muted">Only occurrences present in both previews are compared. Totals below cover the full runs.</p>}
+    <DataTable label="Terminology changes" rows={rows}
+      columns={[
+        {label:'Source', value:row=>row.before.source_field},
+        {label:'A · Reference',value:row=>decisionLabel(row.before)},
+        {label:'B · Selected',value:row=>decisionLabel(row.after)},
+        {label:'Occurrences',value:row=>row.count},
+      ]}
+      renderRow={({key,before,after,count})=><tr key={key}>
+        <td><strong>{before.source_label || before.source_value}</strong><small>{before.source_field} · {before.ontology}</small></td>
+        <Decision row={before}/><Decision row={after}/><td>{count.toLocaleString()}</td>
+      </tr>}/>
+  </details>
 }
 
 export default function RunComparison({current, jobs, routes, reference, onChoose}:Props) {
@@ -117,6 +153,7 @@ export default function RunComparison({current, jobs, routes, reference, onChoos
         </button>}
       </div>
       {notices.length > 0 && <p className="compare-notice"><TriangleAlert/>{notices.join(' ')}</p>}
+      {compare && <TermChanges key={a.id+':'+b.id} a={a} b={b}/>}
       {visible.length ? <table aria-label="Run comparison">
         <thead><tr>
           <th scope="col">Measure</th>

@@ -628,6 +628,11 @@ async fn save_output(
 }
 
 #[tauri::command]
+fn mapping_digest(text: String) -> String {
+    format!("{:x}", Sha256::digest(text.as_bytes()))
+}
+
+#[tauri::command]
 async fn save_mapping_copy(app: tauri::AppHandle, text: String) -> Result<Option<String>, String> {
     if text.len() > 1048576 {
         return Err("Mapping exceeds the 1 MiB editor limit".into());
@@ -935,6 +940,7 @@ fn main() {
             open_external,
             reveal_run,
             save_output,
+            mapping_digest,
             save_mapping_copy,
             install_ohdsi,
             download_ohdsi,

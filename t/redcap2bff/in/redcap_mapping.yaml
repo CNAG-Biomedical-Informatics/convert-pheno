@@ -20,7 +20,7 @@ records:
     sourceField: redcap_event_name
   baseline:
     strategy: firstNonNull
-    sourceFields: [ids_complete, consent, consent_date, consent_noneu, consent_devices, consent_recontact, consent_week2_endo, diagnosis, diagnosis_year, used_drug, sex, gender, age, age_first_diagnosis, ethnicity, education, height, consents_and_demographics_complete, comorb_asthma, comorb_copd, comorb_ms, comorb_sle, comorb_ra, comorb_pso, comorb_ad, comorb_cancer, comorb_hypertension, comorb_diabetes, comorb_lipids, comorb_stroke, comorb_other_ai, diet, food_intolerance___1, food_intolerance___2, food_intolerance___3, food_intolerance___4, food_intolerance___5, food_intolerance___6, smoking, alcohol, recreational_drugs, family_history, familymember___1, familymember___2, familymember___3, familymember___4, familymember___5, familymember___6, familymember___7, familymember___8, familymember___9, immunodeficiency, past_surgery, surgery_details___1, surgery_details___2, surgery_details___3, surgery_details___4, surgery_details___5, surgery_details___6, surgery_details___7, surgery_details___8, surgery_details___99, extraintestinal_details___1, extraintestinal_details___2, extraintestinal_details___3, extraintestinal_details___4, extraintestinal_details___5, extraintestinal_details___6, prior_biologics___1, prior_biologics___2, prior_biologics___3, prior_biologics___4, prior_biologics___5, prior_biologics___6, prior_biologics___7, prior_biologics___8, prior_biologics___9, prednisolone_status, prednisolone_dose, prednisolone_duration, prednisolone_start, budesonide_oral_status, budesonide_rectal_status, asa_oral_status, asa_rectal_status, mtx_status, aza_status, mp_status, anamnesis_complete, covid19_complete, response, low_activity, remission, cdeis]
+    sourceFields: [ids_complete, consent, consent_date, consent_noneu, consent_devices, consent_recontact, consent_week2_endo, diagnosis, diagnosis_year, used_drug, sex, gender, age, age_first_diagnosis, ethnicity, education, height, consents_and_demographics_complete, comorb_asthma, comorb_copd, comorb_ms, comorb_sle, comorb_ra, comorb_pso, comorb_ad, comorb_cancer, comorb_hypertension, comorb_diabetes, comorb_lipids, comorb_stroke, comorb_other_ai, diet, food_intolerance___1, food_intolerance___2, food_intolerance___3, food_intolerance___4, food_intolerance___5, food_intolerance___6, smoking, alcohol, recreational_drugs, family_history, familymember___1, familymember___2, familymember___3, familymember___4, familymember___5, familymember___6, familymember___7, familymember___8, familymember___9, immunodeficiency, past_surgery, extraintestinal_details___1, extraintestinal_details___2, extraintestinal_details___3, extraintestinal_details___4, extraintestinal_details___5, extraintestinal_details___6, prior_biologics___1, prior_biologics___2, prior_biologics___3, prior_biologics___4, prior_biologics___5, prior_biologics___6, prior_biologics___7, prior_biologics___8, prior_biologics___9, prednisolone_status, prednisolone_dose, prednisolone_duration, prednisolone_start, budesonide_oral_status, budesonide_rectal_status, asa_oral_status, asa_rectal_status, mtx_status, aza_status, mp_status, anamnesis_complete, covid19_complete, response, low_activity, remission, cdeis]
 
 beacon:
   individuals:
@@ -97,46 +97,54 @@ beacon:
 
     interventionsOrProcedures:
       rules:
+        # Record checked surgeries only where reported, not at every follow-up.
         - sourceField: surgery_details___1
+          when: { values: ['1'] }
           procedureCode: { query: Ileocolectomy }
           bodySite: { query: Intestine }
         - sourceField: surgery_details___2
+          when: { values: ['1'] }
           procedureCode: { query: Colostomy }
           bodySite: { query: Intestine }
         - sourceField: surgery_details___3
+          when: { values: ['1'] }
           procedureCode: { query: Ileostomy }
           bodySite: { query: Intestine }
         - sourceField: surgery_details___4
+          when: { values: ['1'] }
           procedureCode: { query: Fistula Repair }
           bodySite: { query: Intestine }
         - sourceField: surgery_details___5
+          when: { values: ['1'] }
           procedureCode: { query: Colectomy }
           bodySite: { query: Intestine }
         - sourceField: surgery_details___6
+          when: { values: ['1'] }
           procedureCode: { query: Hemicolectomy }
           bodySite: { query: Intestine }
         - sourceField: surgery_details___7
+          when: { values: ['1'] }
           procedureCode: { query: Colon Resection }
           bodySite: { query: Intestine }
         - sourceField: surgery_details___8
+          when: { values: ['1'] }
           procedureCode: { query: Strictureplasty }
           bodySite: { query: Intestine }
         - sourceField: surgery_details___99
+          when: { values: ['1'] }
           procedureCode: { query: Other }
           bodySite: { query: Intestine }
+        # endoscopy_complete tracks REDCap form status, not whether an endoscopy was performed.
         - sourceField: endoscopy_performed
+          when: { values: ['1'] }
           procedureCode: { query: Gastrointestinal Endoscopy }
           dateOfProcedure: { sourceField: endoscopy_date }
-        - sourceField: endoscopy_complete
-          procedureCode: { query: { from: value } }
         - sourceField: intestinal_surgery
-          procedureCode: { query: { from: value } }
-        - sourceField: partial_mayo
-          procedureCode: { query: { from: value } }
-        - sourceField: complete_mayo
-          procedureCode: { query: { from: value } }
+          when: { values: ['1'] }
+          procedureCode: { term: { id: 'SNOMED:34853001', label: Operation on intestine } }
         - sourceField: prev_endosc_dilatation
-          procedureCode: { query: { from: value } }
+          when: { values: ['1'] }
+          procedureCode: { term: { id: 'SNOMED:363105001', label: Endoscopic dilation } }
 
     measures:
       defaults:
@@ -146,9 +154,10 @@ beacon:
               query:
                 from: fieldNote
                 aliases:
-                  'xx.xx /10^-9 l': Cells per Microliter
-                  'x.xx /10^-9 l': Cells per Microliter
-                  'xxxx /10^-9 l': Cells per Microliter
+                  # Counts per 10^-9 L are billions per litre. Keep the original values.
+                  'xx.xx /10^-9 l': Billion per Liter
+                  'x.xx /10^-9 l': Billion per Liter
+                  'xxxx /10^-9 l': Billion per Liter
                   'xx.x g/dl': Gram per Deciliter
                   'xx.x fl': Femtoliter
                   'xx.x': Picogram
@@ -156,12 +165,9 @@ beacon:
                   'xx.x µmol/l': Micromole per Liter
                   'xxx.x µmol/l': Micromole per Liter
                   'xxx µmol/l': Micromole per Liter
-                  'ml/min/1.73': Glomerular Filtration Rate Adjusted for BSA
-                  'xxx ml/min/1.73': Glomerular Filtration Rate Adjusted for BSA
                   'xx.x U/l': International Unit per Liter
                   'pg/dl': Picogram per Deciliter
                   'mg/dl': Milligram per Deciliter
-                  'xxx.x mg/l': Milligram per Liter per Milligram
                   'µg/dl': Microgram per Deciliter
                   'ng/dl': Nanogram per Deciliter
                   'xxxx.x ng/l': Nanogram per Liter
@@ -181,27 +187,62 @@ beacon:
         - { sourceField: lymphocytes, assayCode: { query: Lymphocyte Count } }
         - { sourceField: eosinophils, assayCode: { query: Eosinophil Count } }
         - { sourceField: creatinine, assayCode: { query: Creatinine Measurement } }
-        - { sourceField: gfr, assayCode: { query: Glomerular Filtration Rate } }
+        - sourceField: gfr
+          assayCode: { query: Glomerular Filtration Rate }
+          measurementValue:
+            quantity:
+              unit: { term: { id: 'UCUM:mL/min/{1.73_m2}', label: 'mL/min/1.73 m²' } }
         - { sourceField: bilirubin, assayCode: { query: Total Bilirubin Measurement } }
-        - { sourceField: gpt, assayCode: { query: 'Serum Glutamic Pyruvic Transaminase, CTCAE' } }
+        - { sourceField: gpt, assayCode: { query: Alanine Aminotransferase Measurement } }
         - { sourceField: ggt, assayCode: { query: Serum Gamma Glutamyl Transpeptidase Measurement } }
         - { sourceField: lipase, assayCode: { query: Lipase Measurement } }
-        - { sourceField: crp, assayCode: { query: C-Reactive Protein Measurement } }
+        - sourceField: crp
+          assayCode: { query: C-Reactive Protein Measurement }
+          measurementValue:
+            quantity:
+              unit: { term: { id: 'UCUM:mg/L', label: Milligram per Liter } }
         - { sourceField: iron, assayCode: { query: Iron Measurement } }
-        - { sourceField: il6, assayCode: { query: Interleukin-6 } }
+        - { sourceField: il6, assayCode: { query: Interleukin 6 Measurement } }
         - sourceField: calprotectin
           assayCode: { query: Calprotectin Measurement }
           procedure: { procedureCode: { query: Feces } }
+        # 3TR identifies study variables, not a standardized ontology.
         - sourceField: nancy_index_acute
-          assayCode: { query: nancy_index_acute }
+          assayCode: { term: { id: '3TR:nancy_index_acute', label: 'Nancy index: Acute inflammatory infiltrate' } }
+          measurementValue:
+            quantity:
+              unit: { term: { id: 'UCUM:[score]', label: score } }
           procedure: { procedureCode: { query: Histologic } }
         - sourceField: nancy_index_chronic
-          assayCode: { query: nancy_index_chronic }
+          assayCode: { term: { id: '3TR:nancy_index_chronic', label: 'Nancy index: Chronic inflammatory infiltrate' } }
+          measurementValue:
+            quantity:
+              unit: { term: { id: 'UCUM:[score]', label: score } }
           procedure: { procedureCode: { query: Histologic } }
         - sourceField: nancy_index_ulceration
-          assayCode: { query: nancy_index_ulceration }
+          assayCode: { term: { id: '3TR:nancy_index_ulceration', label: 'Nancy index: Ulceration' } }
+          measurementValue:
+            quantity:
+              unit: { term: { id: 'UCUM:[score]', label: score } }
           procedure: { procedureCode: { query: Histologic } }
-        - { sourceField: endo_mayo, assayCode: { query: endo_mayo } }
+        - sourceField: endo_mayo
+          assayCode: { term: { id: '3TR:endo_mayo', label: Endoscopic Mayo score } }
+          measurementValue:
+            quantity:
+              unit: { term: { id: 'UCUM:[score]', label: score } }
+          procedure: { procedureCode: { query: Gastrointestinal Endoscopy } }
+        - sourceField: partial_mayo
+          assayCode: { term: { id: '3TR:partial_mayo', label: Partial Mayo score } }
+          measurementValue:
+            quantity:
+              unit: { term: { id: 'UCUM:[score]', label: score } }
+          procedure: { procedureCode: { query: Calculation } }
+        - sourceField: complete_mayo
+          assayCode: { term: { id: '3TR:complete_mayo', label: Complete Mayo score } }
+          measurementValue:
+            quantity:
+              unit: { term: { id: 'UCUM:[score]', label: score } }
+          procedure: { procedureCode: { query: Calculation } }
 
     phenotypicFeatures:
       rules:
@@ -240,39 +281,39 @@ beacon:
     treatments:
       defaults:
         routeOfAdministration: { query: Oral Route of Administration }
-        cumulativeDose:
-          unit: { query: Week }
         doseIntervals:
           quantity:
             unit: { query: Milligram }
       rules:
+        # Assume 5-ASA means mesalamine. Duration in weeks is not a cumulative dose.
         - sourceField: asa_oral_status
           when: { values: [former treatment, current treatment] }
-          treatmentCode: { query: aspirin }
-          cumulativeDose:
-            value: { sourceField: asa_oral_duration }
-          doseIntervals:
-            quantity:
-              value: { sourceField: asa_oral_dose }
+          treatmentCode: { term: { id: 'NCIT:C29249', label: Mesalamine } }
+          doseIntervals: { quantity: { value: { sourceField: asa_oral_dose } } }
+        - sourceField: asa_rectal_status
+          when: { values: [former treatment, current treatment] }
+          treatmentCode: { term: { id: 'NCIT:C29249', label: Mesalamine } }
+          routeOfAdministration: { term: { id: 'NCIT:C38295', label: Rectal Route of Administration } }
+          doseIntervals: { quantity: { value: { sourceField: asa_rectal_dose } } }
         - sourceField: aza_status
           when: { values: [former treatment, current treatment] }
           treatmentCode: { query: azathioprine }
-          cumulativeDose: { value: { sourceField: aza_duration } }
+          cumulativeDose: { value: { sourceField: aza_duration }, unit: { query: Week } }
           doseIntervals: { quantity: { value: { sourceField: aza_dose } } }
         - sourceField: mtx_status
           when: { values: [former treatment, current treatment] }
           treatmentCode: { query: methotrexate }
-          cumulativeDose: { value: { sourceField: mtx_duration } }
+          cumulativeDose: { value: { sourceField: mtx_duration }, unit: { query: Week } }
           doseIntervals: { quantity: { value: { sourceField: mtx_dose } } }
         - sourceField: mp_status
           when: { values: [former treatment, current treatment] }
           treatmentCode: { query: mercaptopurine }
-          cumulativeDose: { value: { sourceField: mp_duration } }
+          cumulativeDose: { value: { sourceField: mp_duration }, unit: { query: Week } }
           doseIntervals: { quantity: { value: { sourceField: mp_dose } } }
         - sourceField: prednisolone_status
           when: { values: [former treatment, current treatment] }
           treatmentCode: { query: prednisolone }
-          cumulativeDose: { value: { sourceField: prednisolone_duration } }
+          cumulativeDose: { value: { sourceField: prednisolone_duration }, unit: { query: Week } }
           doseIntervals: { quantity: { value: { sourceField: prednisolone_dose } } }
 
   biosamples:

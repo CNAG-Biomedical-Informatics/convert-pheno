@@ -26,6 +26,9 @@
             "id" : "LOINC:2093-3",
             "label" : "S-Cholesterol"
          },
+         "timeObserved" : {
+            "timestamp" : "2014-02-05T00:00:00Z"
+         },
          "value" : {
             "quantity" : {
                "referenceRange" : {
@@ -45,6 +48,9 @@
          "assay" : {
             "id" : "openEHR:openEHR-EHR-OBSERVATION.body_temperature.v2:OBSERVATION:K_rpertemperatur:K_rpertemperatur",
             "label" : "Körpertemperatur"
+         },
+         "timeObserved" : {
+            "timestamp" : "2020-05-11T22:53:12.039139+02:00"
          },
          "value" : {
             "quantity" : {

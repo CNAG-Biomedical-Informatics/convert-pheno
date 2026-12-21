@@ -24,7 +24,7 @@ source-derived `CDISC:` CURIEs; this tests preservation rather than failed
 search.
 
 `sdtm_terminology.yaml` exercises the separate reviewed-enrichment path. It
-contains curated direct severity terms, one code-to-label alias, ordinary exact
-label queries, and a curated disease term. The paired references are described
+maps test codes to NCIT measurements, not the substances measured. It uses
+the reported history label to retain the diabetes subtype. The paired references are described
 under [`../out/README.md`](../out/README.md). Fields not covered by that compact
 mapping continue to use source-derived identifiers by design.

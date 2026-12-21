@@ -147,7 +147,7 @@ copy( File::Spec->catfile( $root, 'LICENSE' ),
     File::Spec->catfile( $destination, 'LICENSE' ) )
   or die "Cannot copy license: $!\n";
 
-# Desktop examples remain the same synthetic inputs exercised by the test suite.
+# Desktop examples remain the same inputs exercised by the test suite.
 # Output fixtures and test programs are deliberately excluded from installers.
 copy_tree(
     File::Spec->catdir( $root, 't' ),

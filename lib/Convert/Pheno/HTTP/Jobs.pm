@@ -213,11 +213,49 @@ sub resolve_grant {
     return $file;
 }
 
+sub _review_inputs {
+    my ($self, $request, $files) = @_;
+    my $prior = $self->status($request->{reviewOf});
+    die "Select a completed run with a terminology audit to review\n"
+      unless $prior->{status} eq 'completed' && !$prior->{deletedFromHistory}
+        && $prior->{result}{meta}{terminologyAudit};
+    die "The conversion or settings changed. Run a new conversion before reviewing terms\n"
+      unless $request->{conversion} eq $prior->{conversion}
+        && $JSON->encode($request->{options} || {}) eq $JSON->encode($prior->{options})
+        && $JSON->encode($request->{output} || {}) eq $JSON->encode($prior->{output});
+
+    # Accept only newly supplied grants, never paths from a historical run.
+    # The worker checks file contents after queueing, as part of normal hashing.
+    my %expected;
+    for my $item (@{$prior->{fingerprints} || []}) {
+        push @{$expected{$item->{role}}}, $item->{sha256};
+    }
+    die "This run needs a mapping and individual input files to rerun\n"
+      unless $expected{source} && @{$expected{mapping} || []} == 1
+        && @{$prior->{fingerprints}} == @{$prior->{sources}};
+    my %roles = (%expected, %$files);
+    for my $role (keys %roles) {
+        die "Select the same inputs as the reviewed run\n"
+          unless @{$files->{$role} || []} == @{$expected{$role} || []}
+            && !grep { !-f $_->{path} } @{$files->{$role} || []};
+    }
+    delete $expected{mapping};
+    # A corrected lookup may move into a full "keep" preview. Carry only the
+    # locations of earlier review items, not the participant IDs or values.
+    my %focus;
+    for my $item (@{$prior->{result}{meta}{terminologyAudit}{rows}}) {
+        next if $item->{review_action} eq 'keep' || $item->{review_action} eq 'preserve_source';
+        next unless defined $item->{row} && defined $item->{source_field} && defined $item->{ontology};
+        $focus{$item->{row}}{$item->{source_field}}{$item->{ontology}} = 1;
+    }
+    return {expectedInputs => \%expected, reviewFocus => \%focus};
+}
+
 sub submit {
     my ($self, $request) = @_;
     die "The job service has stopped\n" if $self->{stopped};
     die "Request must be an object\n" unless ref($request) eq 'HASH';
-    my %allowed = map { $_ => 1 } qw(conversion input output options destination reportExamples);
+    my %allowed = map { $_ => 1 } qw(conversion input output options destination reportExamples reviewOf);
     die "Unknown job field\n" if grep { !$allowed{$_} } keys %$request;
     die "reportExamples must be a boolean\n"
       if exists $request->{reportExamples} && !JSON::XS::is_bool($request->{reportExamples});
@@ -239,17 +277,20 @@ sub submit {
             +{path => $file, filename => path($file)->basename};
         } @{$input->{files}{$role}}];
     }
+    my $review = exists $request->{reviewOf} ? $self->_review_inputs($request, \%files) : undef;
     my $destination = exists $request->{destination} ? $self->resolve_grant($request->{destination}) : undef;
     die "Output destination must be a directory\n" if defined($destination) && !-d $destination;
     my $id = _id();
     my $dir = path($self->{root}, $id);
     $dir->mkpath({mode => 0700});
     my $status = { id => $id, conversion => $conversion, status => 'queued', created => time(),
+        ($review ? (reviewOf => $request->{reviewOf}) : ()),
         outputDirectory => _resolved_path($destination ? File::Spec->catdir($destination, 'convert-pheno-'.$id)
           : File::Spec->catdir("$dir", 'outputs')),
         options => $request->{options} || {}, output => $request->{output} || {},
         sources => [map { map { $_->{filename} } @$_ } values %files] };
     _write($dir->child('request.json'), { conversion => $conversion, files => \%files,
+        ($review ? %$review : ()),
         request => { (exists($input->{data}) ? (input => {data => $input->{data}}) : ()),
             options => $request->{options} || {}, output => $request->{output} || {} },
         reportExamples => $request->{reportExamples}, destination => $destination });
@@ -623,15 +664,22 @@ sub perform {
     my $ok=eval {
         my @fingerprints;
         for my $role (keys %{$job->{files}}) {
+            my $index = 0;
             for my $entry (@{$job->{files}{$role}}) {
                 my $file=$entry->{path};
                 die "Selected input is no longer available\n" if !-e $file || -l $file;
+                die "An input changed since the reviewed run. Start a new conversion\n"
+                  if $job->{expectedInputs} && !-f $file;
                 if (-d $file) {
                     find({no_chdir=>1,wanted=>sub { die "Directory packages must not contain symbolic links\n" if -l $File::Find::name }},$file);
                 }
                 if (-f $file) {
                     open my $fh,'<:raw',$file or die "Cannot read selected input\n";
                     my $sha=Digest::SHA->new(256)->addfile($fh)->hexdigest; close $fh;
+                    if ($job->{expectedInputs} && $role ne 'mapping') {
+                        die "An input changed since the reviewed run. Start a new conversion\n"
+                          unless $sha eq $job->{expectedInputs}{$role}[$index++];
+                    }
                     push @fingerprints,{filename=>$entry->{filename},role=>$role,sha256=>$sha};
                     if ($role eq 'mapping') {
                         my $snapshot=$dir->child('mapping-'.$entry->{filename});
@@ -642,6 +690,7 @@ sub perform {
             }
         }
         my $delivery={directory=>"$staging",workspace=>"$staging",native=>1,report_examples=>$job->{reportExamples}};
+        $delivery->{review_focus} = $job->{reviewFocus} if $job->{reviewFocus};
         my $result=exists($job->{request}{input})
           ? execute($job->{conversion},$job->{request},$delivery)
           : execute_files($job->{conversion},$job->{request},$job->{files},$delivery);

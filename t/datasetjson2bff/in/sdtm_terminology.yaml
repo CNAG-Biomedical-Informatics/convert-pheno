@@ -18,7 +18,14 @@ terminology:
     query:
       from: value
       aliases:
-        ALT: Alanine Aminotransferase
+        ALT: Alanine Aminotransferase Measurement
+        HGB: Hemoglobin Measurement
+        COV2: SARS-CoV-2 RNA Measurement
+  VS.VSTESTCD:
+    query:
+      from: value
+      aliases:
+        WEIGHT: Body Weight Measurement
   LB.LBSTRESC:
     query:
       from: value
@@ -26,7 +33,8 @@ terminology:
     query:
       from: value
       aliases:
-        DIABETES MELLITUS: Diabetes Mellitus
+        # Only the reported label specifies type 2, not the broader MHDECOD.
+        Type 2 diabetes mellitus: Type 2 Diabetes Mellitus
     terms:
       Asthma:
         id: NCIT:C28397

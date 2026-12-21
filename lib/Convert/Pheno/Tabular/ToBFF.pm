@@ -63,7 +63,7 @@ sub run_tabular_to_bundle {
 
 sub map_tabular_individual {
     my ( $self, $participant ) = @_;
-    my ( $individual ) = _map_individual( $self, $participant, _mapping($self) );
+    my ( $individual ) = _map_individual( $self, $participant, _mapping($self), 1 );
     return $individual;
 }
 
@@ -84,11 +84,12 @@ sub map_tabular_biosamples {
         $tabular_record,
         $mapping,
         $individual_id,
+        1,
     );
 }
 
 sub _map_individual {
-    my ( $self, $participant, $mapping ) = @_;
+    my ( $self, $participant, $mapping, $augment ) = @_;
     local $self->{_report} = $self->{_report} && $self->{_report}->for_entity('individuals');
     my $report = $self->{_report};
     my $individual_mapping = $mapping->{beacon}{individuals};
@@ -141,7 +142,9 @@ sub _map_individual {
     _map_scalar_term( $individual, 'sex', $individual_mapping->{sex}, $ctx );
     _map_treatments( $individual, $individual_mapping->{treatments}, $ctx );
 
-    if ($report) {
+    # When augmenting a native record, its source mapper counts the row and
+    # checks the final ID. Only the mapping-specific checks belong here.
+    if ($report && !$augment) {
         $report->records( $rows, 'individuals', 1, 1 );
         my $fields = $id_mapping->{source}{fields};
         if (@$fields == 1) {
@@ -402,6 +405,8 @@ sub _map_measure_rule {
     my ( $rule, $ctx, $path ) = @_;
     $path //= 'measures';
     return unless _source_matches( $rule->{source}, $ctx->{record} );
+    my $embedded = $path eq 'info.phenopacket.biosamples.measurements';
+    my $value_path = $embedded ? "$path.value" : "$path.measurementValue";
     my $field  = $rule->{source}{field};
     my $target = $rule->{target};
     my $value  = $ctx->{record}->working_value($field);
@@ -416,7 +421,7 @@ sub _map_measure_rule {
         $quantity_rule->{unit},
         $field,
         $ctx,
-        target => "$path.measurementValue.quantity.unit",
+        target => "$value_path.quantity.unit",
         field_note => $field_note,
     );
     my $mapped_value = exists $quantity_rule->{value}
@@ -428,7 +433,8 @@ sub _map_measure_rule {
     );
 
     my $measure = {
-        assayCode => _map_term( $target->{assayCode}, $field, $ctx, target => "$path.assayCode" ),
+        assayCode => _map_term( $target->{assayCode}, $field, $ctx,
+            target => $embedded ? "$path.assay" : "$path.assayCode" ),
         date      => $DEFAULT->{date},
         measurementValue => {
             quantity => {
@@ -443,7 +449,7 @@ sub _map_measure_rule {
         my $rule = $quantity_rule->{value} || {};
         my $source = exists $rule->{literal} ? 'Mapping constant' : $rule->{sourceField} // $field;
         my $result = $measure->{measurementValue}{quantity}{value};
-        my $destination = "$path.measurementValue.quantity.value";
+        my $destination = "$value_path.quantity.value";
         if ( defined $mapped_value && defined $result && $mapped_value ne $result &&
             looks_like_number($mapped_value) && looks_like_number($result) && $mapped_value == $result ) {
             $report->pair( 'field', $source, $destination, $mapped_value, $result,
@@ -452,14 +458,17 @@ sub _map_measure_rule {
         else {
             $report->copied( $source, $destination, $mapped_value, $result );
         }
-        $report->pair( 'field', $field, "$path.date", undef, $measure->{date},
+        my $date_path = $embedded ? "$path.timeObserved.timestamp" : "$path.date";
+        $report->pair( 'field', $field, $date_path, undef,
+            $embedded ? $measure->{date} . 'T00:00:00Z' : $measure->{date},
             'defaulted', 'Measurement rule uses the default date' );
     }
 
     if ( exists $target->{procedure} ) {
         $measure->{procedure} = {
             procedureCode => _map_term(
-                $target->{procedure}{procedureCode}, $field, $ctx, target => "$path.procedure.procedureCode"
+                $target->{procedure}{procedureCode}, $field, $ctx,
+                target => $embedded ? undef : "$path.procedure.procedureCode"
             ),
         };
     }
@@ -612,7 +621,7 @@ sub _map_quantity {
 }
 
 sub _map_biosamples {
-    my ( $self, $record, $mapping, $individual_id ) = @_;
+    my ( $self, $record, $mapping, $individual_id, $augment ) = @_;
     my $config = $mapping->{beacon}{biosamples};
     return [] unless ref($config) eq 'HASH';
 
@@ -623,10 +632,14 @@ sub _map_biosamples {
         individual_id => $individual_id,
     };
     my @biosamples;
-    my $report = $self->{_report};
+    my $audit = $self->{_report};
+    my $report = !$augment && $audit;
+    my $target_entity = $augment ? undef : 'biosamples';
+    my $sample_path = $audit ? $audit->sample_target : 'biosamples';
+    my $measures = "$sample_path.measurements";
 
     for my $rule ( @{ $config->{mappings} || [] } ) {
-        for my $item_ctx ( @{ _matching_contexts( $rule->{source}, $ctx, 'biosamples' ) } ) {
+        for my $item_ctx ( @{ _matching_contexts( $rule->{source}, $ctx, $target_entity ) } ) {
             my $field  = $rule->{source}{field};
             my $target = $rule->{target};
             my $id = _resolve_value( $target->{id}, $field, $item_ctx );
@@ -639,10 +652,10 @@ sub _map_biosamples {
             my $biosample = {
                 id              => "$id",
                 biosampleStatus => _map_term(
-                    $target->{biosampleStatus}, $field, $item_ctx, target => 'biosamples.biosampleStatus'
+                    $target->{biosampleStatus}, $field, $item_ctx, target => $audit && $audit->sample_target('biosampleStatus')
                 ),
                 sampleOriginType => _map_term(
-                    $target->{sampleOriginType}, $field, $item_ctx, target => 'biosamples.sampleOriginType'
+                    $target->{sampleOriginType}, $field, $item_ctx, target => $audit && $audit->sample_target('sampleOriginType')
                 ),
             };
             $biosample->{individualId} = exists $target->{individualId}
@@ -664,7 +677,7 @@ sub _map_biosamples {
 
             for my $property (qw(sampleOriginDetail)) {
                 $biosample->{$property} = _map_term(
-                    $target->{$property}, $field, $item_ctx, target => "biosamples.$property"
+                    $target->{$property}, $field, $item_ctx, target => $audit && $audit->sample_target($property)
                   )
                   if exists $target->{$property};
             }
@@ -675,18 +688,18 @@ sub _map_biosamples {
                         $target->{obtentionProcedure}{procedureCode},
                         $field,
                         $item_ctx,
-                        target => 'biosamples.obtentionProcedure.procedureCode',
+                        target => $sample_path eq 'biosamples' ? 'biosamples.obtentionProcedure.procedureCode' : undef,
                     ),
                 };
             }
 
             for my $measure_rule ( @{ $target->{measurements} || [] } ) {
                 for my $measure_ctx (
-                    @{ _matching_contexts( $measure_rule->{source}, $item_ctx, 'biosamples.measurements' ) }
+                    @{ _matching_contexts( $measure_rule->{source}, $item_ctx, $measures ) }
                   )
                 {
-                    my $measure = _map_measure_rule( $measure_rule, $measure_ctx, 'biosamples.measurements' );
-                    _append_event( $biosample, 'measurements', $measure, $measure_ctx, 'biosamples.measurements' );
+                    my $measure = _map_measure_rule( $measure_rule, $measure_ctx, $measures );
+                    _append_event( $biosample, 'measurements', $measure, $measure_ctx, $measures );
                 }
             }
 

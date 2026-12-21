@@ -47,7 +47,7 @@ macOS and Control on Windows/Linux.
 File offers New Project, Open Project, Save Project, Save Project As and Close
 Project. A `.cpheno` file records conversion settings, input references, output
 destination and run IDs. A companion `.cpheno.data` folder holds pasted data,
-synthetic example files and mapping edits, including unfinished edits. Keep both
+bundled example files and mapping edits, including unfinished edits. Keep both
 together. Large external input files are referenced, not copied; their paths are
 relative to the project where possible. This is not a portable dataset archive.
 
@@ -67,10 +67,10 @@ manifest, keeping previous snapshots intact.
 ## Runs And Output Files
 
 Start the conversion from Review and convert, below its configuration summary,
-or use the native Conversion menu. Mapping is shown only for applicable routes;
-Report summarizes each conversion step. Expand Records, Fields, Terminology
-or Record relationships to inspect counts and reasons. The report is enabled
-by default where available. Choose Configure output > Keep field examples in
+or use the native Conversion menu. Data flow shows the steps for the selected
+route. Report shows record counts, field changes, terminology decisions and
+any person or visit checks. The report is enabled by default where available.
+Choose Configure output > Keep field examples in
 Report to see sample input and output values. These may include identifiers
 and stay in local run history, not in the JSON report. Built-in examples
 enable this option automatically. With a terminology audit, select Review
@@ -110,15 +110,14 @@ run displays its exact planned destination, then the saved location on completio
 
 ## Inspecting records
 
-For mapping-based conversions, load a synthetic example or select your mapping
+For mapping-based conversions, load an example or select your mapping
 file, then open Mapping. The YAML editor has highlighting, line numbers, search,
-indentation and undo. Validate and use copy checks the mapping with the Perl
-engine; Save as writes a new file without overwriting the original.
+indentation and undo. Check mapping verifies the rules without converting
+data. Save as writes a new file without overwriting the original.
 
-Terminology auditing is optional and disabled by default because it adds lookup
-reporting and XLSX-writing work. Enable Create terminology audit before a supported
-conversion to produce one complete Excel report. CLI and API clients can continue
-to request TSV or XLSX explicitly.
+For your own files, select Create terminology audit before converting to
+produce an Excel report. Bundled examples enable it automatically when
+available. CLI and API clients can request TSV or XLSX.
 Open the completed run's Terminology Review tab to filter decisions, inspect
 evidence and download the complete report. Edit the mapping, validate, then rerun.
 The review defaults to Unique terms. Repeated failed lookups are grouped across
@@ -127,6 +126,10 @@ ontologies and resolution evidence remain separate; cache hits do not split grou
 Expand Evidence to see source rows and values, or select
 All occurrences. Group counts cover the retained preview only; the complete
 occurrence totals and downloadable audit are unchanged.
+
+For CSV or REDCap to Beacon or Phenopackets, select Evidence > Search & edit
+mapping on an editable value in the latest run. Apply the change to the draft,
+then select Check & rerun. In Outputs, choose Compare with original run.
 
 Help includes About Convert-Pheno and Check for Updates. Update checks contact
 GitHub only when requested, send no conversion data, and never install anything.

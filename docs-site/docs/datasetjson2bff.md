@@ -37,7 +37,7 @@ through the optional SDTM terminology mapping described under
 | `AE.AESTDTC`, `AE.AEENDTC` | `phenotypicFeatures[].onset`, `.resolution` | Supported values become timestamp time elements |
 | `LB.LBTESTCD`, fallback `LB.LBTEST` | `measures[].assayCode` | `LBTEST` is preferred as the label |
 | `VS.VSTESTCD`, fallback `VS.VSTEST` | `measures[].assayCode` | `VSTEST` is preferred as the label |
-| `LB/VS.STRESN`, `.STRESU` | `measures[].measurementValue.quantity` | Numeric value and unit are retained; `LB.STNRLO/STNRHI` become the reference range when both are numeric |
+| `LB/VS.STRESN`, `.STRESU` | `measures[].measurementValue.quantity` | Keeps the numeric result, unit and each numeric reference limit (`STNRLO`, `STNRHI`) |
 | `LB/VS.STRESC` | `measures[].measurementValue` | Used as a categorical ontology term when no numeric result is available |
 | `LB.LBDTC`, `VS.VSDTC` | `measures[].date` | Date component is retained |
 | `CM.CMDECOD`, fallback `CM.CMTRT` | `treatments[].treatmentCode` | Reported treatment is preferred as the label |
@@ -66,7 +66,7 @@ Term-bearing SDTM fields use the following precedence:
 The [SDTM mapping](mapping-files#compact-sdtm-terminology-mapping) uses
 `source.profile: sdtm`. List the fields to look up under `terminology`.
 For example, `LB.LBTESTCD` can map the local code `ALT` to the label
-`Alanine Aminotransferase` or, with `column: id`, to `NCIT:C25293`.
+`Alanine Aminotransferase Measurement` or, with `column: id`, to `NCIT:C64433`.
 
 If no configured or source-authoritative resolution applies, field/value pairs
 are encoded as source-derived CURIEs such as `CDISC:LBTESTCD.ALT` or

@@ -31,6 +31,25 @@ sub convert_fixture {
     )->$method;
 }
 
+for my $case ( [pcornet => 'LAB_RESULT_CM'], [sentinel => 'LAB_RESULT'] ) {
+    my ($source, $table) = @$case;
+    my $method = $source . '2bff';
+    my %lab = ( PATID => 'P1', LOINC => '2345-7', RESULT_NUM => 85, RESULT_UNIT => 'mg/dL' );
+    my $people = Convert::Pheno->new({
+        method => $method, test => 1,
+        data => {
+            DEMOGRAPHIC => [{ PATID => 'P1', SEX => 'F' }],
+            $table => [
+                { %lab, NORM_RANGE_LOW => '0' },
+                { %lab, NORM_RANGE_HIGH => '100', NORM_RANGE_LOW => '' },
+            ],
+        },
+    })->$method;
+    my @q = map { $_->{measurementValue}{quantity} } @{ $people->[0]{measures} };
+    is_deeply( $q[0]{referenceRange}, {low => 0, unit => $q[0]{unit}}, "$source keeps a zero lower limit" );
+    is_deeply( $q[1]{referenceRange}, {high => 100, unit => $q[1]{unit}}, "$source keeps an upper limit alone" );
+}
+
 for my $profile (@profiles) {
     my $actual = convert_fixture( $profile, 'bff' );
     my $expected = decode_json(

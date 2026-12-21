@@ -113,7 +113,8 @@ sub record_term_audit {
     my $check = $arg->{report_check};
     if ($report) {
         my $source = $arg->{source_field};
-        $source .= " ($arg->{ontology}.$lookup_column)" if length $lookup_column;
+        my $ontology = $arg->{report_ontology} // $arg->{ontology};
+        $source .= " ($ontology.$lookup_column)" if length $lookup_column;
         $check = $report->pair( 'terminology', $source, $arg->{report_target},
             $arg->{source_value}, $entry,
             $status eq 'configured' ? ('assigned', $decision_reason)
@@ -143,6 +144,7 @@ sub record_term_audit {
         $writer = Convert::Pheno::Audit::Terminology->new(
             path   => $self->{term_audit_file},
             config => $config,
+            review_focus => $self->{_review_focus},
         );
         $self->{_term_audit_writer} = $writer;
     }
@@ -154,6 +156,7 @@ sub record_term_audit {
             source_field              => $arg->{source_field},
             source_value              => $arg->{source_value},
             source_label              => $arg->{source_label},
+            source_value_note         => $arg->{source_value_note},
             lookup_query              => $arg->{lookup_query},
             lookup_column             => $lookup_column,
             converted_term_label      => $entry->{label},
@@ -691,13 +694,8 @@ sub map_omop_visit_occurrence {
     my $visit_occurrence_id = $arg->{visit_occurrence_id};
     my $visit_occurrence    = $self->{visit_occurrence};
 
-    # Premature return
-    return undef if $visit_occurrence_id eq '\\N';    # perlcritic Severity: 5
-
-    # *** IMPORTANT ***
-    # EUNOMIA instance has mismatches between the person_id -- visit_occurrence_id
-    # For instance, person_id = 1 has only visit_occurrence_id = 85, but on tables it has:
-    # 82, 84, 42, 54, 41, 25, 76 and 81
+    return undef unless defined $visit_occurrence_id && length $visit_occurrence_id
+      && $visit_occurrence_id ne '\N' && $visit_occurrence_id ne '0';
 
     # warn if we don't have $visit_occurrence_id in VISIT_OCCURRENCE
     unless ( exists $visit_occurrence->{$visit_occurrence_id} ) {
@@ -709,8 +707,12 @@ sub map_omop_visit_occurrence {
         return undef;    # perlcritic Severity: 5
     }
 
-    # Getting pointer to the hash element
+    # A visit ID alone must never attach another person's encounter or raw row.
     my $hashref = $visit_occurrence->{$visit_occurrence_id};
+    # Compare copies so stringification does not change JSON numeric IDs in provenance.
+    my $visit_person_id = $hashref->{person_id};
+    return undef unless defined $person_id && length $person_id && $person_id ne '\N'
+      && defined $visit_person_id && $visit_person_id eq $person_id;
 
     my $concept = map2ohdsi(
         {

@@ -62,6 +62,22 @@ sub run_sdtm_to_bundle {
     };
 
     _map_demographics( $self, $dm, $individual );
+    if ( my $report = $self->{_report} && $self->{_report}->for_entity('individuals') ) {
+        $report->records( 'DM', 'individuals', 1, 1 );
+        $report->copied( 'DM.USUBJID', 'id', $dm->{USUBJID}, $individual->{id} );
+        $report->pair( 'field', 'DM.SEX', 'sex', $dm->{SEX}, $individual->{sex},
+            defined _first_value( $dm, 'SEX' ) ? ('transformed', 'Mapped to a Beacon sex term')
+          : ('defaulted', 'No sex supplied; used unknown') );
+        my $info = ( $individual->{info} || {} )->{phenopacket} || {};
+        $report->date( 'DM.BRTHDTC', 'info.phenopacket.dateOfBirth', $dm->{BRTHDTC}, $info->{dateOfBirth} );
+        for my $domain ( keys %{ $subject->{domains} } ) {
+            next if $MAPPED_DOMAIN{$domain};
+            my $n = scalar @{ $subject->{domains}{$domain} };
+            # Other domain names can be supplied by the user. Do not copy them into the report.
+            $report->records( 'Other subject domains', 'No event mapping', $n, 0, excluded => $n,
+                note => ($self->{source_info} // 1) ? 'Retained in source fields only' : 'Source fields disabled' );
+        }
+    }
     _append_mapped_rows( $self, $subject->{domains}{MH}, $individual, 'diseases',                  \&_map_medical_history, 'MH' );
     _append_mapped_rows( $self, $subject->{domains}{AE}, $individual, 'phenotypicFeatures',        \&_map_adverse_event, 'AE' );
     _append_mapped_rows( $self, $subject->{domains}{LB}, $individual, 'measures',                  \&_map_measurement, 'LB' );
@@ -94,7 +110,7 @@ sub _map_demographics {
 
     my $ethnicity = _first_value( $dm, qw(ETHNIC) );
     $individual->{ethnicity} = _resolved_source_term(
-        $self, 'DM', 'ETHNIC', $ethnicity, $ethnicity, 'ETHNIC', 'DM[1]'
+        $self, 'DM', 'ETHNIC', $ethnicity, $ethnicity, 'ethnicity', 'DM[1]'
       )
       if defined $ethnicity;
 
@@ -113,6 +129,7 @@ sub _map_demographics {
                 value         => $country,
                 label         => $country,
                 source_record => 'DM[1]',
+                report_target => 'geographicOrigin',
                 fallback      => $fallback,
             }
         );
@@ -146,7 +163,7 @@ sub _map_medical_history {
     my $label = _first_value( $row, qw(MHTERM MHDECOD) );
     return {
         diseaseCode => _resolved_source_term(
-            $self, 'MH', $code_field, $code, $label, $code_field, $source_record
+            $self, 'MH', $code_field, $code, $label, 'diseases.diseaseCode', $source_record
         ),
     };
 }
@@ -159,14 +176,14 @@ sub _map_adverse_event {
     my $label = _first_value( $row, qw(AETERM AEDECOD) );
     my $feature = {
         featureType => _resolved_source_term(
-            $self, 'AE', $code_field, $code, $label, $code_field, $source_record
+            $self, 'AE', $code_field, $code, $label, 'phenotypicFeatures.featureType', $source_record
         ),
         excluded    => JSON::PP::false(),
     };
 
     my $severity = _first_value( $row, qw(AESEV) );
     $feature->{severity} = _resolved_source_term(
-        $self, 'AE', 'AESEV', $severity, $severity, 'AESEV', $source_record
+        $self, 'AE', 'AESEV', $severity, $severity, 'phenotypicFeatures.severity', $source_record
       )
       if defined $severity;
 
@@ -197,18 +214,24 @@ sub _map_measurement {
     return unless defined $code;
 
     my $label = _first_value( $row, $test_label_field, $test_code_field );
+    my $numeric = _first_value( $row, $result_number_field );
+    my $is_numeric = defined $numeric && looks_like_number($numeric);
+    my $text = $is_numeric ? undef : _first_value( $row, $result_text_field );
+    # Keep the terminology audit of attempted assays, but only report terms
+    # for measurements that actually have a result in the output.
+    my $assay_target = $is_numeric || defined $text ? 'measures.assayCode' : undef;
     my $measure = {
         assayCode => _resolved_source_term(
-            $self, $domain, $code_field, $code, $label, $code_field, $source_record
+            $self, $domain, $code_field, $code, $label, $assay_target, $source_record
         ),
     };
 
-    my $numeric = _first_value( $row, $result_number_field );
-    if ( defined $numeric && looks_like_number($numeric) ) {
+    if ( $is_numeric ) {
         my $unit_label = _first_value( $row, $unit_field );
         my $unit = defined $unit_label
           ? _resolved_source_term(
-              $self, $domain, $unit_field, $unit_label, $unit_label, 'UNIT', $source_record
+              $self, $domain, $unit_field, $unit_label, $unit_label,
+              'measures.measurementValue.quantity.unit', $source_record, 'UNIT'
             )
           : dclone( $DEFAULT->{ontology_term} );
         my $quantity = {
@@ -218,26 +241,18 @@ sub _map_measurement {
 
         my $low  = _first_value( $row, $low_field );
         my $high = _first_value( $row, $high_field );
-        if ( defined $low
-            && defined $high
-            && looks_like_number($low)
-            && looks_like_number($high) )
-        {
-            $quantity->{referenceRange} = {
-                low  => 0 + $low,
-                high => 0 + $high,
-                unit => dclone($unit),
-            };
-        }
+        my %range;
+        $range{low}  = 0 + $low  if defined $low  && looks_like_number($low);
+        $range{high} = 0 + $high if defined $high && looks_like_number($high);
+        $quantity->{referenceRange} = { %range, unit => dclone($unit) } if %range;
 
         $measure->{measurementValue} = { quantity => $quantity };
     }
     else {
-        my $text = _first_value( $row, $result_text_field );
         return unless defined $text;
         $measure->{measurementValue} = _resolved_source_term(
             $self, $domain, $result_text_field, $text, $text,
-            $result_text_field, $source_record
+            'measures.measurementValue', $source_record
         );
     }
 
@@ -261,7 +276,7 @@ sub _map_treatment {
       : _first_value( $row, qw(EXTRT) );
     my $treatment = {
         treatmentCode => _resolved_source_term(
-            $self, $domain, $code_field, $code, $label, $code_field, $source_record
+            $self, $domain, $code_field, $code, $label, 'treatments.treatmentCode', $source_record
         ),
     };
 
@@ -269,7 +284,7 @@ sub _map_treatment {
     my $route = _first_value( $row, $route_field );
     $treatment->{routeOfAdministration} =
       _resolved_source_term(
-        $self, $domain, $route_field, $route, $route, $route_field, $source_record
+        $self, $domain, $route_field, $route, $route, 'treatments.routeOfAdministration', $source_record
       )
       if defined $route;
 
@@ -284,7 +299,7 @@ sub _map_procedure {
     my $label = _first_value( $row, qw(PRTRT PRDECOD) );
     my $procedure = {
         procedureCode => _resolved_source_term(
-            $self, 'PR', $code_field, $code, $label, $code_field, $source_record
+            $self, 'PR', $code_field, $code, $label, 'interventionsOrProcedures.procedureCode', $source_record
         ),
     };
 
@@ -293,7 +308,7 @@ sub _map_procedure {
 
     my $body_site = _first_value( $row, qw(PRLOC) );
     $procedure->{bodySite} = _resolved_source_term(
-        $self, 'PR', 'PRLOC', $body_site, $body_site, 'PRLOC', $source_record
+        $self, 'PR', 'PRLOC', $body_site, $body_site, 'interventionsOrProcedures.bodySite', $source_record
       )
       if defined $body_site;
 
@@ -303,6 +318,7 @@ sub _map_procedure {
 sub _append_mapped_rows {
     my ( $self, $rows, $individual, $target, $mapper, $domain ) = @_;
     return 1 unless ref($rows) eq 'ARRAY';
+    my $report = $self->{_report} && $self->{_report}->for_entity('individuals');
 
     for my $index ( 0 .. $#{$rows} ) {
         my $mapped = $mapper->(
@@ -311,6 +327,31 @@ sub _append_mapped_rows {
             $domain . '[' . ( $index + 1 ) . ']',
         );
         push @{ $individual->{$target} }, $mapped if defined $mapped;
+        next unless $report;
+        if ( !$mapped ) {
+            $report->records( $domain, $target, 1, 0, skipped => 1,
+                note => $target eq 'measures' ? 'No test or usable result' : 'No usable code or label' );
+            next;
+        }
+        my $row = $rows->[$index];
+        $report->records( $domain, $target, 1, 1 );
+        $report->person_link( "$domain.USUBJID", 'individuals.id', $row->{USUBJID}, $individual->{id} );
+        if ( $target eq 'measures' ) {
+            $report->date( "$domain.$domain" . 'DTC', 'measures.date', $row->{$domain.'DTC'}, $mapped->{date} );
+            my $quantity = $mapped->{measurementValue}{quantity} or next;
+            $report->quantity( "$domain.$domain" . 'STRESN', 'measures.measurementValue.quantity.value',
+                $row->{$domain.'STRESN'}, $quantity->{value} );
+            $report->pair( 'field', "$domain.$domain" . 'STRESU', 'measures.measurementValue.quantity.unit',
+                undef, $quantity->{unit}, 'defaulted', 'No measurement unit supplied' )
+              unless defined _first_value( $row, $domain.'STRESU' );
+        }
+        elsif ( $domain eq 'AE' ) {
+            $report->date( 'AE.AESTDTC', "$target.onset.timestamp", $row->{AESTDTC}, ($mapped->{onset} || {})->{timestamp} );
+            $report->date( 'AE.AEENDTC', "$target.resolution.timestamp", $row->{AEENDTC}, ($mapped->{resolution} || {})->{timestamp} );
+        }
+        elsif ( $domain eq 'PR' ) {
+            $report->date( 'PR.PRSTDTC', "$target.dateOfProcedure", $row->{PRSTDTC}, $mapped->{dateOfProcedure} );
+        }
     }
 
     delete $individual->{$target}
@@ -319,7 +360,7 @@ sub _append_mapped_rows {
 }
 
 sub _resolved_source_term {
-    my ( $self, $domain, $field, $value, $label, $fallback_field, $source_record ) = @_;
+    my ( $self, $domain, $field, $value, $label, $target, $source_record, $fallback_field ) = @_;
     return resolve_sdtm_term(
         {
             self          => $self,
@@ -328,7 +369,8 @@ sub _resolved_source_term {
             value         => $value,
             label         => $label,
             source_record => $source_record,
-            fallback      => _source_term( $fallback_field, $value, $label ),
+            report_target => $target,
+            fallback      => _source_term( $fallback_field // $field, $value, $label ),
         }
     );
 }

@@ -6,7 +6,7 @@ use Exporter 'import';
 use Scalar::Util qw(looks_like_number);
 use Convert::Pheno::Utils::Default qw(get_defaults);
 
-our @EXPORT_OK = qw(check_person check_event check_term check_beacon_event
+our @EXPORT_OK = qw(check_person check_event check_term check_source_value check_beacon_event
   check_beacon_term check_specimen count_beacon_events skip_beacon_events skip_ungrouped_row);
 my $DEFAULT = get_defaults();
 
@@ -164,11 +164,15 @@ sub check_beacon_event {
     return unless defined $id && length $id && $id ne '\N' && $id ne '0';
     my $visit = $event->{_visit} || {};
     my $context = ( $self->{visit_occurrence} || {} )->{$id};
+    my $visit_person = $context ? $context->{person_id} : undef;
     $report->pair( 'relationship', "$table.visit_occurrence_id", "$field._visit.occurrence_id",
         $id, $visit->{occurrence_id},
         $field eq 'exposures' ? ( 'unmapped', 'No visit mapping for exposures' )
+      : !$self->{visit_occurrence} ? ( 'missing', 'VISIT_OCCURRENCE was not supplied' )
       : !$context ? ( 'missing', 'Visit not in the supplied visit table' )
-      : defined $context->{person_id} && !_same( $context->{person_id}, $row->{person_id} )
+      : !defined $visit_person || $visit_person eq '' || $visit_person eq '\N'
+        ? ( 'missing', 'Visit has no person ID' )
+      : !_same( $visit_person, $row->{person_id} )
         ? ( 'mismatch', 'Visit refers to a different person' )
       : !_same( $visit->{occurrence_id}, $id ) ? ( 'lost', 'Visit ID not retained' )
       : ( 'linked', 'Visit ID retained' ) );
@@ -253,13 +257,30 @@ sub check_specimen {
     }
 }
 
-sub check_term {
-    my ( $report, $source, $result, $review_reason ) = @_;
+sub _concept_target {
+    my ( $source, $domain ) = @_;
     return unless defined $source;
-    my $target = $source eq 'ethnicity'
-      ? ( ( $result->{target_domain} // '' ) eq 'Ethnicity'
+    return $source eq 'ethnicity'
+      ? ( ( $domain // '' ) eq 'Ethnicity'
         ? 'PERSON.ethnicity_concept_id' : 'PERSON.race_concept_id' )
       : $CONCEPT{$source};
+}
+
+sub check_source_value {
+    my ( $report, $source, $domain, $input, $output, $note ) = @_;
+    my $target = $source eq 'geographicOrigin' ? 'PERSON.ethnicity_source_value'
+      : $source eq 'treatments.doseIntervals.quantity.unit' ? 'DRUG_EXPOSURE.dose_unit_source_value'
+      : _concept_target( $source, $domain );
+    return unless $target;
+    # value_as_concept_id corresponds to value_source_value.
+    $target =~ s/(?:_as)?_concept_id\z/_source_value/;
+    $report->pair( 'field', $source, $target, $input, $output,
+        length($output) ? 'source_id_used' : 'left_blank', $note );
+}
+
+sub check_term {
+    my ( $report, $source, $result, $review_reason ) = @_;
+    my $target = _concept_target( $source, $result->{target_domain} );
     return unless $target;
     if ( $result->{resolution} eq 'not_searched' ) {
         # Optional absent units/routes are not unsuccessful searches.
@@ -282,8 +303,8 @@ sub check_person {
     my ( $report, $bff, $omop ) = @_;
     my $person = $omop->{PERSON};
     $report->records( 'individuals', 'PERSON', 1, $person ? 1 : 0 );
-    # OBSERVATION comes from two arrays. Each is counted before they merge.
-    for my $field (qw(diseases interventionsOrProcedures measures treatments)) {
+    # Disease and observation mappers count their own exclusions before rows merge.
+    for my $field (qw(interventionsOrProcedures measures treatments)) {
         my $table = $TABLE{$field};
         $report->records( $field, $table, scalar @{ $bff->{$field} || [] },
             scalar @{ $omop->{$table} || [] } );
@@ -294,12 +315,6 @@ sub check_person {
     my $birth = $pxf->{dateOfBirth} // $info->{dateOfBirth};
     $report->copied( defined $pxf->{dateOfBirth} ? 'info.phenopacket.dateOfBirth' : 'info.dateOfBirth',
         'PERSON.birth_datetime', $birth, $person->{birth_datetime}, 'Missing birth date' );
-    if ( exists $bff->{geographicOrigin} && !$person->{ethnicity_concept_id}
-        && length( $person->{ethnicity_source_value} // '' ) ) {
-        $report->pair( 'field', 'geographicOrigin', 'PERSON.ethnicity_source_value',
-            $bff->{geographicOrigin}, $person->{ethnicity_source_value},
-            'preserved', 'Source text only, not an ethnicity lookup' );
-    }
 }
 
 sub check_event {
@@ -334,10 +349,6 @@ sub check_event {
           if defined $event->{bodySite};
     }
     elsif ( $field eq 'diseases' ) {
-        for my $flag (qw(excluded negated)) {
-            $report->pair( 'field', "$field.$flag", $table, $event->{$flag}, undef, 'unmapped',
-                'Condition row written without the exclusion flag' ) if $event->{$flag};
-        }
         $report->pair( 'field', "$field.stage", $table, $event->{stage}, undef,
             'unmapped', 'Disease stage is not a diagnosis status' )
           if defined $event->{stage};

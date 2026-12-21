@@ -90,6 +90,19 @@ sub build_datasetxml_converter {
 }
 
 {
+    my $lb = path("$fixture_dir/lb.xml")->slurp_utf8;
+    $lb =~ s{<ItemData ItemOID="IT\.LB\.LBSTNRLO" Value="7"/>}{};
+    my $people = Convert::Pheno->new({
+        method => 'datasetxml2bff', test => 1,
+        data => { define => path($define_file)->slurp_utf8,
+                  datasets => [path("$fixture_dir/dm.xml")->slurp_utf8, $lb] },
+    })->datasetxml2bff;
+    my $quantity = $people->[0]{measures}[0]{measurementValue}{quantity};
+    is_deeply( $quantity->{referenceRange}, {high => 56, unit => $quantity->{unit}},
+        'Dataset-XML keeps an upper limit without inventing a lower limit' );
+}
+
+{
     my $individuals = build_datasetxml_converter()->datasetxml2bff;
     is( scalar @{$individuals}, 2, 'datasetxml2bff emits one individual per DM row' );
     is(

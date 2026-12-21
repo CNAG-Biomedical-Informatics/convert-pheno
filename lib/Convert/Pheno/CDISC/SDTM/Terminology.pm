@@ -98,6 +98,8 @@ sub prepare_sdtm_terminology {
 sub resolve_sdtm_term {
     my ($arg) = @_;
     my $self = $arg->{self};
+    my $report = $self->{_report} && $self->{_report}->for_entity('individuals');
+    my $target = $report && $arg->{report_target};
     my $domain = uc( $arg->{domain} // q{} );
     my $field  = uc( $arg->{field}  // q{} );
     my $source_field = "$domain.$field";
@@ -122,6 +124,7 @@ sub resolve_sdtm_term {
             $source_label,
             $arg->{source_record},
             $rule->{ontology} // $self->{sdtm_terminology_mapping}{defaults}{ontology},
+            $target,
         );
     }
 
@@ -138,6 +141,7 @@ sub resolve_sdtm_term {
                 $source_label,
                 $arg->{source_record},
                 $rule->{ontology} // $self->{sdtm_terminology_mapping}{defaults}{ontology},
+                $target,
             );
         }
     }
@@ -155,6 +159,7 @@ sub resolve_sdtm_term {
             source_label  => $source_label,
             source_record => $arg->{source_record},
             match_source  => 'define_xml',
+            report_target => $target,
             fallback      => $fallback,
         );
     }
@@ -195,13 +200,17 @@ sub resolve_sdtm_term {
             source_label  => $source_label,
             source_record => $arg->{source_record},
             match_source  => 'db',
+            report_target => $target,
             fallback      => $fallback,
         );
     }
 
+    my $check = $target && $report->source_term( $source_field, $target,
+        $source_value, $fallback, scalar ( $fallback->{id} =~ /^CDISC:/ ) );
     record_term_audit(
         {
             self              => $self,
+            report_check      => $check,
             source_record     => $arg->{source_record},
             source_field      => $source_field,
             source_value      => $source_value,
@@ -218,12 +227,13 @@ sub resolve_sdtm_term {
 }
 
 sub _configured_term {
-    my ( $self, $term, $source_field, $source_value, $source_label, $source_record, $ontology ) = @_;
+    my ( $self, $term, $source_field, $source_value, $source_label, $source_record, $ontology, $target ) = @_;
     my $resolved = dclone($term);
     record_term_audit(
         {
             self              => $self,
             source_record     => $source_record,
+            report_target     => $target,
             source_field      => $source_field,
             source_value      => $source_value,
             source_label      => $source_label,
@@ -290,6 +300,8 @@ sub _lookup_or_fallback {
         {
             self                  => $arg{self},
             source_record         => $arg{source_record},
+            report_target         => $arg{report_target},
+            report_ontology       => $arg{ontology},
             source_field          => $arg{source_field},
             source_value          => $arg{source_value},
             source_label          => $arg{source_label},

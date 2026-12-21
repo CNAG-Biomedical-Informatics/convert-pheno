@@ -40,7 +40,7 @@ export type FileHandle = { id: string; filename: string; directory: boolean; byt
 export type Draft = { conversion: string; options: Record<string, unknown>; output: { entities?: string[] } }
 export type OutputFile = Omit<Artifact, 'content' | 'encoding'> & { bytes: number }
 export type Job = {
-  id: string; conversion: string; created: number; finished?: number
+  id: string; conversion: string; created: number; finished?: number; reviewOf?: string
   status: 'queued' | 'running' | 'cancelling' | 'completed' | 'failed' | 'cancelled' | 'interrupted'
   sources: string[]; options: Record<string, unknown>; output: Record<string, unknown>
   message?: string; directory?: string; outputDirectory?: string; engineVersion?: string; queuePosition?: number
@@ -83,6 +83,7 @@ export type TerminologyAuditRow = {
   source_field?: string
   source_value?: string
   source_label?: string
+  source_value_note?: string
   lookup_query?: string
   converted_term_label?: string
   converted_term_id?: string

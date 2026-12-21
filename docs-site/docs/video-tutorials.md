@@ -4,7 +4,7 @@ title: Video Tutorials
 slug: /video-tutorials
 ---
 
-Short demonstrations of **Convert-Pheno Desktop**, using synthetic data.
+Short demonstrations of **Convert-Pheno Desktop**, using example data.
 
 [Watch the Desktop tutorial playlist on YouTube](https://www.youtube.com/playlist?list=PLIMAoZdq9jK0).
 You can also visit the
@@ -23,7 +23,7 @@ You can also visit the
 
 [Download the CSV and both mapping files (ZIP)](/examples/csv-to-omop.zip)
 
-Use the downloaded files instead of **Load synthetic example**. The three
+Use the downloaded files instead of **Load example**. The three
 fictional patients have the same diagnosis, written three different ways.
 
 1. Install [ohdsi.db](graphical-interface#ohdsi-terminology-database) if needed.

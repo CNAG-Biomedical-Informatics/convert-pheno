@@ -108,8 +108,10 @@ output and rows per table in SQL imports. Set it deliberately for your dataset.
 CSV/TSV streaming is not capped by this option.
 :::
 
-Use `--conversion-report` for counts by step, without patient values. Use
-`--term-audit` to inspect individual queries and matches. You can request both.
+For BFF, PXF or OMOP output, `--conversion-report report.json` saves counts
+and checks for each step, without patient values. For example, PCORnet to PXF
+reports PCORnet to BFF first, then BFF to PXF.
+Use `--term-audit` to inspect individual queries and matches. You can request both.
 Start with `--search exact` (the default) and check the matches before trying
 `mixed` or `fuzzy`. See [Terminology Search](terminology-search) for examples.
 

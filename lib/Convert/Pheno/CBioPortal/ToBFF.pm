@@ -81,12 +81,14 @@ sub run_cbioportal_to_bundle {
 
 sub _map_individual {
     my ( $self, $record ) = @_;
+    my $report = $self->{_report} && $self->{_report}->for_entity('individuals');
     my $patient = $record->{patient};
     my $id = _required_scalar( $patient->{PATIENT_ID}, 'PATIENT_ID' );
 
+    my ( $sex, $sex_field, $recognized ) = _map_sex($patient);
     my $individual = {
         id  => $id,
-        sex => _map_sex($patient),
+        sex => $sex,
     };
 
     my $vital_status = _map_vital_status($patient);
@@ -94,9 +96,14 @@ sub _map_individual {
       if $vital_status;
 
     my ( %seen_disease, @diseases );
+    my $duplicates = 0;
     for my $sample ( @{ $record->{samples} || [] } ) {
         my $term = _oncotree_term($sample);
-        next unless $term && !$seen_disease{ $term->{id} }++;
+        next unless $term;
+        if ( $seen_disease{ $term->{id} }++ ) {
+            ++$duplicates;
+            next;
+        }
         push @diseases, { diseaseCode => $term };
     }
     $individual->{diseases} = \@diseases if @diseases;
@@ -105,8 +112,9 @@ sub _map_individual {
         $individual->{info}{cbioportal}{patient} = dclone($patient);
     }
 
+    my $mapped;
     if ( ref( $self->{data_mapping_file} ) eq 'HASH' ) {
-        my $mapped = map_tabular_individual( $self, $patient );
+        $mapped = map_tabular_individual( $self, $patient );
         die "The cBioPortal mapping did not produce individual <$id>; ensure its sex source is populated\n"
           unless ref($mapped) eq 'HASH';
         die "A cBioPortal mapping cannot rewrite PATIENT_ID <$id> as <$mapped->{id}>\n"
@@ -119,6 +127,28 @@ sub _map_individual {
         $individual->{id} = $id;
     }
 
+    if ( $report ) {
+        $report->records( 'Clinical patients', 'individuals', 1, 1 );
+        $report->copied( 'PATIENT_ID', 'id', $patient->{PATIENT_ID}, $individual->{id} );
+        unless ( $mapped && $mapped->{sex} ) {
+            $report->pair( 'field', $sex_field, 'sex', $patient->{$sex_field}, $individual->{sex},
+                $recognized
+                  ? ('transformed', 'Mapped to a Beacon sex term')
+                  : ('defaulted', 'No recognized sex; used unknown') );
+        }
+        if ( _has_source_value( $patient->{OS_STATUS} ) ) {
+            $report->pair( 'field', 'OS_STATUS', 'info.phenopacket.vitalStatus.status',
+                $patient->{OS_STATUS}, ($vital_status || {})->{status}, $vital_status
+                ? ('transformed', 'Mapped to vital status') : ('unmapped', 'Unrecognized survival status') );
+        }
+        if ( @diseases ) {
+            my $overridden = $mapped && $mapped->{diseases};
+            $report->records( 'Sample OncoTree codes', 'diseases', @diseases + $duplicates,
+                $overridden ? 0 : scalar @diseases, excluded => $overridden ? @diseases + $duplicates : $duplicates,
+                note => $overridden ? 'Replaced by the mapping file' : 'One disease per distinct code per person' );
+        }
+    }
+
     $individual->{info}{convertPheno} = $self->{convertPheno}
       if !$self->{test} && defined $self->{convertPheno};
 
@@ -127,6 +157,9 @@ sub _map_individual {
 
 sub _map_biosample {
     my ( $self, $sample, $individual_id ) = @_;
+    my $report = $self->{_report};
+    my $path = $report && $report->sample_target;
+    local $self->{_report} = $path ? $report : undef;
     my $id = _required_scalar( $sample->{SAMPLE_ID}, 'SAMPLE_ID' );
     my $source_patient_id = _required_scalar(
         $sample->{PATIENT_ID},
@@ -150,6 +183,7 @@ sub _map_biosample {
         $biosample->{info}{cbioportal}{sample} = dclone($sample);
     }
 
+    my $mapped_sample;
     if ( ref( $self->{data_mapping_file} ) eq 'HASH'
         && ref( $self->{data_mapping_file}{beacon}{biosamples} ) eq 'HASH' )
     {
@@ -157,7 +191,7 @@ sub _map_biosample {
         die "The cBioPortal mapping produced multiple biosamples for SAMPLE_ID <$id>; define one matching biosample rule per sample row\n"
           if @{$mapped} > 1;
         if ( @{$mapped} ) {
-            my $mapped_sample = $mapped->[0];
+            $mapped_sample = $mapped->[0];
             die "A cBioPortal mapping cannot rewrite SAMPLE_ID <$id> as <$mapped_sample->{id}>\n"
               unless defined $mapped_sample->{id}
               && "$mapped_sample->{id}" eq $id;
@@ -170,6 +204,20 @@ sub _map_biosample {
         }
     }
 
+    if ( $path ) {
+        $report->records( 'Clinical samples', $path, 1, 1 );
+        $report->copied( 'SAMPLE_ID', "$path.id", $sample->{SAMPLE_ID}, $biosample->{id} );
+        $report->person_link( 'Clinical samples.PATIENT_ID', "$path.individualId",
+            $source_patient_id, $biosample->{individualId} );
+        $report->source_term( 'ONCOTREE_CODE', "$path.histologicalDiagnosis",
+            $sample->{ONCOTREE_CODE}, $biosample->{histologicalDiagnosis}, 0 )
+          if $diagnosis && !( $mapped_sample && $mapped_sample->{histologicalDiagnosis} );
+        for my $key (qw(biosampleStatus sampleOriginType)) {
+            next if $mapped_sample && $mapped_sample->{$key};
+            $report->pair( 'field', 'Clinical samples', $report->sample_target($key), undef, $biosample->{$key},
+                'defaulted', 'No mapping for this sample field; used the default term' );
+        }
+    }
     $biosample->{info}{convertPheno} = $self->{convertPheno}
       if !$self->{test} && defined $self->{convertPheno};
 
@@ -204,6 +252,12 @@ sub _map_dataset {
     }
 
     _apply_dataset_overrides( $self, $dataset );
+    if ( my $report = $self->{_report} && $self->{_report}->for_entity('datasets') ) {
+        $report->records( 'Study', 'datasets', 1, 1 );
+        $report->pair( 'field', 'cancer_study_identifier', 'datasets.id', $study->{id}, $dataset->{id},
+            $study->{id} eq $dataset->{id} ? ('preserved', 'Study ID copied')
+                                         : ('transformed', 'Used the configured dataset ID') );
+    }
     $dataset->{info}{convertPheno} = $self->{convertPheno}
       if !$self->{test} && defined $self->{convertPheno};
     return $dataset;
@@ -236,6 +290,12 @@ sub _map_cohorts {
         }
 
         _apply_cohort_overrides( $self, $cohort );
+        if ( my $report = $self->{_report} && $self->{_report}->for_entity('cohorts') ) {
+            $report->records( 'Case lists', 'cohorts', 1, 1 );
+            $report->copied( 'stable_id', 'cohorts.id', $meta->{stable_id}, $cohort->{id} );
+            $report->pair( 'field', 'Case list sample count', 'cohorts.cohortSize',
+                scalar @{ $case->{sampleIds} }, $cohort->{cohortSize}, 'transformed', 'Counted distinct people' );
+        }
         push @cohorts, $cohort;
     }
 
@@ -244,20 +304,16 @@ sub _map_cohorts {
 
 sub _map_sex {
     my ($patient) = @_;
-    my $value;
     for my $field (qw(SEX GENDER)) {
         next unless defined $patient->{$field} && !ref( $patient->{$field} );
-        $value = lc _trim( $patient->{$field} );
-        last if length $value;
+        my $value = lc _trim( $patient->{$field} );
+        next unless length $value;
+        my $key = $value =~ /\A(?:m|male)\z/   ? 'male'
+                : $value =~ /\A(?:f|female)\z/ ? 'female'
+                : $value eq 'other' ? 'other' : 'unknown';
+        return ( dclone( $DEFAULT->{sex}{$key} ), $field, $key ne 'unknown' );
     }
-
-    return dclone( $DEFAULT->{sex}{male} )
-      if defined $value && $value =~ /\A(?:m|male)\z/;
-    return dclone( $DEFAULT->{sex}{female} )
-      if defined $value && $value =~ /\A(?:f|female)\z/;
-    return dclone( $DEFAULT->{sex}{other} )
-      if defined $value && $value eq 'other';
-    return dclone( $DEFAULT->{sex}{unknown} );
+    return ( dclone( $DEFAULT->{sex}{unknown} ), 'SEX or GENDER', 0 );
 }
 
 sub _map_vital_status {

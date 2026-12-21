@@ -13,6 +13,25 @@ function showTerms(stage: ReportStage) {
 const assignment = {kind:'terminology' as const, source:'Diagnosis', target:'diseases.diseaseCode',
   status:'assigned', reason:'direct_mapping', count:3}
 
+it('distinguishes an OMOP source ID substitution from a blank source value', () => {
+  const field = {kind:'field' as const,source:'measures.assayCode',target:'MEASUREMENT.measurement_source_value'}
+  const report: ReportStage = {stage:'bff2omop',records:[],counts:{field:{source_id_used:2}},checks:[
+    {...field,status:'source_id_used',reason:'Label over 50 characters: used source ID',count:2},
+  ]}
+  const {rerender} = render(<ConversionReport report={{schemaVersion:1,conversion:report.stage,stages:[report]}}/>)
+  const fields = screen.getByRole('button',{name:'Fields'})
+  expect(fields).toHaveAccessibleDescription(/Info.*2 source IDs used/)
+  const withBlank: ReportStage = {...report,counts:{field:{source_id_used:2,left_blank:1}},checks:[
+    ...report.checks, {...field,status:'left_blank',reason:'Over 50 characters: no usable source ID, left blank',count:1},
+  ]}
+  rerender(<ConversionReport report={{schemaVersion:1,conversion:report.stage,stages:[withBlank]}}/>)
+  expect(fields).toHaveAccessibleDescription(/Review.*1 left blank.*Check blank source fields/)
+  fireEvent.click(fields)
+  fireEvent.click(screen.getByRole('button',{name:/Used source ID 2/}))
+  expect(screen.getByText('Label over 50 characters: used source ID')).toBeVisible()
+  expect(screen.queryByText(/no usable source ID/)).not.toBeInTheDocument()
+})
+
 it('marks a partial conversion even when viewing the downstream step', () => {
   const stage = {stage:'omop2bff', records:[], counts:{}, checks:[], truncated:{MEASUREMENT:500}}
   const pxf = {stage:'bff2pxf', records:[], counts:{}, checks:[]}
@@ -183,6 +202,34 @@ it('does not present a percentage for an assignment-only mapping', () => {
   expect(screen.getByText('No vocabulary lookup in this step.')).toBeVisible()
   expect(screen.queryByText(/%/)).not.toBeInTheDocument()
 })
+
+it('distinguishes an embedded FHIR biosample from the person’s other events', () => {
+  const stage: ReportStage = {stage:'fhir2bff', records:[
+    {source:'Patient', target:'individuals', input:1, written:1, skipped:0, excluded:0},
+    {source:'Observation', target:'measures', input:1, written:3, skipped:0, excluded:0},
+  ], counts:{relationship:{linked:4}, terminology:{source_code:3}}, checks:[
+    {kind:'relationship', source:'Observation patient ID', target:'individuals.id', status:'linked', reason:'Person IDs match', count:3},
+    {kind:'relationship', source:'Specimen patient ID', target:'info.phenopacket.biosamples.individualId', status:'linked', reason:'Person IDs match', count:1},
+    {...assignment, source:'Observation.code', target:'measures.assayCode', status:'source_code', reason:'Code supplied by the source; no lookup'},
+  ]}
+  render(<ConversionReport report={{schemaVersion:1,conversion:stage.stage,stages:[stage]}}/>)
+  expect(screen.getByText(/1 Patient resource/)).toBeVisible()
+  expect(screen.getByRole('button',{name:'Person IDs'})).toHaveAccessibleDescription('Info 3 events and 1 biosample have the expected person ID')
+  expect(screen.getByRole('button',{name:'Terminology'})).toHaveAccessibleDescription('Info 3 source codes')
+})
+
+it.each([['i2b22bff','VISIT_DIMENSION'],['pcornet2bff','ENCOUNTER'],['sentinel2bff','ENCOUNTER']])(
+  'points missing visits to the corresponding %s table', (name,table) => {
+    const stage: ReportStage = {stage:name, records:[], counts:{relationship:{missing:1}}, checks:[
+      {kind:'relationship', source:'Encounter ID', target:'measures._visit.occurrence_id', status:'missing', reason:'No matching visit', count:1},
+    ]}
+    render(<ConversionReport report={{schemaVersion:1,conversion:name,stages:[stage]}}/>)
+    const visits = screen.getByRole('button',{name:'Visit information'})
+    expect(visits).toHaveAccessibleDescription('Info 1 event without visit context')
+    fireEvent.click(visits)
+    expect(screen.getByText(/For visit details/)).toHaveTextContent('check the IDs in ' + table + '.')
+  },
+)
 
 it('does not guess which term failed when an older report has no audit links', () => {
   const stage: ReportStage = {stage:'bff2omop',records:[],counts:{terminology:{unresolved:1}},

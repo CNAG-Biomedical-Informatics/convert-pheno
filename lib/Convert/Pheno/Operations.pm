@@ -86,10 +86,11 @@ sub conversion_spec {
 
     my $spec = dclone( $PUBLIC_CONVERSION{$conversion} );
     $spec->{name} = $conversion;
-    # Advertise a report only when the final mapping stage is instrumented.
-    my $last = $spec->{pipeline}[-1];
-    $spec->{conversion_report} = $PUBLIC_CONVERSION{$last}{conversion_report}
-      if $PUBLIC_CONVERSION{$last}{conversion_report};
+    # A report for a pipeline must cover the input mapping as well as output.
+    if ( $spec->{operation} eq 'pipeline' ) {
+        $spec->{conversion_report} = ( grep { !$PUBLIC_CONVERSION{$_}{conversion_report} } @{ $spec->{pipeline} } )
+          ? JSON::XS::false : JSON::XS::true;
+    }
     return $spec;
 }
 

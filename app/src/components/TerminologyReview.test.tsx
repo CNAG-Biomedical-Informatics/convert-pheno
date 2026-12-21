@@ -15,6 +15,31 @@ function showEvidence(values: Partial<TerminologyAuditRow>) {
   fireEvent.click(screen.getByRole('button',{name:'Evidence'}))
 }
 
+it('shows the length note beside the original source code without changing the match', () => {
+  const note = 'Label over 50 characters: used source ID'
+  const row = {...audit.rows[0],source_field:'measurement',source_value:'LOINC:2157-6',
+    source_label:'Long source label '.repeat(3).trim(),source_value_note:note,ontology:'ohdsi',
+    lookup_column:'id',lookup_query:'LOINC:2157-6',
+    converted_term_label:'Creatine kinase',converted_term_id:'LOINC:2157-6',decision_reason:'identifier_standard'}
+  render(<TerminologyReview audit={{...audit,rows:[row]}} report={report} onDownload={vi.fn()} onHelp={vi.fn()}/>)
+  const source = screen.getByText(note).closest('td')!
+  expect(within(source).getByText('LOINC:2157-6')).toBeVisible()
+  expect(screen.getByText('Creatine kinase')).toBeVisible()
+  fireEvent.click(screen.getByRole('button',{name:'Evidence'}))
+  expect(within(screen.getByLabelText('Match details')).getByText(row.source_label)).toBeVisible()
+})
+
+it('distinguishes final OHDSI lookups from editable source rules', () => {
+  const review = {original:'',changes:[],busy:false,apply:vi.fn(),remove:vi.fn(),rerun:vi.fn(),openMapping:vi.fn()}
+  render(<TerminologyReview audit={{...audit,rows:[{...audit.rows[0],ontology:'ohdsi'}]}}
+    review={review} report={report} onDownload={vi.fn()} onHelp={vi.fn()} onSearch={vi.fn()}/>)
+  expect(screen.getByText(/This audit shows the OHDSI lookup/)).toHaveTextContent('Beacon v2')
+  fireEvent.click(screen.getByRole('button',{name:'Evidence'}))
+  expect(screen.getByRole('button',{name:'Search ohdsi.db'})).toBeVisible()
+  expect(screen.queryByText(/edit a value lookup/)).not.toBeInTheDocument()
+  expect(screen.queryByRole('button',{name:'Search & edit mapping'})).not.toBeInTheDocument()
+})
+
 it('keeps unused run settings out of exact matches even when fuzzy search was enabled', () => {
   showEvidence({lookup_resolution:'exact', retrieval_path:'exact_lookup', best_candidate_score:1})
   const match = within(screen.getByLabelText('Match details'))

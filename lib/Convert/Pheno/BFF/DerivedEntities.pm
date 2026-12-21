@@ -97,20 +97,23 @@ sub synthesize_bundle_entities {
 
     return $bundle unless @{$individuals};
 
+    my @derived;
     if ( $requested{datasets} && !@{ $bundle->entities('datasets') } ) {
+        push @derived, 'datasets';
         $bundle->add_entity(
             datasets => _synthesizeDataset( $self, $bundle, $individuals )
         );
     }
 
     if ( $requested{cohorts} && !@{ $bundle->entities('cohorts') } ) {
+        push @derived, 'cohorts';
         $bundle->add_entity(
             cohorts => _synthesizeCohort( $self, $individuals )
         );
     }
 
     if ( my $report = $self->{_report} ) {
-        for my $entity (qw(datasets cohorts)) {
+        for my $entity (@derived) {
             next unless $report->for_entity($entity);
             $report->records( 'Individuals grouped', $entity,
                 scalar @$individuals, scalar @{ $bundle->entities($entity) },

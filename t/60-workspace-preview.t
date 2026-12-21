@@ -82,7 +82,8 @@ subtest 'temporary REDCap worker uses the dictionary and the real lookup' => sub
     ok($reply && $reply->{data}, 'preview returned') or diag($reply->{error} || 'no reply');
     my $data = $reply->{data};
     is($data->{inputRows}, 5, 'five REDCap records tested');
-    is(scalar @{$data->{individuals}}, 4, 'participant grouping uses the converter');
+    ok(!$data->{truncated}, 'the five REDCap snapshots fit in the preview');
+    is(scalar @{$data->{individuals}}, 5, 'one snapshot per sampled REDCap row');
     my ($diagnosis) = grep { $_->{source_field} eq 'diagnosis' } @{$data->{audit}{rows}};
     is($diagnosis->{source_label}, "Crohn's Disease (CD)", 'dictionary label recorded');
     is($diagnosis->{lookup_query}, 'Crohn Disease', 'alias used as query');

@@ -511,7 +511,7 @@ my @cli_error_cases = (
         '-o', 'csv', 'unsupported.csv' ],
     [ 'rejects reporting on a route with no field checks',
         qr/does not support --conversion-report/,
-        '-ipxf', 't/pxf2bff/in/pxf.json', '-obff', 'output.json', '--conversion-report', 'stats.json' ],
+        '-ipxf', 't/pxf2bff/in/pxf.json', '-ocsv', 'output.csv', '--conversion-report', 'stats.json' ],
     [ 'rejects invalid report formats', qr/--conversion-report with a .json/,
         '-iopenehr', 't/openehr2bff/in/gecco_personendaten_patient.json',
         '-obff', 'output.json', '--conversion-report', 'report.tsv' ],

@@ -16,7 +16,7 @@ import { useMappingSample } from './MappingSample'
 import {post} from '../api'
 import {auditLookup} from '../termLookup'
 import type {Preview, MappingTestResult, TerminologyAuditRow} from '../types'
-import {columnTracks, uniqueValueQuery, changeAlias, editValue} from '../mappingColumns'
+import {applyReviewChange, reviewColumn, reviewRule, reviewSearch} from '../reviewEdits'
 import MappingResults, {reviewCount, sampleSummary} from './MappingResults'
 import type {TermSearchRequest} from './TermSearch'
 
@@ -108,30 +108,11 @@ export default function MappingEditor({ value, filename, dirty, onChange, onVali
   }
   function inspectTerm(row: TerminologyAuditRow) {
     if (!row.ontology || !sample) return
-    const column = row.source_field
-    const label = row.source_label == null ? '' : String(row.source_label)
-    let query
-    try {
-      const track = columnTracks(value,sample.fields).find(track=>track.name===column)
-      query = track && uniqueValueQuery(track.links,row.ontology,label)
-    } catch { /* An unsupported YAML structure still permits read-only searches. */ }
-    // Never infer an alias from a raw REDCap code. Use the label and query
-    // recorded by the engine, and only for a single unambiguous selector.
-    const raw = String(row.source_value ?? '')
-    const expected = query?.aliases[label] ?? (query?.column==='id' ? raw : label)
-    const safe = query && label && expected===row.lookup_query && row.lookup_column===query.column
-    onSearch?.({...auditLookup(row),
-      edit: safe && column && query ? {
-        description:column+' = “'+label+'”',
-        apply:replacement=>{
-          editVisual(changeAlias(value,query,label,replacement))
-          showColumn(column)
-        },
-        saveTerm:term=>{
-          editVisual(editValue(value,query,label,term))
-          showColumn(column)
-        },
-      } : undefined})
+    const rule = reviewRule(reviewColumn(value,row.source_field),[row])
+    onSearch?.(rule ? reviewSearch(row,rule,change=>{
+      editVisual(applyReviewChange(value,change))
+      showColumn(change.field)
+    }) : auditLookup(row))
   }
   async function action(kind: 'check'|'save'|'test') {
     if (busy) return

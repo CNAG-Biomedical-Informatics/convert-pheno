@@ -66,13 +66,13 @@ my ($mh) = grep { $_->{name} eq 'MH' } @datasets;
     );
     is(
         $individuals->[0]{measures}[0]{assayCode}{label},
-        'Alanine Aminotransferase',
+        'Alanine Aminotransferase Measurement',
         'Dataset-JSON mapping searches a reviewed label alias'
     );
     is(
         $individuals->[0]{diseases}[0]{diseaseCode}{id},
-        'NCIT:C2985',
-        'Dataset-JSON mapping resolves a dictionary-derived disease label'
+        'NCIT:C26747',
+        'the reported history label retains the diabetes subtype'
     );
     is(
         $individuals->[1]{diseases}[0]{diseaseCode}{id},
@@ -83,7 +83,7 @@ my ($mh) = grep { $_->{name} eq 'MH' } @datasets;
     my $audit = slurp_file($audit_file);
     like(
         $audit,
-        qr/\tLB\.LBTESTCD\tALT\t[^\t]*\tAlanine Aminotransferase\tlabel\tAlanine Aminotransferase\tNCIT:C25293\t/,
+        qr/\tLB\.LBTESTCD\tALT\t[^\t]*\tAlanine Aminotransferase Measurement\tlabel\tAlanine Aminotransferase Measurement\tNCIT:C64433\t/,
         'terminology audit distinguishes an SDTM source code from its reviewed alias query'
     );
 }
@@ -326,6 +326,20 @@ my ($mh) = grep { $_->{name} eq 'MH' } @datasets;
         qr/references unknown USUBJID <UNKNOWN>/,
         'Dataset-JSON rejects subject rows without a matching DM participant'
     );
+}
+
+{
+    my ($lb) = grep { $_->{name} eq 'LB' } @datasets;
+    $lb = dclone($lb);
+    my %index = map { $lb->{columns}[$_]{name} => $_ } 0 .. $#{$lb->{columns}};
+    $lb->{rows}[0][$index{LBSTNRLO}] = 0;
+    $lb->{rows}[0][$index{LBSTNRHI}] = '';
+    my $people = Convert::Pheno->new({
+        method => 'datasetjson2bff', data => [$dm, $lb], test => 1,
+    })->datasetjson2bff;
+    my $quantity = $people->[0]{measures}[0]{measurementValue}{quantity};
+    is_deeply( $quantity->{referenceRange}, {low => 0, unit => $quantity->{unit}},
+        'a zero lower limit survives without an upper limit' );
 }
 
 done_testing();

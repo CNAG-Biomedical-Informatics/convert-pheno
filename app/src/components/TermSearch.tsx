@@ -12,6 +12,7 @@ export type TermSearchRequest = {
   database: string; query?: string; column?: LookupColumn
   edit?: {
     description: string
+    target?: string
     apply: (value:string)=>void
     saveTerm?: (term:{id:string;label:string})=>void
   }
@@ -80,6 +81,11 @@ export function TerminologyPane({request={database:'all',column:'id'}, onClose, 
   }
   return <section className="term-library term-search" aria-label="Terminology search" hidden={!active}>
     <PaneHeader title="Terminology search" onClose={onClose} backTo={backTo}/>
+    {request.edit && <div className="term-edit-context">
+      <strong>{request.edit.description}</strong>
+      {request.edit.target && <><ArrowRight aria-label="maps to"/><code>{request.edit.target}</code></>}
+      <span>{edit ? 'Applies to this value in every matching row.' : 'Select only '+request.database+'.db to edit this rule.'}</span>
+    </div>}
     <form onSubmit={event=>{event.preventDefault();void search()}}>
       <div className="term-databases">Databases
         <DatabasePicker available={available} unavailable={unavailable} selection={selection} disabled={busy || !resources}
@@ -143,7 +149,7 @@ export function TerminologyPane({request={database:'all',column:'id'}, onClose, 
       {candidate && edit && <div className="term-confirm">
         <p>{edit.description} <ArrowRight/><strong>{candidate.value}{candidate.label && ' · '+candidate.label}</strong></p>
         <small>{candidate.label ? 'Use this ID and label without searching for this value. Other values keep their rules.'
-          : useId ? 'Look up this exact ID and read its label from the database.' : 'Search for this label. Test the sample to check the result.'}</small>
+          : useId ? 'Look up this exact ID and read its label from the database.' : 'Search for this label on the next conversion.'}</small>
         <button className="primary" onClick={()=>{
           try {
             if (candidate.label && edit.saveTerm) edit.saveTerm({id:candidate.value,label:candidate.label})

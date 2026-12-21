@@ -383,14 +383,15 @@ my $omop_req = load_json('t/fixtures/http-omop-request.json');
 my $omop     = $omop_req->{input}{data};
 
 subtest 'a conversion report is an optional result, not a path supplied by the client' => sub {
-    for my $route (qw(omop2bff openehr2bff openehr2omop csv2omop bff2omop bff2pxf omop2pxf)) {
+    for my $route (qw(omop2bff openehr2bff openehr2omop csv2omop bff2omop bff2pxf omop2pxf
+        pxf2bff datasetjson2bff datasetxml2bff fhir2bff cbioportal2bff i2b22bff pcornet2bff sentinel2bff)) {
         my ($flag) = grep { $_->{name} eq 'conversion_report' } @{ $catalog_by_id{$route}{options} };
         ok( $flag && $flag->{kind} eq 'boolean' && !$flag->{default}, "$route advertises the report" );
     }
     rejects_request( sub { execute( 'omop2bff', { input => { data => $omop },
           options => { conversion_report => '/tmp/client.json' } } ) },
         qr/conversion_report/, 'a path cannot be passed as a report option' );
-    rejects_request( sub { execute( 'pxf2bff', { input => { data => $pxf },
+    rejects_request( sub { execute( 'pxf2csv', { input => { data => $pxf },
           options => { conversion_report => JSON::XS::true } } ) },
         qr/conversion_report/, 'no report for a route without checks' );
     my $response = execute( 'openehr2omop', { input => { data => $openehr },

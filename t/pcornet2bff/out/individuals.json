@@ -318,7 +318,7 @@
                   {
                      "ENCOUNTERID" : "E002",
                      "PATID" : "P002",
-                     "RAW_RX_MED_NAME" : "Metformin 500 MG oral tablet",
+                     "RAW_RX_MED_NAME" : "24 HR metformin hydrochloride 500 MG Extended Release Oral Tablet",
                      "RXNORM_CUI" : "860975",
                      "RX_ROUTE" : "ORAL"
                   }
@@ -358,7 +358,7 @@
             },
             "treatmentCode" : {
                "id" : "RxNorm:860975",
-               "label" : "Metformin 500 MG oral tablet"
+               "label" : "24 HR metformin hydrochloride 500 MG Extended Release Oral Tablet"
             }
          }
       ]

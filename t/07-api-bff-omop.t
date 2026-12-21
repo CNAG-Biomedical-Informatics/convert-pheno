@@ -60,7 +60,11 @@ subtest 'Desktop BFF example preserves the source and audits the cleaned lookup'
     is( $audit{'OPCS4:T77.2'}{review_action}, 'resolve_or_accept_fallback', 'an absent label remains unresolved' );
 
     my $review = $audit{'OPCS4:L46.3'};
-    my ($original) = grep { $_->{procedure_source_value} eq $review->{source_label} }
+    is( $review->{source_label}, 'OPCS(v4-0.0):Ligation of visceral branch of abdominal aorta NEC',
+        'review keeps the complete overlength label' );
+    like( $review->{source_value_note}, qr/50 characters: used source ID/,
+        'review explains why the source column contains the code' );
+    my ($original) = grep { $_->{procedure_source_value} eq 'OPCS4:L46.3' }
       @{ $tables->{PROCEDURE_OCCURRENCE} };
     is( $original->{procedure_concept_id}, 0, 'does not assign a replacement based on the label' );
     is( $original->{procedure_source_concept_id}, 0, 'inactive SNOMED matches do not replace the OPCS source ID' );

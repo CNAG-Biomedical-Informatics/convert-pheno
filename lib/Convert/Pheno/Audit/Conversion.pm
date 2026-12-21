@@ -3,7 +3,7 @@ package Convert::Pheno::Audit::Conversion;
 use strict;
 use warnings;
 use JSON::XS ();
-use Scalar::Util qw(refaddr);
+use Scalar::Util qw(looks_like_number refaddr);
 
 # One accumulator per mapping stage. Keys are mapping paths, column names
 # and reasons, never source values, patient identifiers or array indices.
@@ -19,6 +19,25 @@ sub new {
 sub for_entity {
     my ( $self, $entity ) = @_;
     return $self->{requested}{$entity} ? $self : undef;
+}
+
+my %embedded_field = (
+    biosampleStatus => 'materialSample',
+    sampleOriginType => 'sampleType',
+    sampleOriginDetail => 'sampledTissue',
+);
+
+# Match biosample_to_phenopacket in the individuals-only view. Prefer the
+# separate collection when requested, so a sample is never counted twice.
+sub sample_target {
+    my ( $self, $field ) = @_;
+    my $base = 'biosamples';
+    unless ( $self->for_entity('biosamples') ) {
+        return unless $self->for_entity('individuals');
+        $base = 'info.phenopacket.biosamples';
+        $field = $embedded_field{$field} // $field if defined $field;
+    }
+    return defined $field ? "$base.$field" : $base;
 }
 
 # Record a limit only after seeing another row, not on an exact-size input.
@@ -98,11 +117,45 @@ sub copied {
     $self->pair( 'field', $source, $target, $input, $output, $status, $reason );
 }
 
+sub source_term {
+    my ( $self, $source, $target, $input, $term, $local ) = @_;
+    $self->pair( 'terminology', $source, $target, $input, $term,
+        $local ? ('derived_id', 'Local ID from the source value; no lookup')
+               : ('source_code', 'Code supplied by the source; no lookup') );
+}
+
+sub quantity {
+    my ( $self, $source, $target, $input, $output ) = @_;
+    # Formatting a decimal (e.g. 4.00 -> 4) is not a change in value.
+    return $self->copied( $source, $target, $input, $output )
+      unless defined $input && defined $output && looks_like_number($input) && looks_like_number($output);
+    $self->pair( 'field', $source, $target, $input, $output, $input == $output
+        ? ( 'preserved', 'Numeric value retained' ) : ( 'changed', 'Numeric value differs from source' ) );
+}
+
+sub date {
+    my ( $self, $source, $target, $input, $output ) = @_;
+    return unless defined $input && length "$input";
+    $self->pair( 'field', $source, $target, $input, $output,
+        !defined $output ? ( 'unmapped', 'Date not mapped' )
+      : "$input" eq "$output" ? ( 'preserved', 'Date copied' )
+      : ( 'transformed', 'Converted to the target date format' ) );
+}
+
+sub person_link {
+    my ( $self, $source, $target, $input, $output ) = @_;
+    $self->pair( 'relationship', $source, $target, $input, $output,
+        !defined $input || !length "$input" ? ( 'missing', 'No source person ID' )
+      : !defined $output || !length "$output" ? ( 'lost', 'Missing person ID in output' )
+      : "$input" ne "$output" ? ( 'mismatch', 'Different person IDs' )
+      : ( 'linked', 'Person IDs match' ) );
+}
+
 sub summary {
     my ($self) = @_;
     my @records;
     # Show the person count before the attached clinical events.
-    my $person = qr/^(?:individuals|PERSON|Person fragments|COMPOSITION|Source rows|ODM subjects)\t/;
+    my $person = qr/^(?:individuals\t|[^\t]+\tindividuals$)/;
     for my $key ( sort { ($b =~ $person) <=> ($a =~ $person) || $a cmp $b } keys %{ $self->{records} } ) {
         my %record = %{ $self->{records}{$key} };
         my $notes = delete $record{notes};

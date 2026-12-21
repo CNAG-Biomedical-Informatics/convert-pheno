@@ -3,8 +3,8 @@
       "diseases" : [
          {
             "diseaseCode" : {
-               "id" : "NCIT:C2985",
-               "label" : "Diabetes Mellitus"
+               "id" : "NCIT:C26747",
+               "label" : "Type 2 Diabetes Mellitus"
             }
          }
       ],
@@ -119,8 +119,8 @@
       "measures" : [
          {
             "assayCode" : {
-               "id" : "NCIT:C25293",
-               "label" : "Alanine Aminotransferase"
+               "id" : "NCIT:C64433",
+               "label" : "Alanine Aminotransferase Measurement"
             },
             "date" : "2025-01-02",
             "measurementValue" : {
@@ -143,8 +143,8 @@
          },
          {
             "assayCode" : {
-               "id" : "CDISC:LBTESTCD.COV2",
-               "label" : "SARS-CoV-2 RNA"
+               "id" : "NCIT:C171531",
+               "label" : "SARS-CoV-2 RNA Measurement"
             },
             "date" : "2025-01-05",
             "measurementValue" : {
@@ -154,8 +154,8 @@
          },
          {
             "assayCode" : {
-               "id" : "CDISC:VSTESTCD.WEIGHT",
-               "label" : "Weight"
+               "id" : "NCIT:C92648",
+               "label" : "Body Weight Measurement"
             },
             "date" : "2025-01-02",
             "measurementValue" : {
@@ -327,8 +327,8 @@
       "measures" : [
          {
             "assayCode" : {
-               "id" : "NCIT:C16676",
-               "label" : "Hemoglobin"
+               "id" : "NCIT:C64848",
+               "label" : "Hemoglobin Measurement"
             },
             "date" : "2025-02-09",
             "measurementValue" : {
@@ -351,8 +351,8 @@
          },
          {
             "assayCode" : {
-               "id" : "CDISC:VSTESTCD.WEIGHT",
-               "label" : "Weight"
+               "id" : "NCIT:C92648",
+               "label" : "Body Weight Measurement"
             },
             "date" : "2025-02-09",
             "measurementValue" : {

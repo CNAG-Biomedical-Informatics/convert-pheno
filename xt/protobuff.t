@@ -21,7 +21,7 @@ BEGIN {
     } or plan skip_all => 'Phenopackets validation requires the Python protobuf and phenopackets packages';
 }
 
-plan tests => 6;
+plan tests => 7;
 
 my %cases = (
     bff2pxf => {
@@ -41,6 +41,9 @@ my %cases = (
     },
     fhir2pxf => {
        out => 't/fhir2pxf/out/pxf.json'
+    },
+    openehr2pxf => {
+       out => 't/openehr2pxf/out/pxf.json'
     }
 );
 
@@ -65,6 +68,8 @@ def validate_pxf(input_file):
     # returns JSON object as 
     # a dictionary
     data = json.load(f)
+    if isinstance(data, dict):
+        data = [data]
 
     # Iterating through the json list
     for i, row in enumerate(data):

@@ -16,6 +16,9 @@ export async function revealRun(id: string): Promise<void> {
   if (!isTauri()) throw new Error('Open the output folder from the desktop application.')
   await invoke('reveal_run', { id })
 }
+export function mappingDigest(text: string) {
+  return invoke<string>('mapping_digest', { text })
+}
 export async function saveMappingCopy(text: string): Promise<string | null> {
   if (!isTauri()) throw new Error('Save mapping copies from the desktop application.')
   return invoke<string | null>('save_mapping_copy', { text })

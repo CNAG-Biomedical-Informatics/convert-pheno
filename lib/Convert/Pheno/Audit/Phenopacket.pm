@@ -4,7 +4,7 @@ use strict;
 use warnings;
 use Exporter 'import';
 
-our @EXPORT_OK = qw(check_phenopacket);
+our @EXPORT_OK = qw(check_phenopacket check_pxf_individual check_pxf_biosample);
 
 # Each of these arrays keeps source order. The two medicalActions groups
 # share one output array, with procedures before treatments.
@@ -62,6 +62,103 @@ sub check_phenopacket {
         excluded => $exposures, note => 'Phenopackets v2 has no exposures field' );
 }
 
+sub check_pxf_individual {
+    my ( $report, $pxf, $bff ) = @_;
+    my $subject = ref $pxf->{subject} eq 'HASH' ? $pxf->{subject} : {};
+    $report->records( 'Phenopackets', 'individuals', 1, 1 );
+    $report->copied( 'subject.id', 'id', $subject->{id}, $bff->{id} );
+    my $info = ( $bff->{info} || {} )->{phenopacket} || {};
+    for my $field (qw(dateOfBirth date_of_birth)) {
+        next unless defined $subject->{$field} || defined $pxf->{$field};
+        $report->copied( defined $subject->{$field} ? "subject.$field" : $field,
+            'info.phenopacket.dateOfBirth', $subject->{$field} // $pxf->{$field}, $info->{dateOfBirth} );
+        last;
+    }
+
+    # Reverse the same field pairs. Each action arm has its own output index.
+    for my $mapping ( @events, [qw(exposures exposures exposureCode type)] ) {
+        my ( $target, $group, $to, $from, $arm ) = @$mapping;
+        my $source = $arm ? "$group.$arm" : $group;
+        my $output = $bff->{$target} || [];
+        my $n = 0;
+        for my $entry ( @{ $pxf->{$group} || [] } ) {
+            next if $arm && !exists $entry->{$arm};
+            my $input = $arm ? $entry->{$arm} : $entry;
+            my $item = $output->[$n++] || {};
+            if ( $arm && !exists $input->{$from} ) {
+                $report->pair( 'field', "$source.$from", "$target.$to", undef, $item->{$to},
+                    'defaulted', 'Action has no code; used the default term' );
+            }
+            else {
+                _term( $report, "$source.$from", "$target.$to", $input->{$from}, $item->{$to} );
+            }
+            if ( $group eq 'phenotypicFeatures' || $group eq 'diseases' ) {
+                my $flag = $group eq 'phenotypicFeatures' && exists $input->{negated} ? 'negated' : 'excluded';
+                $report->copied( "$source.$flag", "$target.excluded", $input->{$flag}, $item->{excluded} )
+                  if exists $input->{$flag};
+            }
+            _pxf_measurement( $report, $input, $item ) if $group eq 'measurements';
+        }
+        $report->records( $source, $target, $n, scalar @$output, skipped => $n - @$output );
+    }
+    my $other = grep { !exists $_->{treatment} && !exists $_->{procedure} } @{ $pxf->{medicalActions} || [] };
+    $report->records( 'Other medicalActions', 'No target', $other, 0,
+        excluded => $other, note => 'Only treatments and procedures are mapped' );
+}
+
+sub _pxf_measurement {
+    my ( $report, $source, $mapped ) = @_;
+    my $out = $mapped->{measurementValue} || {};
+    if ( !exists $source->{value} && !exists $source->{complexValue} ) {
+        $report->check( 'field', 'measurements.value', 'measures.measurementValue',
+            'defaulted', 'Measurement has no value; used the default' );
+        return;
+    }
+    return unless ref $out eq 'HASH';
+    my $value = $source->{value} || {};
+    return unless ref $value eq 'HASH';
+    if ( ref $value->{quantity} eq 'HASH' ) {
+        my $q = $value->{quantity};
+        my $result = $out->{quantity} || {};
+        $report->copied( 'measurements.value.quantity.value', 'measures.measurementValue.quantity.value',
+            $q->{value}, $result->{value} );
+        _term( $report, 'measurements.value.quantity.unit', 'measures.measurementValue.quantity.unit',
+            $q->{unit}, $result->{unit} ) if $q->{unit};
+    }
+    if ( $value->{ontologyClass} ) {
+        _term( $report, 'measurements.value.ontologyClass', 'measures.measurementValue.ontologyClass',
+            $value->{ontologyClass}, $out->{ontologyClass} );
+    }
+    if ( !exists $source->{value} && $source->{complexValue} ) {
+        my $input = $source->{complexValue}{typedQuantities} || [];
+        my $written = $out->{typedQuantities} || [];
+        $report->records( 'measurements.complexValue.typedQuantities',
+            'measures.measurementValue.typedQuantities', scalar @$input, scalar @$written );
+        for my $i ( 0 .. $#$input ) {
+            _term( $report, 'measurements.complexValue.typedQuantities.type',
+                'measures.measurementValue.typedQuantities.quantityType',
+                $input->[$i]{type}, ($written->[$i] || {})->{quantityType} );
+        }
+    }
+}
+
+sub check_pxf_biosample {
+    my ( $report, $source, $out, $person_id ) = @_;
+    $report->records( 'Phenopacket biosamples', 'biosamples', 1, 1 );
+    $report->copied( 'biosamples.id', 'biosamples.id', $source->{id}, $out->{id} );
+    $report->person_link( 'subject.id', 'biosamples.individualId', $person_id, $out->{individualId} );
+    for my $pair ( [qw(materialSample biosampleStatus)], [qw(sampleType sampleOriginType)] ) {
+        my ( $from, $to ) = @$pair;
+        if ( defined $source->{$from} ) {
+            _term( $report, "biosamples.$from", "biosamples.$to", $source->{$from}, $out->{$to} );
+        }
+        else {
+            $report->pair( 'field', "biosamples.$from", "biosamples.$to", undef, $out->{$to},
+                'defaulted', 'Used the default biosample term' );
+        }
+    }
+}
+
 sub _term {
     my ( $report, $source, $target, $input, $output ) = @_;
     $input = {} unless ref $input eq 'HASH';
@@ -87,9 +184,16 @@ sub _measurement {
             ? ( 'transformed', 'Date expressed as a timestamp' )
           : ( 'changed', 'Calendar date differs from source' ) );
     }
+    elsif ( ref($entry->{timeObserved}) eq 'HASH' && defined $time ) {
+        my $input = $entry->{timeObserved}{timestamp};
+        my $output = $time->{timestamp};
+        $report->pair( 'field', 'measures.timeObserved.timestamp', 'measurements.timeObserved.timestamp',
+            $input, $output, $input eq $output ? ( 'preserved', 'Timestamp copied' )
+              : ( 'transformed', 'No time zone supplied; only the date was used' ) );
+    }
     elsif ( defined $entry->{timeObserved} && !defined $time ) {
         $report->check( 'field', 'measures.timeObserved', 'measurements.timeObserved',
-            'unmapped', 'Only observationMoment or date supplies the measurement time' );
+            'unmapped', 'No usable measurement timestamp' );
     }
     my $value = $entry->{measurementValue};
     return unless ref $value eq 'HASH';

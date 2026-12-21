@@ -93,9 +93,24 @@ export function columnTracks(text: string, columns: string[]) {
       const {lookups, assignments} = selectors(node,path,target,database,false)
       if (defaults) {
         const shared = selectors(defaults,[...path.slice(0,-2),'defaults'],target,database,true)
-        const inherited = (item: Lookup | Assignment) => !Object.hasOwn(node,item.path[path.length-1])
-        lookups.push(...shared.lookups.filter(inherited))
-        assignments.push(...shared.assignments.filter(inherited))
+        // A per-column dictionary of reviewed terms does not replace the
+        // default lookup for values outside that dictionary.
+        for (const lookup of shared.lookups) {
+          const key = lookup.path[path.length-1]
+          const local = node[key]
+          if (!Object.hasOwn(node,key)) lookups.push(lookup)
+          else if (lookup.path.length === path.length+1 && map(local)) {
+            const override = lookups.find(item=>item.target===lookup.target)
+            if (override && !override.literal && override.column===lookup.column) {
+              override.aliases = Object.assign(Object.create(null), lookup.aliases, override.aliases)
+              override.reviewed = [...new Set([...lookup.reviewed,...override.reviewed])]
+            } else if (!override && map(local.terms) && !local.term) {
+              lookups.push({...lookup, ontology:field(local.ontology) ? local.ontology : lookup.ontology,
+                reviewed:[...new Set([...lookup.reviewed,...Object.keys(local.terms)])]})
+            }
+          }
+        }
+        assignments.push(...shared.assignments.filter(item=>!Object.hasOwn(node,item.path[path.length-1])))
       }
       const kind = path[0] === 'records' ? 'record' : target === 'individuals.id' ? 'identifier' :
         lookups.length || assignments.length ? 'term' : 'value'
@@ -125,12 +140,21 @@ export function columnTracks(text: string, columns: string[]) {
   return rows
 }
 
-export function uniqueValueQuery(links: Link[], ontology?: string, key?: string) {
-  const choices = links.flatMap(link => link.lookups).filter(item => item.from === 'value' &&
-    (!ontology || item.ontology === ontology))
-  if (choices.length !== 1 || choices[0].shared) return
-  const [query] = choices
-  if (!query.reviewed.length || (key && !query.reviewed.includes(key))) return query
+export function uniqueValueQuery(links: Link[], ontology?: string, key?: string, target?: string) {
+  const choices = links.flatMap(link => link.lookups
+    .filter(query => (!ontology || query.ontology === ontology) && (!target ||
+      query.target.replace(/^individuals\./,'').replace(/^measurements\./,'measures.') === target))
+    .map(query => ({link,query})))
+  if (choices.length !== 1) return
+  const {link,query} = choices[0]
+  if (link.also.length || query.from !== 'value' || query.literal ||
+    (query.reviewed.length && (!key || query.reviewed.includes(key)))) return
+  if (!query.shared) return query
+  // Only a value-specific edit may localize a selector inherited from
+  // defaults. Never write to the defaults or guess a nested override path.
+  if (!key || query.path.length !== link.path.length+1 || query.path.at(-3) !== 'defaults' ||
+    typeof link.path.at(-1) !== 'number') return
+  return {...query, path:[...link.path,query.path.at(-2)!,'query']}
 }
 
 export function changeAlias(text: string, query: Lookup, key: string, value: string) {

@@ -2,6 +2,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
 import type { Job } from '../types'
 import RunComparison from './RunComparison'
+import { changedTerms } from '../runComparison'
 
 function run(id:string, created:number, matched:number):Job {
   const conversion = 'csv2bff'
@@ -73,4 +74,40 @@ it('does not calculate changes across different conversions', () => {
   expect(screen.getByText(/Different conversions/)).toBeVisible()
   expect(screen.queryByRole('columnheader',{name:/Change/})).toBeNull()
   expect(screen.queryByRole('button',{name:'Differences only'})).toBeNull()
+})
+
+it('compares a review with its original, including repeated baseline values and a changed assignment method',()=>{
+  const first = run('original',1,99)
+  const other = run('moreRecent',2,99)
+  const last = {...run('reviewed',3,99),reviewOf:first.id}
+  const exact = {source_field:'Diagnosis',source_label:'Asthma',source_value:'Asthma',ontology:'ncit',
+    converted_term_label:'Asthma',converted_term_id:'NCIT:C28397',review_action:'keep' as const,
+    decision_reason:'exact_match', lookup_resolution:'exact', lookup_query:'Asthma'}
+  const fixed = {...exact,decision_reason:'direct_mapping',lookup_resolution:'direct_term',lookup_query:undefined}
+  first.result!.meta.terminologyAudit!.rows = [{...exact,row:1},{...exact,row:2,match_source:'cache'},{...exact,row:3}]
+  last.result!.meta.terminologyAudit!.rows = [{...fixed,row:2,source_value:undefined},{...fixed,row:1},{...fixed,row:4}]
+  render(<RunComparison jobs={[first,other,last]} current={last} routes={new Map()} onChoose={vi.fn()}/>)
+  expect(screen.getByLabelText('Comparison run')).toHaveValue('original')
+  const changes = within(screen.getByRole('table',{name:'Terminology changes'}))
+  expect(changes.getByText('Saved term')).toBeVisible()
+  expect(changes.getByText('Exact match · Asthma')).toBeVisible()
+  expect(changes.getByText('2')).toBeVisible()
+  expect(changes.getAllByText('Asthma · NCIT:C28397')).toHaveLength(2)
+  expect(screen.getByText(/Only occurrences present in both previews/)).toBeVisible()
+  expect(changedTerms(last,first)).toMatchObject([{count:2}])
+})
+
+it('does not guess at missing rows, ambiguous decisions, different inputs or cache hits',()=>{
+  const first = run('a',1,90), last = run('b',2,95)
+  const row = {row:1,source_field:'Sex',source_label:'F',ontology:'ncit',review_action:'keep' as const}
+  const result = {...row,converted_term_id:'NCIT:C16576'}
+  first.result!.meta.terminologyAudit!.rows = [row,row,{...result,row:2,match_source:'db'}]
+  last.result!.meta.terminologyAudit!.rows = [result,{...result,row:2,match_source:'cache'}]
+  expect(changedTerms(first,last)).toEqual([])
+  first.result!.meta.terminologyAudit!.rows = [row]
+  expect(changedTerms(first,last)).toMatchObject([{count:1}])
+  expect(changedTerms(first,{...last,conversion:'redcap2bff'})).toEqual([])
+  expect(changedTerms(first,{...last,fingerprints:undefined})).toEqual([])
+  last.fingerprints![0].sha256 = 'different'
+  expect(changedTerms(first,last)).toEqual([])
 })

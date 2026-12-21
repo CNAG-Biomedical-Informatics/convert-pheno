@@ -133,14 +133,14 @@ project: {id: study, version: '1'}
 defaults: {ontology: ncit}
 terminology:
   LB.LBTESTCD:
-    query: {from: value, column: id, aliases: {ALT: 'NCIT:C25293'}}
+    query: {from: value, column: id, aliases: {ALT: 'NCIT:C64433'}}
 YAML
 my $sdtm = build_convert(
     method => 'datasetjson2bff', in_files => [sort glob 't/datasetjson2bff/in/*.json'],
     mapping_file => $mapping, term_audit_file => $audit,
 )->datasetjson2bff;
-is( $sdtm->[0]{measures}[0]{assayCode}{label}, 'Alanine Aminotransferase', 'SDTM queries the same code column' );
-like( path($audit)->slurp_utf8, qr/\tLB\.LBTESTCD\tALT\t[^\t]*\tNCIT:C25293\tid\t/, 'SDTM audit links the source code to its ID alias' );
+is( $sdtm->[0]{measures}[0]{assayCode}{label}, 'Alanine Aminotransferase Measurement', 'SDTM queries the same code column' );
+like( path($audit)->slurp_utf8, qr/\tLB\.LBTESTCD\tALT\t[^\t]*\tNCIT:C64433\tid\t/, 'SDTM audit links the source code to its ID alias' );
 
 my $search = sub { search_terms({database => 'ncit', column => 'id', query => shift})->{rows} };
 is( $search->('NCIT:C28397')->[0]{label}, 'Asthma', 'Desktop inspection accepts the audit query' );

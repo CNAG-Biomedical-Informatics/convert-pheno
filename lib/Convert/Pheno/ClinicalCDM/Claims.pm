@@ -6,10 +6,12 @@ use warnings;
 use Exporter 'import';
 use Storable qw(dclone);
 
+use Convert::Pheno::Audit::ClinicalCDM;
 use Convert::Pheno::ClinicalCDM::Util qw(
   coded_term
   date_value
   first_value
+  first_named_value
   map_sex
   numeric_value
   row_visit
@@ -22,6 +24,9 @@ use Convert::Pheno::Utils::Default qw(get_defaults);
 our @EXPORT_OK = qw(map_claims_individual);
 
 my $DEFAULT = get_defaults();
+my @numbers = qw(RESULT_NUM RESULT_NUMERIC RESULT_VALUE_NUM NVAL_NUM NUMERIC_RESULT OBSCLIN_RESULT_NUM OBSCLIN_RESULT_NUMERIC);
+my @units = qw(RESULT_UNIT UNITS_CD UNIT NUMERIC_MODIFIER_UNIT OBSCLIN_RESULT_UNIT);
+my @texts = qw(RESULT_QUAL RESULT_CHAR RESULT_TEXT TVAL_CHAR RAW_RESULT OBSCLIN_RESULT_TEXT OBSCLIN_RESULT_QUAL);
 
 sub map_claims_individual {
     my ( $self, $record ) = @_;
@@ -36,13 +41,15 @@ sub map_claims_individual {
     };
 
     _map_demographics( $individual, $patient, $model );
-    _map_death( $individual, $record );
-    _map_diagnoses( $individual, $record );
-    _map_procedures( $individual, $record );
-    _map_labs( $individual, $record );
-    _map_vitals( $individual, $record );
-    _map_medications( $individual, $record );
-    _map_observations( $individual, $record );
+    my $audit = Convert::Pheno::Audit::ClinicalCDM->new( $self, $record, $individual );
+    _map_death( $individual, $record, $audit );
+    _map_diagnoses( $individual, $record, $audit );
+    _map_procedures( $individual, $record, $audit, $_ ) for qw(PROCEDURE PROCEDURES IMMUNIZATION);
+    _map_labs( $individual, $record, $audit, $_ ) for qw(LAB_RESULT LAB_RESULT_CM);
+    _map_observation_measures( $individual, $record, $audit );
+    _map_vitals( $individual, $record, $audit, $_ ) for qw(VITAL VITAL_SIGNS);
+    _map_medications( $individual, $record, $audit );
+    _map_observations( $individual, $record, $audit );
 
     if ( $self->{source_info} // 1 ) {
         $individual->{info}{$model} = {
@@ -83,30 +90,39 @@ sub _map_demographics {
 }
 
 sub _map_death {
-    my ( $individual, $record ) = @_;
+    my ( $individual, $record, $audit ) = @_;
     my $rows = table_rows( $record, qw(DEATH) );
     return unless @{$rows};
 
     my $status = { status => 'DECEASED' };
-    my $date = timestamp_value(
-        first_value( $rows->[0], qw(DEATH_DATE DOD DATE_OF_DEATH) )
-    );
+    my @dates = qw(DEATH_DATE DOD DATE_OF_DEATH);
+    my $date = timestamp_value( first_value( $rows->[0], @dates ) );
     $status->{timeOfDeath} = { timestamp => $date } if defined $date;
     $individual->{info}{phenopacket}{vitalStatus} = $status;
+    if ( $audit ) {
+        my $target = 'info.phenopacket.vitalStatus';
+        $audit->event( 'DEATH', $rows->[0], $target, $status );
+        $audit->date( 'DEATH', $rows->[0], "$target.timeOfDeath.timestamp", $date, @dates );
+        $audit->{report}->records( 'DEATH', $target, @$rows - 1, 0,
+            excluded => @$rows - 1, note => 'Only the first death row is used' ) if @$rows > 1;
+    }
 }
 
 sub _map_diagnoses {
-    my ( $individual, $record ) = @_;
+    my ( $individual, $record, $audit ) = @_;
     my @diseases;
     for my $table (qw(DIAGNOSIS CONDITION)) {
         for my $row ( @{ table_rows( $record, $table ) } ) {
-            my $code = first_value(
+            my ( $field, $code ) = first_named_value(
                 $row,
                 $table eq 'DIAGNOSIS'
                   ? qw(DX DIAGNOSIS_CODE CODE)
                   : qw(CONDITION CONDITION_CODE DX CODE)
             );
-            next unless defined $code;
+            if ( !defined $code ) {
+                $audit->skipped( $table, 'diseases' ) if $audit;
+                next;
+            }
             my $type = first_value(
                 $row,
                 $table eq 'DIAGNOSIS'
@@ -129,17 +145,21 @@ sub _map_diagnoses {
             my $visit = row_visit( $record, $row, model => $record->{model} );
             $disease->{_visit} = $visit if $visit;
             push @diseases, $disease;
+            $audit->event( $table, $row, 'diseases', $disease, $field, $code, 'diseaseCode' ) if $audit;
         }
     }
     $individual->{diseases} = \@diseases if @diseases;
 }
 
 sub _map_procedures {
-    my ( $individual, $record ) = @_;
-    my @procedures;
-    for my $row ( @{ table_rows( $record, qw(PROCEDURE PROCEDURES IMMUNIZATION) ) } ) {
-        my $code = first_value( $row, qw(PX PROCEDURE_CODE VX_CODE CODE) );
-        next unless defined $code;
+    my ( $individual, $record, $audit, $table ) = @_;
+    my @dates = qw(PX_DATE PROCEDURE_DATE VX_DATE ADMIN_DATE);
+    for my $row ( @{ table_rows( $record, $table ) } ) {
+        my ( $field, $code ) = first_named_value( $row, qw(PX PROCEDURE_CODE VX_CODE CODE) );
+        if ( !defined $code ) {
+            $audit->skipped( $table, 'interventionsOrProcedures' ) if $audit;
+            next;
+        }
         my $type = first_value(
             $row,
             qw(PX_TYPE PX_CODETYPE PROCEDURE_CODE_TYPE VX_CODE_TYPE CODE_TYPE)
@@ -157,27 +177,27 @@ sub _map_procedures {
         );
         next unless $term;
         my $procedure = { procedureCode => $term };
-        my $date = date_value(
-            first_value( $row, qw(PX_DATE PROCEDURE_DATE VX_DATE ADMIN_DATE) )
-        );
+        my $date = date_value( first_value( $row, @dates ) );
         $procedure->{dateOfProcedure} = $date if defined $date;
         my $visit = row_visit( $record, $row, model => $record->{model} );
         $procedure->{_visit} = $visit if $visit;
-        push @procedures, $procedure;
+        push @{ $individual->{interventionsOrProcedures} }, $procedure;
+        if ( $audit ) {
+            $audit->event( $table, $row, 'interventionsOrProcedures', $procedure, $field, $code, 'procedureCode' );
+            $audit->date( $table, $row, 'interventionsOrProcedures.dateOfProcedure', $date, @dates );
+        }
     }
-    $individual->{interventionsOrProcedures} = \@procedures if @procedures;
 }
 
 sub _map_labs {
-    my ( $individual, $record ) = @_;
-    my @measures;
-    for my $row ( @{ table_rows( $record, qw(LAB_RESULT LAB_RESULT_CM) ) } ) {
-        my $loinc = first_value( $row, qw(LAB_LOINC LOINC) );
-        my $code = $loinc // first_value(
-            $row,
-            qw(LAB_NAME TEST_NAME RAW_LAB_NAME LAB_TEST_CODE)
-        );
-        next unless defined $code;
+    my ( $individual, $record, $audit, $table ) = @_;
+    my @dates = qw(RESULT_DATE SPECIMEN_DATE LAB_DATE ORDER_DATE);
+    for my $row ( @{ table_rows( $record, $table ) } ) {
+        my ( $field, $code ) = first_named_value( $row, qw(LAB_LOINC LOINC LAB_NAME TEST_NAME RAW_LAB_NAME LAB_TEST_CODE) );
+        if ( !defined $code ) {
+            $audit->skipped( $table, 'measures', 'No test code or name' ) if $audit;
+            next;
+        }
         my $label = first_value(
             $row,
             qw(RAW_LAB_NAME TEST_NAME LAB_NAME DESCRIPTION)
@@ -186,69 +206,60 @@ sub _map_labs {
             model => $record->{model},
             kind  => 'Laboratory',
             code  => $code,
-            type  => defined $loinc ? 'LOINC' : undef,
+            type  => $field eq 'LAB_LOINC' || $field eq 'LOINC' ? 'LOINC' : undef,
             label => $label,
         );
         my $value = _measurement_value($record, $row);
-        next unless $assay && $value;
+        if ( !$assay || !$value ) {
+            $audit->skipped( $table, 'measures', 'No usable assay or result' ) if $audit;
+            next;
+        }
 
         my $measure = {
             assayCode        => $assay,
             measurementValue => $value,
         };
-        my $date = date_value(
-            first_value(
-                $row,
-                qw(RESULT_DATE SPECIMEN_DATE LAB_DATE ORDER_DATE)
-            )
-        );
+        my $date = date_value( first_value( $row, @dates ) );
         $measure->{date} = $date if defined $date;
         my $visit = row_visit( $record, $row, model => $record->{model} );
         $measure->{_visit} = $visit if $visit;
-        push @measures, $measure;
+        push @{ $individual->{measures} }, $measure;
+        if ( $audit ) {
+            $audit->event( $table, $row, 'measures', $measure, $field, $code, 'assayCode' );
+            $audit->measurement( $table, $row, $value, \@numbers, \@units, \@texts );
+            $audit->date( $table, $row, 'measures.date', $date, @dates );
+        }
     }
-    push @measures, @{ _observation_measures($record) };
-    $individual->{measures} = \@measures if @measures;
 }
 
 sub _measurement_value {
     my ( $record, $row ) = @_;
-    my $number = numeric_value(
-        $row,
-        qw(RESULT_NUM RESULT_NUMERIC RESULT_VALUE_NUM NVAL_NUM NUMERIC_RESULT OBSCLIN_RESULT_NUM OBSCLIN_RESULT_NUMERIC)
-    );
+    my $number = numeric_value( $row, @numbers );
     if ( defined $number ) {
-        my $unit_label = first_value(
-            $row,
-            qw(RESULT_UNIT UNITS_CD UNIT NUMERIC_MODIFIER_UNIT OBSCLIN_RESULT_UNIT)
-        );
+        my $unit_label = first_value( $row, @units );
         my $unit = defined $unit_label
           ? source_term( $record->{model}, 'Unit', $unit_label, $unit_label )
           : dclone( $DEFAULT->{ontology_term} );
         my $quantity = { value => $number, unit => $unit };
         my $low = numeric_value( $row, qw(NORM_RANGE_LOW NORMAL_LOW_C RANGE_LOW) );
         my $high = numeric_value( $row, qw(NORM_RANGE_HIGH NORMAL_HIGH_C RANGE_HIGH) );
-        if ( defined $low && defined $high ) {
-            $quantity->{referenceRange} = {
-                low  => $low,
-                high => $high,
-                unit => dclone($unit),
-            };
+        if ( defined $low || defined $high ) {
+            my $range = { unit => dclone($unit) };
+            $range->{low}  = $low  if defined $low;
+            $range->{high} = $high if defined $high;
+            $quantity->{referenceRange} = $range;
         }
         return { quantity => $quantity };
     }
 
-    my $text = first_value(
-        $row,
-        qw(RESULT_QUAL RESULT_CHAR RESULT_TEXT TVAL_CHAR RAW_RESULT OBSCLIN_RESULT_TEXT OBSCLIN_RESULT_QUAL)
-    );
+    my $text = first_value( $row, @texts );
     return unless defined $text;
     return source_term( $record->{model}, 'Result', $text, $text );
 }
 
 sub _map_vitals {
-    my ( $individual, $record ) = @_;
-    my @measures = @{ $individual->{measures} || [] };
+    my ( $individual, $record, $audit, $table ) = @_;
+    my @dates = qw(MEASURE_DATE VITAL_DATE OBS_DATE);
     my @definition = (
         [ [qw(HT HEIGHT)],          'LOINC:8302-2',  'Body height',             qw(HT_UNIT HEIGHT_UNIT) ],
         [ [qw(WT WEIGHT)],          'LOINC:29463-7', 'Body weight',             qw(WT_UNIT WEIGHT_UNIT) ],
@@ -257,7 +268,8 @@ sub _map_vitals {
         [ [qw(DIASTOLIC DBP)],      'LOINC:8462-4',  'Diastolic blood pressure', qw(BP_UNIT) ],
     );
 
-    for my $row ( @{ table_rows( $record, qw(VITAL VITAL_SIGNS) ) } ) {
+    for my $row ( @{ table_rows( $record, $table ) } ) {
+        my $written = 0;
         for my $definition (@definition) {
             my ( $fields, $code, $label, @unit_fields ) = @{$definition};
             my $value = numeric_value( $row, @{$fields} );
@@ -273,38 +285,48 @@ sub _map_vitals {
                 ),
                 measurementValue => { quantity => { value => $value, unit => $unit } },
             };
-            my $date = date_value(
-                first_value( $row, qw(MEASURE_DATE VITAL_DATE OBS_DATE) )
-            );
+            my $date = date_value( first_value( $row, @dates ) );
             $measure->{date} = $date if defined $date;
             my $visit = row_visit( $record, $row, model => $record->{model} );
             $measure->{_visit} = $visit if $visit;
-            push @measures, $measure;
+            push @{ $individual->{measures} }, $measure;
+            if ( $audit ) {
+                ++$written;
+                my ( $field ) = first_named_value( $row, @$fields );
+                $audit->event( $table, $row, 'measures', $measure, $field, $code, 'assayCode' );
+                $audit->measurement( $table, $row, $measure->{measurementValue}, $fields, \@unit_fields );
+                $audit->date( $table, $row, 'measures.date', $date, @dates );
+            }
         }
+        $audit->{report}->records( $table, 'measures', 1, $written,
+            skipped => $written ? 0 : 1, note => $written ? 'One measurement per numeric vital sign'
+                                                            : 'No numeric vital signs' ) if $audit;
     }
-    $individual->{measures} = \@measures if @measures;
 }
 
 sub _map_medications {
-    my ( $individual, $record ) = @_;
+    my ( $individual, $record, $audit ) = @_;
     my @treatments;
     for my $table (qw(PRESCRIBING DISPENSING MED_ADMIN INPATIENT_PHARMACY EXTERNAL_MEDS)) {
         for my $row ( @{ table_rows( $record, $table ) } ) {
-            my ( $code, $type );
-            if ( defined( $code = first_value( $row, qw(RXNORM_CUI RXCUI) ) ) ) {
+            my ( $field, $code ) = first_named_value( $row, qw(RXNORM_CUI RXCUI NDC RX MEDADMIN_CODE DRUG_CODE) );
+            if ( !defined $code ) {
+                $audit->skipped( $table, 'treatments' ) if $audit;
+                next;
+            }
+            my $type;
+            if ( $field eq 'RXNORM_CUI' || $field eq 'RXCUI' ) {
                 $type = 'RxNorm';
             }
-            elsif ( defined( $code = first_value( $row, qw(NDC) ) ) ) {
+            elsif ( $field eq 'NDC' ) {
                 $type = 'NDC';
             }
             else {
-                $code = first_value( $row, qw(RX MEDADMIN_CODE DRUG_CODE) );
                 $type = first_value(
                     $row,
                     qw(RX_CODETYPE RX_TYPE MEDADMIN_TYPE DRUG_CODE_TYPE)
                 );
             }
-            next unless defined $code;
             my $label = first_value(
                 $row,
                 qw(RAW_RX_MED_NAME RX_NAME MEDICATION_NAME DRUG_NAME DESCRIPTION)
@@ -318,7 +340,7 @@ sub _map_medications {
             );
             next unless $term;
             my $treatment = { treatmentCode => $term };
-            my $route = first_value(
+            my ( $route_field, $route ) = first_named_value(
                 $row,
                 qw(RX_ROUTE DISPENSE_ROUTE MEDADMIN_ROUTE ROUTE)
             );
@@ -328,21 +350,29 @@ sub _map_medications {
             my $visit = row_visit( $record, $row, model => $record->{model} );
             $treatment->{_visit} = $visit if $visit;
             push @treatments, $treatment;
+            if ( $audit ) {
+                $audit->event( $table, $row, 'treatments', $treatment, $field, $code, 'treatmentCode' );
+                $audit->{report}->source_term( "$table.$route_field", 'treatments.routeOfAdministration',
+                    $route, $treatment->{routeOfAdministration}, 1 ) if defined $route;
+            }
         }
     }
     $individual->{treatments} = \@treatments if @treatments;
 }
 
 sub _map_observations {
-    my ( $individual, $record ) = @_;
+    my ( $individual, $record, $audit ) = @_;
     my @features;
     for my $table (qw(OBS_GEN FEATURE_ENGINEERING)) {
         for my $row ( @{ table_rows( $record, $table ) } ) {
-            my $code = first_value(
+            my ( $field, $code ) = first_named_value(
                 $row,
                 qw(OBSGEN_CODE FEATURE_CODE FEATURE CODE)
             );
-            next unless defined $code;
+            if ( !defined $code ) {
+                $audit->skipped( $table, 'phenotypicFeatures' ) if $audit;
+                next;
+            }
             my $type = first_value(
                 $row,
                 qw(OBSGEN_TYPE FE_CODETYPE FEATURE_CODE_TYPE CODE_TYPE)
@@ -360,19 +390,27 @@ sub _map_observations {
             my $visit = row_visit( $record, $row, model => $record->{model} );
             $feature->{_visit} = $visit if $visit;
             push @features, $feature;
+            $audit->event( $table, $row, 'phenotypicFeatures', $feature, $field, $code, 'featureType' ) if $audit;
         }
     }
     $individual->{phenotypicFeatures} = \@features if @features;
 }
 
-sub _observation_measures {
-    my ($record) = @_;
-    my @measures;
-    for my $row ( @{ table_rows( $record, qw(OBS_CLIN) ) } ) {
-        my $code = first_value( $row, qw(OBSCLIN_CODE CODE) );
-        next unless defined $code;
+sub _map_observation_measures {
+    my ( $individual, $record, $audit ) = @_;
+    my @dates = qw(OBSCLIN_START_DATE OBS_DATE);
+    my $table = 'OBS_CLIN';
+    for my $row ( @{ table_rows( $record, $table ) } ) {
+        my ( $field, $code ) = first_named_value( $row, qw(OBSCLIN_CODE CODE) );
+        if ( !defined $code ) {
+            $audit->skipped( $table, 'measures' ) if $audit;
+            next;
+        }
         my $value = _measurement_value($record, $row);
-        next unless $value;
+        if ( !$value ) {
+            $audit->skipped( $table, 'measures', 'No numeric or text result' ) if $audit;
+            next;
+        }
         my $measure = {
             assayCode => coded_term(
                 model => $record->{model}, kind => 'ClinicalObservation',
@@ -382,15 +420,17 @@ sub _observation_measures {
             ),
             measurementValue => $value,
         };
-        my $date = date_value(
-            first_value( $row, qw(OBSCLIN_START_DATE OBS_DATE) )
-        );
+        my $date = date_value( first_value( $row, @dates ) );
         $measure->{date} = $date if defined $date;
         my $visit = row_visit( $record, $row, model => $record->{model} );
         $measure->{_visit} = $visit if $visit;
-        push @measures, $measure;
+        push @{ $individual->{measures} }, $measure;
+        if ( $audit ) {
+            $audit->event( $table, $row, 'measures', $measure, $field, $code, 'assayCode' );
+            $audit->measurement( $table, $row, $value, \@numbers, \@units, \@texts );
+            $audit->date( $table, $row, 'measures.date', $date, @dates );
+        }
     }
-    return \@measures;
 }
 
 1;

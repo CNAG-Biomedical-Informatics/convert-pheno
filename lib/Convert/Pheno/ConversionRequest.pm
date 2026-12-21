@@ -92,8 +92,6 @@ sub stage_arguments {
     } keys %{ $self->{arguments} };
 
     $arguments{method} = $stage;
-    delete $arguments{collect_report}
-      if $arguments{collect_report} && !conversion_spec($stage)->{conversion_report};
     if ( exists $arg{data} ) {
         $arguments{data}        = $arg{data};
         $arguments{in_textfile} = 0;

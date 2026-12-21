@@ -137,9 +137,8 @@ Mapping and search:
                                   Default: 0.1, range: 0-1
   --term-audit <file>             Write terminology decisions and candidate
                                   scores [.tsv|.tsv.gz|.xlsx]
-  --conversion-report <file>      Write counts and mapping checks [.json] for
-                                  OMOP or PXF output, or CSV, REDCap, CDISC-ODM,
-                                  OMOP and openEHR input to BFF
+  --conversion-report <file>      Write counts and mapping checks for each
+                                  step [.json] with BFF, PXF or OMOP output
   --source-info|--no-source-info  Preserve or omit raw source provenance in BFF
                                   output [source-info]
   --include-dataset-id            Copy beacon.datasets.defaults.id to top-level

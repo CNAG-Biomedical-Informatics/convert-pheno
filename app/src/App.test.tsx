@@ -3,9 +3,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
 import { version } from '../package.json'
 import * as api from './api'
-import { selectPaths, confirmAction, revealRun, installOhdsi, downloadOhdsi, cancelOhdsiDownload, chooseResourceDirectory, projectFile, finishQuit } from './desktop'
+import { selectPaths, confirmAction, revealRun, installOhdsi, downloadOhdsi, cancelOhdsiDownload, chooseResourceDirectory, projectFile, finishQuit, mappingDigest } from './desktop'
 import type { Conversion, Job, OptionDefinition } from './types'
 import { writeText } from '@tauri-apps/plugin-clipboard-manager'
+import {starterMapping} from './mappingEdits'
+import {parse} from 'yaml'
 
 const native = vi.hoisted(() => ({ theme: vi.fn(), title: vi.fn(), listener: undefined as undefined | ((event: { payload: string }) => void) }))
 vi.mock('@tauri-apps/api/core', () => ({ isTauri: () => true }))
@@ -13,7 +15,7 @@ vi.mock('@tauri-apps/plugin-clipboard-manager', () => ({ writeText: vi.fn() }))
 vi.mock('@tauri-apps/api/window', () => ({ getCurrentWindow: () => ({ setTheme: native.theme, setTitle: native.title }) }))
 vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn(async (_name, callback) => { native.listener = callback; return () => {} }) }))
 vi.mock('./api', () => ({ getConversions: vi.fn(), getReportExamples: vi.fn(), listJobs: vi.fn(), submitJob: vi.fn(), getExample: vi.fn(), inputPreview: vi.fn(), outputPreview: vi.fn(), cancelJob: vi.fn(), deleteJob: vi.fn(), deleteJobFiles: vi.fn(), deleteAllJobs: vi.fn(), cancelPendingJobs: vi.fn(), getResources: vi.fn(), getJobSettings: vi.fn(), updateJobSettings: vi.fn(), post: vi.fn(), uploadFiles: vi.fn(), downloadOutput: vi.fn() }))
-vi.mock('./desktop', () => ({ projectFile: vi.fn(), finishQuit: vi.fn(), selectPaths: vi.fn(), openExternal: vi.fn(), revealRun: vi.fn(), confirmAction: vi.fn(), saveMappingCopy: vi.fn(), installOhdsi: vi.fn(), downloadOhdsi: vi.fn(), cancelOhdsiDownload: vi.fn(), chooseResourceDirectory: vi.fn(), resourceDirectory: vi.fn(async () => '/synthetic/resources'), connection: vi.fn(async () => ({ outputRoot: '/synthetic/app/runs' })) }))
+vi.mock('./desktop', () => ({ mappingDigest: vi.fn(), projectFile: vi.fn(), finishQuit: vi.fn(), selectPaths: vi.fn(), openExternal: vi.fn(), revealRun: vi.fn(), confirmAction: vi.fn(), saveMappingCopy: vi.fn(), installOhdsi: vi.fn(), downloadOhdsi: vi.fn(), cancelOhdsiDownload: vi.fn(), chooseResourceDirectory: vi.fn(), resourceDirectory: vi.fn(async () => '/synthetic/resources'), connection: vi.fn(async () => ({ outputRoot: '/synthetic/app/runs' })) }))
 
 const pxf: Conversion = {
   id: 'pxf2bff', label: 'Phenopacket v2 to Beacon v2', available: true,
@@ -36,7 +38,7 @@ const completed: Job = { id: 'run1', conversion: 'pxf2bff', created: 1, status: 
 }
 async function start() { render(<App />); await screen.findByLabelText('Conversion formats') }
 async function loadExample() {
-  fireEvent.click(screen.getByRole('button', { name: 'Load synthetic example' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Load example' }))
   await screen.findByRole('button', { name: 'Preview input' })
   expect(screen.getByRole('button', {name:'Conversion',current:'page'})).toBeVisible()
 }
@@ -47,9 +49,62 @@ async function previewExample() {
 }
 function menu(id: string) { act(() => native.listener?.({ payload: id })) }
 
+async function reviewExample(digest='original') {
+  const text = starterMapping('csv','synthetic','id','Sex')
+  const row = {source_field:'Sex', source_value:'F', source_label:'F', lookup_query:'F', lookup_column:'label', row:1, ontology:'ncit'}
+  const term = {id:'C16576',label:'Female',curie:'NCIT:C16576'}
+  const job = (revised:boolean):Job=>({
+    ...completed, conversion:csv.id, id:revised?'reviewed':'original', created:revised?2:1, sources:['input.csv','map.yaml'],
+    fingerprints:[{role:'source',filename:'input.csv',sha256:'same'},{role:'mapping',filename:'map.yaml',sha256:revised?'new':'original'}],
+    ...(revised?{reviewOf:'original'}:{}),
+    options:{term_audit:'xlsx',separator:','}, output:{entities:['individuals']},
+    result:{artifacts:[{id:'term-audit',filename:'audit.xlsx',kind:'xlsx',mediaType:'sheet',bytes:100}], warnings:[], meta:{terminologyAudit:{
+      totalDecisions:1, previewRows:1, previewLimitPerAction:100, truncated:false,reportArtifactId:'term-audit',settings:{},
+      rows:revised?[{...row,review_action:'keep',converted_term_label:term.label,converted_term_id:term.curie,lookup_resolution:'direct_term'}]
+        :[{...row,review_action:'resolve_or_accept_fallback',decision_reason:'no_candidate'}],
+      counts:{keep:revised?1:0,resolve_or_accept_fallback:revised?0:1},
+    }}},
+  })
+  const jobs:Job[] = []
+  vi.mocked(api.getConversions).mockResolvedValue([{...csv,options:[...csv.options,auditOption]}])
+  vi.mocked(api.getResources).mockResolvedValue([{id:'ncit',installed:true,bundled:true,contentVersion:'test'}])
+  vi.mocked(api.getExample).mockResolvedValue({transport:'multipart',files:[
+    {role:'source',filename:'input.csv',content:btoa('id,Sex\n01,F\n')},
+    {role:'mapping',filename:'map.yaml',content:btoa(text)},
+  ]})
+  vi.mocked(api.uploadFiles).mockImplementation(async ([file])=>[{id:file.name,filename:file.name,directory:false,bytes:file.size}])
+  vi.mocked(api.listJobs).mockImplementation(async ()=>[...jobs])
+  vi.mocked(api.submitJob).mockImplementation(async ()=>{
+    const result = job(jobs.length>0)
+    jobs.push(result)
+    return result
+  })
+  vi.mocked(api.inputPreview).mockResolvedValue({kind:'csv',text:'id,Sex\n01,F\n',truncated:false})
+  vi.mocked(mappingDigest).mockResolvedValue(digest)
+  vi.mocked(api.post).mockImplementation(async (path:string)=>(path==='/api/ontology/search'
+    ? {database:'ncit',truncated:false,rows:[term]}
+    : {id:'checked',filename:'checked.yaml',bytes:200,directory:false}) as never)
+  await start(); await loadExample(); menu('run')
+  fireEvent.click(await screen.findByRole('button',{name:'Terminology Review'}))
+  await waitFor(()=>expect(mappingDigest).toHaveBeenCalledWith(text))
+  fireEvent.click(screen.getByRole('button',{name:'Evidence'}))
+}
+
+async function assignTerm() {
+  fireEvent.click(await screen.findByRole('button',{name:'Search & edit mapping'}))
+  await waitFor(()=>expect(screen.getByRole('button',{name:'Search'})).toBeEnabled())
+  fireEvent.click(screen.getByRole('button',{name:'Search'}))
+  fireEvent.click(await screen.findByRole('button',{name:'Save term'}))
+  fireEvent.click(screen.getByRole('button',{name:'Apply to draft'}))
+}
+
 describe('native desktop workspace', () => {
   beforeEach(() => {
     vi.clearAllMocks(); localStorage.clear()
+    vi.mocked(api.post).mockReset()
+    vi.mocked(api.uploadFiles).mockReset()
+    vi.mocked(api.inputPreview).mockReset()
+    vi.mocked(mappingDigest).mockReset()
     vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })))
     native.theme.mockResolvedValue(undefined)
     native.title.mockResolvedValue(undefined)
@@ -202,19 +257,19 @@ describe('native desktop workspace', () => {
   })
   it('clears stale success banners when loading another example and identifies the loaded format', async () => {
     await start(); await loadExample()
-    expect(screen.getByRole('status')).toHaveTextContent('Phenopacket v2 synthetic example loaded.')
-    expect(screen.queryByRole('button',{name:'Replace with synthetic example'})).not.toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent('Phenopacket v2 example loaded.')
+    expect(screen.queryByRole('button',{name:'Replace with example'})).not.toBeInTheDocument()
     vi.mocked(selectPaths).mockResolvedValue([{id:'file',filename:'new.json',directory:false,bytes:5}])
     fireEvent.click(screen.getByRole('button',{name:'Browse...'}))
     await screen.findByText('new.json',{selector:'.file-selection small'})
     let resolveExample!: (value: unknown) => void
     vi.mocked(api.getExample).mockReturnValueOnce(new Promise((resolve) => { resolveExample = resolve }))
-    fireEvent.click(screen.getByRole('button', {name: 'Replace with synthetic example'}))
-    expect(screen.queryByText(/synthetic example loaded/)).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', {name: 'Replace with example'}))
+    expect(screen.queryByText(/example loaded/)).not.toBeInTheDocument()
     await act(async () => resolveExample(example))
-    expect(screen.getByRole('status')).toHaveTextContent('Phenopacket v2 synthetic example loaded.')
+    expect(screen.getByRole('status')).toHaveTextContent('Phenopacket v2 example loaded.')
     fireEvent.change(screen.getByLabelText('Source format'), {target: {value: 'csv'}})
-    expect(screen.queryByText(/synthetic example loaded/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/example loaded/)).not.toBeInTheDocument()
   })
   it('submits a job using the catalog output defaults', async () => {
     await start(); await loadExample()
@@ -348,7 +403,7 @@ describe('native desktop workspace', () => {
     await waitFor(()=>expect(api.submitJob).toHaveBeenLastCalledWith(expect.objectContaining({options:{conversion_report:false}})))
     expect(vi.mocked(api.submitJob).mock.calls.at(-1)?.[0]).not.toHaveProperty('reportExamples')
   })
-  it('does not transfer field example consent from the synthetic example to selected files or future runs', async () => {
+  it('does not transfer field example consent from the bundled example to selected files or future runs', async () => {
     vi.mocked(api.getConversions).mockResolvedValue([{...pxf,options:[
       {name:'conversion_report', label:'Conversion report',kind:'boolean',default:false},
     ]}])
@@ -441,6 +496,65 @@ describe('native desktop workspace', () => {
     vi.mocked(api.getConversions).mockResolvedValue([{ ...pxf, maturity: 'experimental' }])
     await start(); expect(screen.getByText('Source profile: experimental')).toBeInTheDocument()
   })
+  it('reviews a value, undoes it, checks the real draft and compares the new job with the original',async()=>{
+    await reviewExample()
+    await assignTerm()
+    expect(api.submitJob).toHaveBeenCalledTimes(1)
+    fireEvent.click(screen.getByRole('button',{name:'Undo Sex = F'}))
+    expect(screen.queryByRole('button',{name:'Check & rerun'})).toBeNull()
+    await assignTerm()
+    vi.mocked(api.post).mockRejectedValueOnce(new Error('Invalid mapping field'))
+    fireEvent.click(screen.getByRole('button',{name:'Check & rerun'}))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Invalid mapping field')
+    expect(api.submitJob).toHaveBeenCalledTimes(1)
+    fireEvent.click(screen.getByRole('button',{name:'Check & rerun'}))
+    const compare = await screen.findByRole('button',{name:'Compare with original run'})
+    const [url,body] = vi.mocked(api.post).mock.calls.at(-1)!
+    expect(url).toBe('/api/mappings')
+    expect(body).toMatchObject({profile:'csv',headers:['id','Sex']})
+    expect(parse((body as {text:string}).text).beacon.individuals.sex.terms).toEqual({F:{id:'NCIT:C16576',label:'Female'}})
+    expect(api.submitJob).toHaveBeenLastCalledWith({
+      conversion:csv.id, reviewOf:'original', input:{files:{source:['input.csv'],mapping:['checked']}},
+      output:{entities:['individuals']},options:{separator:',',term_audit:'xlsx'},
+    })
+    fireEvent.click(compare)
+    expect(screen.getByLabelText('Comparison run')).toHaveValue('original')
+    expect(screen.getByRole('row',{name:/Decisions to review/})).toHaveTextContent('-1')
+    expect(screen.getByText('Female · NCIT:C16576')).toBeVisible()
+  })
+  it('restores the original file when undoing the last correction after Check mapping',async()=>{
+    await reviewExample()
+    await assignTerm()
+    fireEvent.click(screen.getByRole('button',{name:'Sex'}))
+    const check = await screen.findByRole('button',{name:'Check mapping'})
+    await waitFor(()=>expect(check).toBeEnabled())
+    fireEvent.click(check)
+    await screen.findByText(/Mapping is valid/)
+    fireEvent.click(screen.getByRole('button',{name:'Back to review'}))
+    fireEvent.click(screen.getByRole('button',{name:'Undo Sex = F'}))
+    expect(screen.queryByRole('button',{name:'Check & rerun'})).toBeNull()
+    menu('run')
+    await waitFor(()=>expect(api.submitJob).toHaveBeenCalledTimes(2))
+    expect(api.submitJob).toHaveBeenLastCalledWith(expect.objectContaining({
+      input:{files:{source:['input.csv'],mapping:['map.yaml']}},
+    }))
+  })
+  it('keeps the audit read-only if the draft and run have different mapping digests',async()=>{
+    await reviewExample('changed')
+    expect(screen.getByRole('button',{name:'Search ncit.db'})).toBeVisible()
+    expect(screen.queryByRole('button',{name:'Search & edit mapping'})).toBeNull()
+  })
+  it('never applies a review to a different project, even with the same route',async()=>{
+    await reviewExample()
+    await assignTerm()
+    menu('new')
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button',{name:'Discard'}))
+    fireEvent.click(await screen.findByRole('button',{name:/^csv2bff completed/}))
+    fireEvent.click(screen.getByRole('button',{name:'Terminology Review'}))
+    fireEvent.click(screen.getByRole('button',{name:'Evidence'}))
+    expect(screen.queryByRole('button',{name:'Check & rerun'})).toBeNull()
+    expect(screen.queryByRole('button',{name:'Search & edit mapping'})).toBeNull()
+  })
   it('rejects malformed JSON without starting a job', async () => {
     await start(); await previewExample()
     fireEvent.click(screen.getByRole('button', { name: 'Edit JSON' }))
@@ -452,7 +566,7 @@ describe('native desktop workspace', () => {
     await start()
     const button = screen.getByRole('button', { name: 'Run conversion' })
     expect(button).toBeDisabled()
-    expect(button).toHaveAccessibleDescription(expect.stringContaining('Select Phenopacket document or load the synthetic example'))
+    expect(button).toHaveAccessibleDescription(expect.stringContaining('Select Phenopacket document or load the example'))
     menu('run')
     expect(await screen.findByRole('alert')).toHaveTextContent('Select Phenopacket document')
     expect(api.submitJob).not.toHaveBeenCalled()
@@ -485,10 +599,10 @@ describe('native desktop workspace', () => {
     let finish!: (value: unknown) => void
     vi.mocked(api.getExample).mockReturnValueOnce(new Promise(resolve => {finish = resolve}))
     await start()
-    fireEvent.click(screen.getByRole('button',{name:'Load synthetic example'}))
+    fireEvent.click(screen.getByRole('button',{name:'Load example'}))
     fireEvent.change(screen.getByLabelText('Source format'),{target:{value:'csv'}})
     await act(async () => finish(example))
-    expect(screen.queryByText(/synthetic example loaded/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/example loaded/)).not.toBeInTheDocument()
     expect(screen.getByRole('button',{name:'Run conversion'})).toBeDisabled()
   })
   it('loads data and mapping together from Mapping without redirecting to another load prompt', async () => {
@@ -501,17 +615,17 @@ describe('native desktop workspace', () => {
     await start()
     fireEvent.change(screen.getByLabelText('Source format'),{target:{value:'csv'}})
     fireEvent.click(screen.getByRole('button',{name:'Mapping'}))
-    fireEvent.click(screen.getByRole('button',{name:'Load synthetic example'}))
-    await waitFor(()=>expect(screen.getByRole('status')).toHaveTextContent('CSV synthetic example loaded. Mapping included.'))
+    fireEvent.click(screen.getByRole('button',{name:'Load example'}))
+    await waitFor(()=>expect(screen.getByRole('status')).toHaveTextContent('CSV example loaded. Mapping included.'))
     expect(screen.getByRole('button',{name:'Mapping'})).toHaveAttribute('aria-current','page')
     expect(api.uploadFiles).toHaveBeenCalledTimes(2)
     fireEvent.click(screen.getByRole('button', { name: 'Back to conversion' }))
     expect(screen.getByRole('button', { name: 'Run conversion' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button',{name:'Input'}))
     expect(screen.getByText(/Your input files are loaded/)).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Load synthetic example' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Load example' })).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Back to conversion' }))
-    expect(screen.queryByRole('button', { name: 'Replace with synthetic example' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Replace with example' })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Run conversion' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Input' }))
     vi.mocked(api.inputPreview).mockResolvedValue({text:'id\n1\n',truncated:false})

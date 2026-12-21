@@ -33,7 +33,8 @@ const sections = {
 type Section = keyof typeof sections
 const format = new Intl.NumberFormat()
 const percent = new Intl.NumberFormat(undefined, {style:'percent',maximumFractionDigits:1})
-const outcome = (key: string) => key === 'derived_id' ? 'Local ID' : fieldLabel(key)
+const outcome = (key: string) => key === 'derived_id' ? 'Local ID'
+  : key === 'source_id_used' ? 'Used source ID' : fieldLabel(key)
 
 function count(n: number, singular: string, plural = singular + 's') {
   return format.format(n) + ' ' + (n === 1 ? singular : plural)
@@ -49,7 +50,8 @@ function Format({model, records}: {model: Conversion['target']; records?: string
 
 // Show the main record flow, never a sum of people and their nested events.
 function RecordFlow({rows, route, name}: {rows: RecordCount[]; route?: Conversion; name: string}) {
-  const [main, other] = rows.filter(row => ['individuals', 'PERSON', 'Phenopackets'].includes(row.target))
+  const people = rows.filter(row => ['individuals', 'PERSON', 'Phenopackets'].includes(row.target))
+  const [main, other] = people.length ? people : rows.filter(row => row.target === 'biosamples')
   const unit = (key: string, n: number) => {
     switch (key) {
       case 'COMPOSITION': return count(n, 'composition')
@@ -58,6 +60,15 @@ function RecordFlow({rows, route, name}: {rows: RecordCount[]; route?: Conversio
       case 'ODM study events': return count(n, 'ODM study event')
       case 'Person fragments': return count(n, 'person fragment')
       case 'individuals': return count(n, 'individual')
+      case 'Clinical patients': return count(n, 'patient row')
+      case 'Patient': return count(n, 'Patient resource')
+      case 'Specimen': return count(n, 'Specimen resource')
+      case 'Clinical samples': return count(n, 'sample row')
+      case 'Phenopacket biosamples': return count(n, 'Phenopacket biosample')
+      case 'biosamples': return count(n, 'biosample')
+      case 'DM':
+      case 'PATIENT_DIMENSION':
+      case 'DEMOGRAPHIC': return count(n, key + ' row')
       case 'PERSON': return count(n, 'PERSON row')
       case 'Phenopackets': return count(n, 'Phenopacket')
       default: return format.format(n) + ' ' + key
@@ -158,8 +169,10 @@ function relationshipHint(stage: ReportStage) {
   if (stage.stage === 'bff2pxf') {
     return 'Convert-Pheno omits its private _visit field when writing Phenopackets. Counts refer to entries with a visit link, not distinct visits.'
   }
-  if (stage.checks.some(row => row.source.endsWith('.visit_occurrence_id') && row.status === 'missing')) {
-    return 'Events without a matching visit keep their clinical data. For visit details, check the IDs in VISIT_OCCURRENCE.'
+  if (stage.checks.some(row => isVisit(row) && row.status === 'missing')) {
+    const table = stage.stage === 'i2b22bff' ? 'VISIT_DIMENSION' :
+      ['pcornet2bff','sentinel2bff'].includes(stage.stage) ? 'ENCOUNTER' : 'VISIT_OCCURRENCE'
+    return 'Events without a matching visit keep their clinical data. For visit details, check the IDs in ' + table + '.'
   }
   return 'Each event or sample is checked separately. Several can belong to the same person or visit.'
 }
@@ -209,7 +222,7 @@ function CheckTable({stage, kind, details, examples, decisions, onReview, canAud
     {kind === 'relationship' && <p className="report-hint">{relationshipHint(stage)}</p>}
     {kind === 'terminology' && total > 0 && <p className="report-terms">
       {resolution ? <><strong>{format.format(resolution.resolved)} of {format.format(resolution.attempted)}</strong> term occurrences resolved ({percent.format(resolution.resolved / resolution.attempted)}).
-        {(totals.assigned || totals.unassigned) ? ' Only lookups count towards this rate.' : null}</> :
+        {total > resolution.attempted ? ' Only lookups count towards this rate.' : null}</> :
         stage.stage === 'openehr2bff' ? 'Source codes and local identifiers. No OHDSI lookup in this step.' :
         'No vocabulary lookup in this step.'}
     </p>}
@@ -285,6 +298,7 @@ function summary(stage: ReportStage, section: Section): Finding {
       resolution && format.format(resolution.resolved) + ' of ' + count(resolution.attempted, 'lookup') + ' matched',
       totals.unassigned && format.format(totals.unassigned) + ' without an assignment',
       !resolution && totals.derived_id && count(totals.derived_id, 'local ID'),
+      !resolution && totals.source_code && count(totals.source_code, 'source code'),
       !resolution && totals.label_only && count(totals.label_only, 'label without a code', 'labels without codes'),
       !resolution && totals.assigned && format.format(totals.assigned) + ' assigned directly',
     ].filter(Boolean)
@@ -296,7 +310,7 @@ function summary(stage: ReportStage, section: Section): Finding {
     }
   }
 
-  const issues = [...changed, 'unmapped', 'missing', 'defaulted'].filter(key => totals[key] > 0)
+  const issues = [...changed, 'left_blank', 'unmapped', 'missing', 'defaulted'].filter(key => totals[key] > 0)
   const total = Object.values(totals).reduce((a,b) => a + b, 0)
   const discrepancy = issues.some(key => changed.has(key))
   const text = issues.map(key => format.format(totals[key]) + ' ' + outcome(key).toLowerCase()).join(' · ')
@@ -306,7 +320,7 @@ function summary(stage: ReportStage, section: Section): Finding {
     }
     // A missing visit can leave the event intact. A missing person can drop the event.
     const visits = stage.checks.filter(isVisit)
-    const missingVisits = visits.reduce((n,row) => n + (row.source.endsWith('.visit_occurrence_id') && row.status === 'missing' ? row.count : 0), 0)
+    const missingVisits = visits.reduce((n,row) => n + (row.status === 'missing' ? row.count : 0), 0)
     if (issues.length === 1 && missingVisits > 0 && missingVisits === totals.missing) {
       return {
         text: count(missingVisits, 'event') + ' without visit context',
@@ -318,7 +332,7 @@ function summary(stage: ReportStage, section: Section): Finding {
     if (text) return {text, discrepancy, action: missingPerson ? 'Check IDs against PERSON' : 'Compare record IDs'}
     const visitIds = visits.reduce((n,row) => n + row.count, 0)
     const linked = stage.checks.filter(row => row.kind === 'relationship' && !isVisit(row) && row.status === 'linked')
-    const samples = linked.filter(row => row.target === 'biosamples.individualId').reduce((n,row) => n + row.count, 0)
+    const samples = linked.filter(row => row.target.endsWith('biosamples.individualId')).reduce((n,row) => n + row.count, 0)
     const events = linked.reduce((n,row) => n + row.count, 0) - samples
     const subjects = [events && count(events, 'event'), samples && count(samples, 'biosample')].filter(Boolean)
     const findings = [
@@ -328,9 +342,12 @@ function summary(stage: ReportStage, section: Section): Finding {
     ]
     return {text:findings.filter(Boolean).join(' · ') || count(total, 'ID') + ' checked'}
   }
+  const sourceIds = totals.source_id_used && count(totals.source_id_used, 'source ID used', 'source IDs used')
+  const findings = [text, sourceIds].filter(Boolean).join(' · ')
   return {
-    text: text || (totals.source_only ? format.format(totals.source_only) + ' kept in source fields only' : count(total, 'value') + ' checked'),
-    discrepancy, action: !text ? undefined : issues.length === 1 && totals.defaulted ? 'Check default values' : 'Compare source and output',
+    text: findings || (totals.source_only ? format.format(totals.source_only) + ' kept in source fields only' : count(total, 'value') + ' checked'),
+    discrepancy, action: !text ? undefined : totals.left_blank ? 'Check blank source fields'
+      : issues.length === 1 && totals.defaulted ? 'Check default values' : 'Compare source and output',
   }
 }
 

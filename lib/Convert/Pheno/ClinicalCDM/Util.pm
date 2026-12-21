@@ -13,6 +13,7 @@ our @EXPORT_OK = qw(
   coded_term
   date_value
   first_value
+  first_named_value
   map_sex
   numeric_value
   row_visit
@@ -31,6 +32,12 @@ sub table_rows {
 }
 
 sub first_value {
+    my ( $field, $value ) = first_named_value(@_);
+    return unless defined $field;
+    return $value;
+}
+
+sub first_named_value {
     my ( $row, @fields ) = @_;
     return unless ref($row) eq 'HASH';
     for my $field (@fields) {
@@ -40,7 +47,7 @@ sub first_value {
         $value =~ s/^\s+|\s+$//g;
         next unless length $value;
         next if $value =~ /\A(?:NULL|\\N|\.)\z/i;
-        return $value;
+        return ( $field, $value );
     }
     return;
 }

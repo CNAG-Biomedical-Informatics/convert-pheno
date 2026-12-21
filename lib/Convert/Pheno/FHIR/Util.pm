@@ -9,11 +9,27 @@ our @EXPORT_OK = qw(
   canonical_reference
   codeable_concept_to_term
   coding_to_term
+  is_specimen_observation
+  mapped_resource_type
   quantity_unit_to_term
   reference_aliases
   resolve_reference
   source_term
 );
+
+my %MAPPED_RESOURCE = map { $_ => 1 } qw(
+  Condition MedicationAdministration MedicationRequest MedicationStatement
+  Observation Procedure Specimen
+);
+
+sub mapped_resource_type { return $MAPPED_RESOURCE{ $_[0] } }
+
+sub is_specimen_observation {
+    my ($resource) = @_;
+    return $resource->{resourceType} eq 'Observation'
+        && ref( $resource->{specimen} ) eq 'HASH'
+        && defined $resource->{specimen}{reference};
+}
 
 my %SYSTEM_PREFIX = (
     'http://human-phenotype-ontology.org'              => 'HP',
@@ -88,7 +104,7 @@ sub resolve_reference {
 }
 
 sub codeable_concept_to_term {
-    my ( $concept, $fallback_namespace ) = @_;
+    my ( $concept, $fallback_namespace, $selected ) = @_;
     return unless ref($concept) eq 'HASH';
 
     for my $coding ( @{ $concept->{coding} || [] } ) {
@@ -97,11 +113,15 @@ sub codeable_concept_to_term {
           && !ref( $coding->{code} )
           && length $coding->{code};
         my $term = coding_to_term( $coding, $concept->{text} );
-        return $term if defined $term;
+        if ( defined $term ) {
+            $$selected = $coding->{code} if $selected;
+            return $term;
+        }
     }
 
     my $text = _trim( $concept->{text} );
     return unless defined $text && length $text;
+    $$selected = $text if $selected;
     return source_term( $fallback_namespace || 'CodeableConcept', $text, $text );
 }
 

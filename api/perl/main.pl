@@ -416,7 +416,7 @@ get '/api/jobs/:id/outputs/:artifact/download' => sub {
 };
 
 
-# Desktop can load only these bundled, synthetic examples. The source
+# Desktop can load only these bundled examples. The source
 # name is resolved through the allowlist above and is never treated as a path.
 get '/examples/:source' => sub {
     my $c       = shift;
@@ -441,7 +441,7 @@ get '/examples/:source' => sub {
                     files     => $files,
                     options   => $package->{options} || {},
                 },
-                meta => { source => $source, filename => 'synthetic-fixture-package' },
+                meta => { source => $source, filename => 'fixture-package' },
             }
         );
     }

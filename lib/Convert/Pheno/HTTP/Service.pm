@@ -422,6 +422,7 @@ sub _execute_arguments {
         my $convert = Convert::Pheno->new($arguments);
         if ($delivery->{directory}) {
             $convert->{_report_examples} = \%examples if $delivery->{native} && $delivery->{report_examples};
+            $convert->{_review_focus} = $delivery->{review_focus} if $delivery->{review_focus};
             execute_file_conversion($convert, $arguments);
             $artifacts = [];
             for my $file (sort { "$a" cmp "$b" } path($delivery->{directory})->children) {

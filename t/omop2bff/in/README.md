@@ -17,8 +17,10 @@ To reproduce the sample:
 
 With streaming off, selecting **individuals** and **biosamples** gives
 102 individuals, 500 treatments and 2 biosamples. Every treatment and
-specimen links to a person. Report flags 495 visit references because
-the sample omits `VISIT_OCCURRENCE`.
+specimen links to a person. The 495 drug exposures with a visit ID refer to
+438 distinct visits. Only two exposures have a matching visit in the full
+dump, so the CSV example omits `VISIT_OCCURRENCE`. The report counts
+events without visit details, not missing treatments.
 
 ## Other fixtures
 

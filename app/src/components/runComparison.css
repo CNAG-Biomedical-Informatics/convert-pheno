@@ -37,6 +37,16 @@
   background:var(--desk-accent-bg); border-color:var(--desk-accent); color:var(--desk-accent);
 }
 .compare-notice { color:var(--desk-warning); }
+.compare-terms { margin-block:12px 20px; }
+.compare-terms summary {
+  padding:10px 12px; color:var(--desk-accent); font-weight:650; background:var(--desk-accent-bg); cursor:pointer;
+}
+.compare-terms .table-viewport { max-height:270px; }
+.compare-terms td { white-space:normal; }
+.compare-terms td:nth-child(2) { border-left:3px solid var(--desk-accent); }
+.compare-terms td:nth-child(3) { border-left:3px solid var(--desk-success); }
+.compare-terms td:last-child { text-align:right; }
+.compare-terms td small { display:block; font-size:11px; margin-top:4px; color:var(--desk-muted); }
 .compare-pane table { table-layout:fixed; width:100%; border-collapse:separate; border-spacing:0; font-size:13px; }
 .compare-pane :is(td,th) {
   vertical-align:middle; overflow-wrap:anywhere; padding:9px 12px; border:0; border-bottom:1px solid var(--desk-line);

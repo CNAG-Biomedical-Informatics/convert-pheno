@@ -1038,10 +1038,10 @@
         }
       ],
       "get": {
-        "summary": "Load bundled synthetic example data",
+        "summary": "Load bundled example data",
         "responses": {
           "200": {
-            "description": "Load bundled synthetic example data",
+            "description": "Load bundled example data",
             "content": {
               "application/json": {
                 "schema": {
@@ -1643,6 +1643,10 @@
             "type": "string",
             "nullable": true
           },
+          "source_value_note": {
+            "type": "string",
+            "description": "Present when an OMOP source value exceeded 50 characters. The original source label is unchanged."
+          },
           "mapping_path": {
             "type": "string",
             "nullable": true,
@@ -1962,6 +1966,10 @@
             "default": false,
             "description": "Keep sample input and output values in local job history. These may include identifiers. Requires options.conversion_report. Does not change conversion-report.json."
           },
+          "reviewOf": {
+            "type": "string",
+            "description": "Optional completed job ID for a mapping revision. Supply the same conversion, settings and file inputs with a revised mapping. The worker checks the non-mapping file digests before converting."
+          },
           "destination": {
             "type": "string",
             "description": "Optional directory handle from native file selection, never a filesystem path."
@@ -1979,6 +1987,10 @@
         "properties": {
           "id": {
             "type": "string"
+          },
+          "reviewOf": {
+            "type": "string",
+            "description": "Original job ID for a reviewed rerun."
           },
           "conversion": {
             "type": "string"

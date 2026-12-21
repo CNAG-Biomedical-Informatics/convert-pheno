@@ -2,6 +2,7 @@ package Convert::Pheno::PXF::ToBFF::Biosamples;
 
 use strict;
 use warnings;
+use Convert::Pheno::Audit::Phenopacket qw(check_pxf_biosample);
 use autodie;
 
 use Exporter 'import';
@@ -81,6 +82,10 @@ sub map_pxf_to_biosample {
 
     my $extra = _build_info_payload( \%biosample );
     $mapped->{info} = { phenopacket => $extra } if %{$extra};
+
+    if ( my $report = $self->{_report} && $self->{_report}->for_entity('biosamples') ) {
+        check_pxf_biosample( $report, \%biosample, $mapped, $individual_id );
+    }
 
     return $mapped;
 }

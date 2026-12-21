@@ -220,6 +220,14 @@ sub _map_measurements {
             $result->{timeObserved} = { timestamp => map_iso8601_date2timestamp( $measure->{date} ) }
               if !exists $result->{timeObserved}
               && exists $measure->{date};
+            # openEHR exports also carry a source timestamp outside Beacon's time fields.
+            if ( !exists $result->{timeObserved} && ref($measure->{timeObserved}) eq 'HASH' ) {
+                my $time = $measure->{timeObserved}{timestamp};
+                if ( defined $time && $time =~ /^(\d{4}-\d\d-\d\d)(?:T\d\d:\d\d:\d\d(?:\.\d+)?(Z|[+-]\d\d:\d\d)?)?\z/ ) {
+                    # Do not assume a local clock reading was UTC.
+                    $result->{timeObserved} = { timestamp => defined $2 ? $time : map_iso8601_date2timestamp($1) };
+                }
+            }
             $result->{procedure} = map_procedures( $measure->{procedure} )
               if defined $measure->{procedure};
 

@@ -1,4 +1,22 @@
-import type { ReviewAction, TerminologyAuditRow } from './types'
+import type { Job, ReviewAction, TerminologyAuditRow } from './types'
+
+// Keep the report's original audit indexes. Filtering, grouping and sorting
+// in Review change display positions, but not the decision objects.
+export function auditDestinations(job: Job) {
+  const targets = new Map<TerminologyAuditRow,string>()
+  const meta = job.result?.meta
+  for (const stage of meta?.conversionReport?.stages ?? []) {
+    for (const [index,detail] of Object.entries(meta?.reportDetails?.[stage.stage] ?? {})) {
+      const target = stage.checks[Number(index)]?.target
+      if (!target) continue
+      for (const i of detail.decisions ?? []) {
+        const row = meta?.terminologyAudit?.rows[i]
+        if (row) targets.set(row,target)
+      }
+    }
+  }
+  return targets
+}
 
 export const ACTIONS: Array<{
   action: ReviewAction
@@ -33,6 +51,7 @@ export function decisionReason(reason?: string) {
   switch (reason?.replace(/^mapped_/, '')) {
     case 'direct_mapping': return 'Assigned without a lookup'
     case 'source_value_preserved': return 'Source value kept'
+    case 'source_value_omitted': return 'OMOP source field left blank'
     case 'not_searched': return 'No lookup performed'
     case 'no_candidate': return 'No matching term'
     case 'no_standard_concept': return 'No eligible standard concept'

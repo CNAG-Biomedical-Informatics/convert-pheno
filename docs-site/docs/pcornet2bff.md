@@ -38,7 +38,7 @@ creates one BFF `individuals` record per patient.
 | --- | --- | --- |
 | `LAB_RESULT_CM.LAB_LOINC` | `measures[].assayCode` | Uses `LOINC:`; laboratory name fields supply the label |
 | laboratory name or test code without LOINC | `measures[].assayCode` | Retained as a source-derived PCORnet laboratory term |
-| numeric result and unit | `measurementValue.quantity` | Numeric value, unit, and complete low/high reference range are retained |
+| numeric result and unit | `measurementValue.quantity` | Keeps the value, unit and each numeric reference limit, even if only one is supplied |
 | qualitative or text result | categorical `measurementValue` | Used when no numeric result is available |
 | `VITAL` height, weight, BMI, systolic, diastolic | `measures[]` | Uses built-in LOINC assay codes and retains supplied values and units |
 | `OBS_CLIN` code and result | `measures[]` | Numeric or categorical clinical observation is retained |
@@ -67,6 +67,8 @@ Recognized type values map to ICD-9-CM, ICD-10-CM, ICD-10-PCS, ICD-11, SNOMED
 CT, LOINC, RxNorm, NDC, CVX, CPT-4, or HCPCS prefixes. Existing CURIEs are
 retained. Ambiguous values receive a `PCORnet:` source identifier rather than
 an unverified ontology assignment.
+For example, `PX_TYPE=CH` can mean CPT or HCPCS, so the example keeps
+`PCORnet:Procedure.93000`.
 
 By default, source rows are copied to `info.pcornet`. Use `--no-source-info` to
 omit this raw copy. For OMOP output, the second conversion stage resolves

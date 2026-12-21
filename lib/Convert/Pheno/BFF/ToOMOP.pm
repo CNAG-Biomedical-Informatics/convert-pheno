@@ -4,11 +4,10 @@ use strict;
 use warnings;
 use autodie;
 use feature qw(say);
-use JSON::PP                      ();
 use Scalar::Util                   qw(looks_like_number);
 use Convert::Pheno::Utils::Default qw(get_defaults);
 use Convert::Pheno::Mapping::Shared;
-use Convert::Pheno::OMOP::Vocabulary qw(resolve_standard_concept);
+use Convert::Pheno::OMOP::Vocabulary qw(resolve_standard_concept fit_source_value);
 use Convert::Pheno::Audit::OMOP qw(check_person check_event);
 use Exporter 'import';
 
@@ -158,26 +157,43 @@ sub _map_person {
         # This is source-text preservation, not an ethnicity correspondence.
         # Do not search geography in the Ethnicity domain or report it as a
         # failed lookup. Both concept identifiers deliberately remain zero.
-        my $origin = $bff->{geographicOrigin};
-        my $id = ref($origin) eq 'HASH' ? ($origin->{id} // '') : '';
-        my $label = ref($origin) eq 'HASH' ? ($origin->{label} // '') : ($origin // '');
-        s/^\s+|\s+$//g for ($id, $label);
-        my $value = length($label) ? $label : $id;
-        $person->{ethnicity_source_value} = $value;
+        $person->{ethnicity_source_value} =
+          _source_text( $self, 'geographicOrigin', $bff->{geographicOrigin} );
         $person->{ethnicity_source_concept_id} = $DEFAULT->{concept_id};
-        record_term_audit({
-            self => $self, source_field => 'geographicOrigin',
-            source_value => length($id) ? $id : $value, source_label => $label,
-            term => {label => $value}, ontology => 'ohdsi',
-            match_status => 'preserved', decision_reason => 'source_value_preserved',
-            lookup_resolution => 'source_value_preserved', match_source => 'source',
-            fallback_action => 'concept_0',
-        }) if length($value);
     }
 
     # Save the PERSON record one person per individual)
     $omop_ref->{PERSON} = $person;
 
+}
+
+# Geographic origin and dose units have source columns but no OHDSI lookup.
+sub _source_text {
+    my ( $self, $field, $term ) = @_;
+    my $origin = $field eq 'geographicOrigin';
+    my $id = ref($term) eq 'HASH' ? ( $term->{id} // '' ) : '';
+    my $label = ref($term) eq 'HASH' ? $term->{label} : $term;
+    if ($origin) {
+        $label //= '';
+        s/^\s+|\s+$//g for ($id, $label);
+    }
+    my $input = $origin && !length($label) ? $id : $label;
+    my ( $output, $note ) = fit_source_value( $self, $field, $input, $id );
+    return $output unless $note || ( $origin && length($input) );
+    if ( $self->{_report} && !$note ) {
+        $self->{_report}->pair( 'field', $field, 'PERSON.ethnicity_source_value',
+            $term, $output, 'preserved', 'Source text only, not an ethnicity lookup' );
+    }
+    my $reason = length($output) ? 'source_value_preserved' : 'source_value_omitted';
+    record_term_audit({
+        self => $self, source_field => $field,
+        source_value => length($id) ? $id : $input, source_label => $label,
+        source_value_note => $note, term => {label => $output}, ontology => 'ohdsi',
+        match_status => length($output) ? 'preserved' : 'not_searched', decision_reason => $reason,
+        lookup_resolution => $reason, match_source => 'source',
+        fallback_action => $origin ? 'concept_0' : 'none',
+    });
+    return $output;
 }
 
 sub _onset_age {
@@ -201,13 +217,29 @@ sub _date_from_age {
     return $date;
 }
 
+# JSON and YAML booleans stringify as 1/0. A literal "false" is truthy in
+# Perl, so test for an explicit positive flag, including legacy negated.
+sub _is_excluded {
+    my ($event) = @_;
+    for my $flag (qw(excluded negated)) {
+        my $value = $event->{$flag};
+        return 1 if defined $value && $value =~ /\A(?:1|true)\z/i;
+    }
+    return 0;
+}
+
 # Convert BFF diseases into OMOP CONDITION_OCCURRENCE rows.
 sub _map_diseases {
     my ( $self, $bff, $omop_ref, $person_id ) = @_;
 
     my @conditions;
+    my $excluded = 0;
 
     for my $disease ( @{ $bff->{diseases} // [] } ) {
+        if ( _is_excluded($disease) ) {
+            ++$excluded;
+            next;
+        }
         my $cond;
 
         $cond->{condition_occurrence_id} = ++$CONDITION_OCCURRENCE_COUNT;
@@ -238,6 +270,10 @@ sub _map_diseases {
 
         push @conditions, $cond;
     }
+    $self->{_report}->records( 'diseases', 'CONDITION_OCCURRENCE',
+        scalar @{ $bff->{diseases} || [] }, scalar @conditions,
+        excluded => $excluded, note => $excluded ? 'Excluded or negated diseases do not produce condition rows' : undef )
+      if $self->{_report};
     $omop_ref->{CONDITION_OCCURRENCE} = \@conditions if @conditions;
 
 }
@@ -309,7 +345,7 @@ sub _map_phenotypicFeatures {
 
         my $obs;
 
-        if ( $feature->{excluded} && $feature->{excluded} == JSON::PP::true() ) {
+        if ( _is_excluded($feature) ) {
             ++$excluded;
             next;
         }
@@ -557,10 +593,10 @@ sub _map_treatments {
         if ( exists $treatment->{doseIntervals}
             and @{ $treatment->{doseIntervals} } )
         {
-            my $dose = $treatment->{doseIntervals}[0];
-            $drug->{quantity}               = $dose->{quantity}{value} // -1;
-            $drug->{dose_unit_source_value} = $dose->{quantity}{unit}{label};
-
+            my $quantity = $treatment->{doseIntervals}[0]{quantity} // {};
+            $drug->{quantity} = $quantity->{value} // -1;
+            $drug->{dose_unit_source_value} = _source_text(
+                $self, 'treatments.doseIntervals.quantity.unit', $quantity->{unit} );
         }
         else {
             $drug->{quantity} = -1;
@@ -597,13 +633,10 @@ sub _map_treatments {
             $drug->{drug_exposure_end_date} = $drug->{drug_exposure_start_date};
         }
 
-        $drug->{days_supply} =
-          $treatment->{cumulativeDose}{unit}{label}
-          ? convert_label_to_days(
-            $treatment->{cumulativeDose}{unit}{label},
-            $treatment->{cumulativeDose}{value}
-            )
-          : '';
+        my $cumulative = $treatment->{cumulativeDose} // {};
+        my $unit_label = ( $cumulative->{unit} // {} )->{label};
+        $drug->{days_supply} = $unit_label
+          ? convert_label_to_days( $unit_label, $cumulative->{value} ) : '';
 
         _attach_common( $self, $drug, $treatment, $person_id );
         check_event( $self->{_report}, 'treatments', $treatment, $drug, $omop_ref->{PERSON} )

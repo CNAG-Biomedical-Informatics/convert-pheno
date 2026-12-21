@@ -36,7 +36,7 @@ creates one BFF `individuals` record per patient.
 | --- | --- | --- |
 | `LAB_RESULT.LAB_LOINC` | `measures[].assayCode` | Uses `LOINC:`; laboratory name fields supply the label |
 | laboratory name or test code without LOINC | `measures[].assayCode` | Retained as a source-derived Sentinel laboratory term |
-| numeric result and unit | `measurementValue.quantity` | Numeric value, unit, and complete low/high reference range are retained |
+| numeric result and unit | `measurementValue.quantity` | Keeps the value, unit and each numeric reference limit, even if only one is supplied |
 | qualitative or text result | categorical `measurementValue` | Used when no numeric result is available |
 | `VITAL_SIGNS` height, weight, BMI, systolic, diastolic | `measures[]` | Uses built-in LOINC assay codes and retains supplied values and units |
 | result, specimen, laboratory, or order date | `measures[].date` | First supported date is retained |

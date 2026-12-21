@@ -65,7 +65,7 @@ Uncoded `DV_TEXT` terms are emitted with synthetic `openEHR:` ids so Beacon onto
 | --- | --- | --- |
 | `openEHR-EHR-OBSERVATION.lab_test-result.v1` or `openEHR-EHR-OBSERVATION.laboratory_test_result.v1` / `ELEMENT["Test result name"|"Test name"|"Analyte name"]` | `measures.assayCode` | `DV_CODED_TEXT` keeps its external CURIE; `DV_TEXT` gets a synthetic `openEHR:` id |
 | same laboratory observation / `ELEMENT["Result value"]` | `measures.measurementValue.quantity` | Quantity value and unit are preserved |
-| same laboratory observation / first available datetime | `measures.timeObserved.timestamp` | Timestamp is preserved when found |
+| Laboratory or temperature observation / first available datetime | `measures.timeObserved.timestamp` | Convert-Pheno preserves the source timestamp in this extension. Phenopackets keeps timestamps with an offset. Without a time zone, it uses the date at midnight UTC as a placeholder. |
 | `openEHR-EHR-OBSERVATION.body_temperature.v2 / ELEMENT["Temperatur"]` | `measures.measurementValue.quantity` | Mapped as a first-class measurement |
 | `openEHR-EHR-OBSERVATION.body_temperature.v2 / node name` | `measures.assayCode` | Uncoded node names become synthetic `openEHR:` ids |
 | measurement source node | `measures._info.openEHR` | Exact source node is preserved for provenance |

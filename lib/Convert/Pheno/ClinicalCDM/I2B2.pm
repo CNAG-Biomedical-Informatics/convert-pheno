@@ -6,10 +6,12 @@ use warnings;
 use Exporter 'import';
 use Storable qw(dclone);
 
+use Convert::Pheno::Audit::ClinicalCDM;
 use Convert::Pheno::ClinicalCDM::Util qw(
   coded_term
   date_value
   first_value
+  first_named_value
   map_sex
   numeric_value
   row_visit
@@ -22,6 +24,10 @@ use Convert::Pheno::Utils::Default qw(get_defaults);
 our @EXPORT_OK = qw(map_i2b2_individual);
 
 my $DEFAULT = get_defaults();
+my @numbers = qw(NVAL_NUM NUMERIC_VALUE);
+my @units = qw(UNITS_CD UNIT);
+my @texts = qw(TVAL_CHAR TEXT_VALUE);
+my @dates = qw(START_DATE OBS_DATE);
 
 sub map_i2b2_individual {
     my ( $self, $record ) = @_;
@@ -49,10 +55,17 @@ sub map_i2b2_individual {
         };
     }
 
+    my $audit = Convert::Pheno::Audit::ClinicalCDM->new( $self, $record, $individual );
+    $audit->date( 'PATIENT_DIMENSION', $patient, 'info.phenopacket.vitalStatus.timeOfDeath.timestamp',
+        $death, qw(DEATH_DATE DEATH_DATE_TIME DOD) ) if $audit;
     my ( @diseases, @procedures, @measures, @treatments, @features );
-    for my $row ( @{ table_rows( $record, 'OBSERVATION_FACT' ) } ) {
-        my $code = first_value( $row, qw(CONCEPT_CD CONCEPT_CODE) );
-        next unless defined $code;
+    my $table = 'OBSERVATION_FACT';
+    for my $row ( @{ table_rows( $record, $table ) } ) {
+        my ( $field, $code ) = first_named_value( $row, qw(CONCEPT_CD CONCEPT_CODE) );
+        if ( !defined $code ) {
+            $audit->skipped( $table, 'No event mapping', 'Missing concept code' ) if $audit;
+            next;
+        }
         my $concept = $record->{concepts}{$code} || {};
         my $label = first_value(
             $concept,
@@ -72,19 +85,31 @@ sub map_i2b2_individual {
         # i2b2 modifier rows describe attributes of the base observation;
         # they are not independent clinical events. Preserve them in source
         # provenance without duplicating the BFF event.
-        next unless $modifier eq '@';
+        if ( $modifier ne '@' ) {
+            $audit->{report}->records( $table, 'Modifier', 1, 0,
+                excluded => 1, note => 'A modifier is not a separate event' ) if $audit;
+            next;
+        }
 
         if ( $valtype eq 'N' || $prefix eq 'LOINC' ) {
             my $value = _measurement_value($row);
-            next unless $value;
+            if ( !$value ) {
+                $audit->skipped( $table, 'measures', 'No numeric or text result' ) if $audit;
+                next;
+            }
             my $measure = {
                 assayCode        => $term,
                 measurementValue => $value,
             };
-            my $date = date_value( first_value( $row, qw(START_DATE OBS_DATE) ) );
+            my $date = date_value( first_value( $row, @dates ) );
             $measure->{date} = $date if defined $date;
             $measure->{_visit} = $visit if $visit;
             push @measures, $measure;
+            if ( $audit ) {
+                $audit->event( $table, $row, 'measures', $measure, $field, $code, 'assayCode' );
+                $audit->measurement( $table, $row, $value, \@numbers, \@units, \@texts );
+                $audit->date( $table, $row, 'measures.date', $date, @dates );
+            }
             next;
         }
 
@@ -92,15 +117,20 @@ sub map_i2b2_individual {
             my $treatment = { treatmentCode => $term };
             $treatment->{_visit} = $visit if $visit;
             push @treatments, $treatment;
+            $audit->event( $table, $row, 'treatments', $treatment, $field, $code, 'treatmentCode' ) if $audit;
             next;
         }
 
         if ( _is_procedure_prefix($prefix) ) {
             my $procedure = { procedureCode => $term };
-            my $date = date_value( first_value( $row, qw(START_DATE OBS_DATE) ) );
+            my $date = date_value( first_value( $row, @dates ) );
             $procedure->{dateOfProcedure} = $date if defined $date;
             $procedure->{_visit} = $visit if $visit;
             push @procedures, $procedure;
+            if ( $audit ) {
+                $audit->event( $table, $row, 'interventionsOrProcedures', $procedure, $field, $code, 'procedureCode' );
+                $audit->date( $table, $row, 'interventionsOrProcedures.dateOfProcedure', $date, @dates );
+            }
             next;
         }
 
@@ -108,12 +138,14 @@ sub map_i2b2_individual {
             my $disease = { diseaseCode => $term };
             $disease->{_visit} = $visit if $visit;
             push @diseases, $disease;
+            $audit->event( $table, $row, 'diseases', $disease, $field, $code, 'diseaseCode' ) if $audit;
             next;
         }
 
         my $feature = { featureType => $term };
         $feature->{_visit} = $visit if $visit;
         push @features, $feature;
+        $audit->event( $table, $row, 'phenotypicFeatures', $feature, $field, $code, 'featureType' ) if $audit;
     }
 
     $individual->{diseases}                  = \@diseases   if @diseases;
@@ -135,15 +167,15 @@ sub map_i2b2_individual {
 
 sub _measurement_value {
     my ($row) = @_;
-    my $number = numeric_value( $row, qw(NVAL_NUM NUMERIC_VALUE) );
+    my $number = numeric_value( $row, @numbers );
     if ( defined $number ) {
-        my $unit_label = first_value( $row, qw(UNITS_CD UNIT) );
+        my $unit_label = first_value( $row, @units );
         my $unit = defined $unit_label
           ? source_term( 'i2b2', 'Unit', $unit_label, $unit_label )
           : dclone( $DEFAULT->{ontology_term} );
         return { quantity => { value => $number, unit => $unit } };
     }
-    my $text = first_value( $row, qw(TVAL_CHAR TEXT_VALUE) );
+    my $text = first_value( $row, @texts );
     return unless defined $text;
     return source_term( 'i2b2', 'Result', $text, $text );
 }

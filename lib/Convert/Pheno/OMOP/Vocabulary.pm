@@ -6,9 +6,9 @@ use warnings;
 use Exporter 'import';
 use Convert::Pheno::DB::SQLite ();
 use Convert::Pheno::Mapping::Shared qw(record_term_audit);
-use Convert::Pheno::Audit::OMOP qw(check_term);
+use Convert::Pheno::Audit::OMOP qw(check_term check_source_value);
 
-our @EXPORT_OK = qw(resolve_standard_concept);
+our @EXPORT_OK = qw(resolve_standard_concept fit_source_value);
 
 sub prepare_terminology_mapping {
     my ($self) = @_;
@@ -93,8 +93,7 @@ sub resolve_standard_concept {
     my $cache = $self->{_ohdsi_standard_concept_cache} ||= {};
     if ( exists $cache->{$cache_key} ) {
         my $cached = { %{ $cache->{$cache_key} }, match_source => 'cache' };
-        _record_audit( $self, $arg, $cached );
-        return _public_result($cached);
+        return _public_result( $self, $arg, $cached );
     }
 
     my $result;
@@ -261,8 +260,7 @@ sub resolve_standard_concept {
         $result->{mapping_applied} = 1;
     }
     $cache->{$cache_key} = { %{$result} };
-    _record_audit( $self, $arg, $result );
-    return _public_result($result);
+    return _public_result( $self, $arg, $result );
 }
 
 sub _lookup_identifier {
@@ -608,15 +606,38 @@ sub _empty_result {
     };
 }
 
+# OMOP 5.4 terminology *_source_value columns allow 50 characters. Do not
+# truncate a clinical term or substitute a mapping alias for the original ID.
+sub fit_source_value {
+    my ( $self, $field, $value, $id, $domain ) = @_;
+    return ( $value, undef ) unless defined $value && length($value) > 50;
+
+    $id = _trim($id);
+    my $fits = length($id) && length($id) <= 50
+      && $id !~ /\A(?:\\N|N\/A|(?:[^:]+:)?NA0000)\z/i;
+    my $output = $fits ? $id : q{};
+    my $note = $fits ? 'Label over 50 characters: used source ID'
+                     : 'Over 50 characters: no usable source ID, left blank';
+    ++$self->{_omop_source_blanks} unless $fits;
+    check_source_value( $self->{_report}, $field, $domain, $value, $output, $note )
+      if $self->{_report} && defined $field;
+    return ( $output, $note );
+}
+
 sub _public_result {
-    my ($result) = @_;
+    my ( $self, $arg, $result ) = @_;
+    # Keep the cache and audit at full length, including on repeated hits.
     my %public = %{$result};
     delete @public{qw(lookup_query lookup_column search_evidence match_source)};
+    my $note;
+    ( $public{source_value}, $note ) = fit_source_value( $self, $arg->{source_field},
+        $result->{source_value}, $result->{source_id}, $result->{target_domain} );
+    _record_audit( $self, $arg, $result, $note );
     return \%public;
 }
 
 sub _record_audit {
-    my ( $self, $arg, $result ) = @_;
+    my ( $self, $arg, $result, $note ) = @_;
     my $evidence = $result->{search_evidence} || {};
     my $reason = $evidence->{review_reason};
     my $check = $self->{_report} && check_term( $self->{_report}, $arg->{source_field}, $result, $reason );
@@ -630,6 +651,7 @@ sub _record_audit {
               ? $arg->{source_field} : $arg->{mapping_type},
             source_value          => $result->{source_id} || $result->{source_value},
             source_label          => $result->{source_label},
+            source_value_note     => $note,
             lookup_query          => $result->{lookup_query},
             lookup_column         => $result->{lookup_column},
             ontology              => 'ohdsi',

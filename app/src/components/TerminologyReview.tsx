@@ -1,9 +1,11 @@
-import { Fragment, useDeferredValue, useState } from 'react'
-import { ArrowLeft, ArrowRight, BookOpen, Save, Search } from 'lucide-react'
+import { Fragment, useDeferredValue, useMemo, useState } from 'react'
+import { ArrowLeft, ArrowRight, BookOpen, GitBranch, Play, Save, Search, Undo2 } from 'lucide-react'
 import DataTable from './DataTable'
 import DatabasePicker from './DatabasePicker'
 import type {TermSearchRequest} from './TermSearch'
 import { auditLookup } from '../termLookup'
+import { reviewColumn, reviewRule, reviewSearch } from '../reviewEdits'
+import type { RunReview } from '../useRunReview'
 import { ACTIONS, ACTIONABLE, actionMetadata, decisionSource, decisionReason, fieldLabel } from '../terminology'
 import type { Artifact, ReviewAction, ReviewScope, TerminologyAudit, TerminologyAuditRow } from '../types'
 
@@ -29,11 +31,44 @@ function hasValue(value: unknown) {
   return value !== null && value !== undefined && value !== ''
 }
 
-function Evidence({members, onSearch}: {
+function DraftChanges({review}: {review:RunReview}) {
+  const {changes,busy} = review
+  if (!changes.length) return <p className="review-tip">Open <strong>Evidence</strong> to review a match or edit a value lookup.</p>
+  return <section className="review-draft" aria-label="Mapping changes">
+    <header>
+      <strong>{changes.length} draft {changes.length===1 ? 'change' : 'changes'}</strong>
+      <span>The results below are from the original run.</span>
+      <button className="primary" disabled={busy} onClick={review.rerun}>
+        <Play aria-hidden="true"/>{busy ? 'Checking...' : 'Check & rerun'}
+      </button>
+    </header>
+    <ul>{changes.map(({field,key,value,query},index)=>
+      <li key={JSON.stringify([field,key,query.path])}>
+        <button className="text-button" title="Open in Mapping" onClick={()=>review.openMapping(field)}>
+          <GitBranch aria-hidden="true"/>{field}
+        </button>
+        <strong>{key}</strong><ArrowRight aria-label="maps to"/>
+        <span>{typeof value==='string' ? 'Look up '+value : value.id+' · '+value.label}</span>
+        <button disabled={busy} title="Undo this change" aria-label={'Undo '+field+' = '+key} onClick={()=>review.remove(index)}>
+          <Undo2 aria-hidden="true"/>
+        </button>
+      </li>)}
+    </ul>
+  </section>
+}
+
+function Evidence({members, onSearch, review, target}: {
   members: TerminologyAuditRow[]
   onSearch?: (request: TermSearchRequest) => void
+  review?: RunReview
+  target?: string
 }) {
   const row = members[0]
+  // Job polling replaces audit objects; do not reparse the YAML on each poll.
+  const links = useMemo(()=>reviewColumn(review?.original,row.source_field),[review?.original,row.source_field])
+  const rule = review && reviewRule(links,members,target)
+  const pending = rule && review.changes.some(change=>change.field===rule.field && change.key===rule.key &&
+    change.query.target===rule.query.target)
   const repeated = members.length > 1
   const sources = members.map(decisionSource)
   const origin = repeated ? [...new Set(sources)].map(source =>
@@ -54,14 +89,25 @@ function Evidence({members, onSearch}: {
   return <>
     <div className="evidence-heading">
       <h4>Match details</h4>
-      {onSearch && row.ontology && <button className="text-button" onClick={()=>onSearch(auditLookup(row))}>
-        <Search aria-hidden="true"/>Search {row.ontology}.db
+      {pending ? <span className="review-pending">Edited in draft</span>
+        : review && !rule && row.source_field && row.ontology!=='ohdsi' &&
+          <button className="text-button" onClick={()=>review.openMapping(row.source_field!)}>
+            <GitBranch aria-hidden="true"/>View rule
+          </button>}
+      {onSearch && row.ontology && <button disabled={review?.busy} className={rule && !pending ? 'primary' : 'text-button'}
+        onClick={()=>onSearch(rule && !pending ? reviewSearch(row,rule,review.apply) : auditLookup(row))}>
+        <Search aria-hidden="true"/>{rule && !pending ? 'Search & edit mapping' : 'Search '+row.ontology+'.db'}
       </button>}
     </div>
+    {review && !rule && new Set(members.map(item=>item.source_label)).size>1 &&
+      <p className="review-tip">Several labels share this lookup. Choose <strong>All occurrences</strong> to review them separately.</p>}
     <dl aria-label="Match details">
+      {target && <div><dt>Destination</dt><dd>{target}</dd></div>}
       {searched && row.ontology && <div><dt>Database</dt><dd>{row.ontology.toUpperCase()}</dd></div>}
       {searched && row.lookup_column && <div><dt>Search by</dt><dd>{column}</dd></div>}
       <div><dt>Source</dt><dd>{origin}</dd></div>
+      {row.source_value_note && row.source_label && members.every(item => item.source_label === row.source_label) &&
+        <div><dt>Original label</dt><dd>{row.source_label}</dd></div>}
       <div><dt>Result</dt><dd>{decisionReason(row.decision_reason)}</dd></div>
     </dl>
     {row.review_action === 'review_mapping' && <MappingEvidence row={row} onSearch={onSearch}/>}
@@ -115,15 +161,15 @@ function MappingEvidence({row, onSearch}: {
   </div>
 }
 
-function groupDecisions(rows: TerminologyAuditRow[]) {
+function groupDecisions(rows: TerminologyAuditRow[], destinations?: ReadonlyMap<TerminologyAuditRow,string>) {
   const groups = new Map<string, { row: TerminologyAuditRow; index: number; members: TerminologyAuditRow[] }>()
   rows.forEach((row, index) => {
     // Failed lookups are work items, even when participants have different raw values.
     const ignored = ['row', 'source_record', 'match_source']
     if (row.review_action === 'resolve_or_accept_fallback' || row.review_action === 'review_mapping') ignored.push('source_value', 'source_label')
-    const key = JSON.stringify(Object.entries(row)
+    const key = JSON.stringify([destinations?.get(row),Object.entries(row)
       .filter(([field]) => !ignored.includes(field))
-      .sort(([a], [b]) => a.localeCompare(b)))
+      .sort(([a], [b]) => a.localeCompare(b))])
     const existing = groups.get(key)
     if (existing) existing.members.push(row)
     else groups.set(key, { row, index, members: [row] })
@@ -141,6 +187,8 @@ function selectedDecisions(audit: TerminologyAudit, scope: ReviewScope) {
 
 export default function TerminologyReview({
   audit: fullAudit,
+  review,
+  destinations,
   report,
   onDownload,
   onHelp,
@@ -150,6 +198,8 @@ export default function TerminologyReview({
   onBack,
 }: {
   audit: TerminologyAudit
+  review?: RunReview
+  destinations?: ReadonlyMap<TerminologyAuditRow,string>
   report: Artifact
   onDownload: (artifact: Artifact) => void
   onHelp: () => void
@@ -171,9 +221,10 @@ export default function TerminologyReview({
   const deferredQuery = useDeferredValue(query.trim().toLocaleLowerCase())
 
   const ontologies = Array.from(new Set(audit.rows.flatMap(row=>row.ontology ? [row.ontology] : []))).sort()
+  const omopOnly = fullAudit.rows.length > 0 && fullAudit.rows.every(row=>row.ontology==='ohdsi')
   // Completed run results are immutable, but polling creates fresh objects.
   // Keep review controls stable; the parent keys this component by run ID.
-  const groups = groupDecisions(audit.rows)
+  const groups = groupDecisions(audit.rows,destinations)
   const entries = unique ? groups : audit.rows.map((row, index) => ({row, index, members: [row]}))
   const needsReview = entries.filter(entry=>ACTIONABLE.has(entry.row.review_action)).length
   const rows = entries.filter(({row, members}) => {
@@ -185,6 +236,7 @@ export default function TerminologyReview({
       row.source_field,
       row.source_value,
       row.source_label,
+      row.source_value_note,
       row.lookup_query,
       row.converted_term_label,
       row.converted_term_id,
@@ -209,6 +261,9 @@ export default function TerminologyReview({
           <button className="secondary" type="button" onClick={() => onDownload(report)}><Save aria-hidden="true" />{scope ? 'Save full Excel report...' : 'Save Excel report...'}</button>
         </div>
       </header>
+      {review && (omopOnly
+        ? <p className="review-tip">This audit shows the OHDSI lookup. To review source values, run the same mapping to <strong>Beacon v2</strong>.</p>
+        : <DraftChanges review={review}/>)}
 
       {selection && <div className="audit-scope">
         <button onClick={onBack}><ArrowLeft aria-hidden="true"/>Back to report</button>
@@ -266,7 +321,10 @@ export default function TerminologyReview({
               return (
                 <Fragment key={`${row.row ?? 'row'}-${row.source_field ?? 'field'}-${index}`}>
                   <tr className={`audit-row audit-row-${row.review_action}`}>
-                    <td><strong>{unique ? [...new Set(members.map((member) => text(member.source_value)))].join(', ') : text(row.source_value)}</strong><small>{text(row.source_field)}{!unique && row.row ? ` · row ${row.row}` : ''}</small></td>
+                    <td><strong>{unique ? [...new Set(members.map((member) => text(member.source_value)))].join(', ') : text(row.source_value)}</strong>
+                      <small>{text(row.source_field)}{!unique && row.row ? ` · row ${row.row}` : ''}</small>
+                      {row.source_value_note && <small>{row.source_value_note}</small>}
+                    </td>
                     <td><strong>{text(row.lookup_query)}</strong><small>{text(row.ontology)}</small></td>
                     <td><strong>{text(row.converted_term_label)}</strong><small>{text(row.converted_term_id)}{isMapping && ' (OMOP concept ID 0)'}</small></td>
                     <td title={isMapping ? undefined : 'Best candidate: '+text(row.best_candidate_label)+' · Gap: '+score(row.score_margin)}>{score(row.best_candidate_score)}</td>
@@ -275,7 +333,7 @@ export default function TerminologyReview({
                     <td><button type="button" className="text-button" aria-expanded={isExpanded} onClick={() => setExpanded(isExpanded ? undefined : index)}>{isExpanded ? 'Close' : 'Evidence'}</button></td>
                   </tr>
                   {isExpanded && <tr className="audit-evidence-row"><td colSpan={unique ? 7 : 6}>
-                    <Evidence members={members} onSearch={onSearch}/>
+                    <Evidence members={members} onSearch={onSearch} review={omopOnly ? undefined : review} target={destinations?.get(row)}/>
                   </td></tr>}
                 </Fragment>
               )

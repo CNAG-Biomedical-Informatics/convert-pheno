@@ -51,7 +51,7 @@ export default function ConversionPanel({
           <span aria-hidden="true">1</span>
           <h1 id="route-heading">Choose a conversion</h1>
           {!hasInput && <button className="primary load-example" disabled={loadingExample} onClick={onExample}>
-            <FlaskConical aria-hidden="true" />{loadingExample ? 'Loading example...' : 'Load synthetic example'}
+            <FlaskConical aria-hidden="true" />{loadingExample ? 'Loading example...' : 'Load example'}
           </button>}
         </header>
         <div className="route-fields">
@@ -92,7 +92,7 @@ export default function ConversionPanel({
             {!isMapping && loaded && <button onClick={() => onPreview(selected.length === 1 ? selected[0] : undefined)}><Eye aria-hidden="true" />{source ? 'Preview input' : 'Preview'}</button>}
           </div>
         })}
-        {hasInput && !exampleLoaded && <button className="replace-example" disabled={loadingExample} onClick={onExample}><FlaskConical aria-hidden="true" /> Replace with synthetic example</button>}
+        {hasInput && !exampleLoaded && <button className="replace-example" disabled={loadingExample} onClick={onExample}><FlaskConical aria-hidden="true" /> Replace with example</button>}
       </section>
 
       <section className="conversion-card output-card" aria-labelledby="output-heading">

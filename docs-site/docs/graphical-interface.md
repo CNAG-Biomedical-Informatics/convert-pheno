@@ -25,7 +25,7 @@ Try **Beacon v2 to CSV** first. You don't need your own files, a mapping or
 an extra database.
 
 1. In **Conversion**, choose **Beacon v2** as the source and **CSV** as the target.
-2. Select **Load synthetic example**. The input is ready. To see the original
+2. Select **Load example**. The input is ready. To see the original
    records, select **Preview input**, then **Back to conversion**.
 3. Check **Output location**. To write the results elsewhere, select **Choose folder...**.
 4. Select **Run conversion**. Follow the run in **Runs** on the left.
@@ -33,6 +33,10 @@ an extra database.
    Use **Open containing folder** to find the file or **Save a copy...** to put a copy elsewhere.
 
 ![A completed synthetic BFF-to-CSV conversion](../static/img/desktop-output-preview.png)
+
+The Beacon example uses synthetic data. REDCap and CDISC-ODM show the same
+36 visits from eight fictional participants. The cBioPortal example comes from the public
+[`acyc_mgh_2016` study](https://github.com/CNAG-Biomedical-Informatics/convert-pheno/blob/main/t/cbioportal2bff/in/acyc_mgh_2016/README.md).
 
 ## Use your own files
 
@@ -108,7 +112,7 @@ Beacon field. You can start with your own file or explore the built-in example.
 
 ### Follow a field from input to output
 
-In Desktop 0.36 or later, choose **CSV → Beacon v2** and **Load synthetic example**.
+In Desktop 0.36 or later, choose **CSV → Beacon v2** and **Load example**.
 This loads both the CSV and its mapping. Open **Mapping → Columns** to see
 which Beacon fields use each CSV column.
 
@@ -183,8 +187,8 @@ For steps with a report, **View report** takes you to the corresponding checks.
 
 ## Conversion report
 
-Open **Report** after a conversion to OMOP-CDM or Phenopackets, or after converting CSV,
-REDCap, CDISC-ODM, OMOP or openEHR to Beacon. Each step has its own summary.
+Open **Report** after converting to Beacon, Phenopackets or OMOP-CDM.
+If the conversion goes through Beacon, you'll see both steps.
 Start with **Review** rows. They flag skipped entries, default values or terms
 to check. **Info** explains what the conversion did. Try **openEHR to OMOP-CDM**:
 
@@ -200,18 +204,22 @@ to check. **Info** explains what the conversion did. Try **openEHR to OMOP-CDM**
 | --- | --- |
 | **Records** | How many entries were read, written, excluded by a rule or skipped. **Partial results** lists any OMOP tables or individuals cut short by a processing limit. |
 | **Fields** | Select **Defaulted** to see where a placeholder was used. **Source only** means a value survives in the original data attached to the record but has no separate Beacon field. |
-| **Terminology** | How often a lookup succeeded. Repeated terms count each time. Terms assigned directly in a mapping file don't count as lookups. |
+| **Terminology** | How often a lookup succeeded. Repeated terms count each time. Source codes, local IDs and terms assigned in the mapping file don't count as lookups. |
 | **Person IDs / People and visits** | Three measurements for one person count as three person ID checks. Visit IDs are checked separately. |
 | **Visit information** | When converting Beacon to Phenopackets, this row appears only for entries with `_visit`. It counts omitted visit links, not distinct visits. |
 
-In **Fields**, compare the values below each field name. The measurement
+**Input** and **Written** can differ without losing data. In the PCORnet
+example, one `VITAL` row produces four measurements. The i2b2 example has a
+modifier row that describes an existing event, so it appears under **Excluded by rule**.
+
+In the openEHR example, compare the values in **Fields**. The measurement
 timestamp `2014-02-05T12:54:54` became `2014-02-05` (**Transformed**).
 The missing onset date became `1900-01-01` (**Defaulted**).
 
 <details>
 <summary>See the input and output values in Fields</summary>
 
-![Source values and corresponding OMOP columns in the synthetic example](../static/img/desktop-report-fields.png)
+![Source values and corresponding OMOP columns in the example](../static/img/desktop-report-fields.png)
 
 </details>
 
@@ -261,16 +269,16 @@ Searching here does not change your mapping or previous results.
 
 ## Terminology review
 
-Check **Create terminology audit** before converting. Synthetic examples
+Check **Create terminology audit** before converting. Bundled examples
 enable it automatically when available. Open **Terminology Review** on the
 completed run; **Unique terms** groups repeated decisions across individuals.
 
 ### Check a term in the CSV example
 
-Choose **CSV → Beacon v2** and **Load synthetic example**. The example loads
+Choose **CSV → Beacon v2** and **Load example**. The example loads
 both the data and its mapping. Select the CSV under **Sources** to inspect it:
 
-![Synthetic CSV input with participant and visit columns](../static/img/desktop-csv-input.png)
+![CSV example with participant and visit columns](../static/img/desktop-csv-input.png)
 
 Select **Back to conversion**, then **Run conversion** with **Create terminology audit** checked.
 **Outputs** contains the converted individuals and the Excel report:
@@ -281,11 +289,34 @@ Open **Terminology Review** and find `Asthma`. Select **Evidence** to see
 which query matched `NCIT:C28397`. If the same term occurs in many records,
 use **Unique terms** to review it once.
 
-![Terminology decisions from the same synthetic CSV conversion](../static/img/desktop-terminology-review.png)
+![Terminology decisions from the same CSV example](../static/img/desktop-terminology-review.png)
 
-The preview is limited. **Save Excel report...** exports the complete report.
-For mapping corrections, edit **Mapping**, select **Check mapping**,
-then rerun. **Save as...** saves the edited mapping separately.
+For OMOP output, **Used source ID** in **Report → Fields** means the label
+exceeded 50 characters. In **Terminology Review**, open **Evidence** for the
+full label. In Excel, hover over the `source_label` cell to read the note.
+
+### Correct a value and compare runs
+
+After converting CSV or REDCap to Beacon or Phenopackets, open the latest
+run and select **Evidence → Search & edit mapping**. For example, if your
+dictionary says `LOCAL-A` means asthma, search for `Asthma` in `ncit.db`
+and check the ID.
+
+- **Use label** or **Use ID** changes what the rule looks up on the next run.
+- **Save term** assigns the ID and label directly, without repeating that lookup.
+
+Select **Apply to draft**. The change applies to every occurrence of that
+value in the selected rule. You can undo it before choosing **Check & rerun**.
+The original files and results stay intact. To keep a separate mapping file,
+choose **Mapping → Save as...**.
+
+In **Outputs**, select **Compare with original run**. Counts cover both
+full runs. The table pairs only decisions visible in both previews.
+Use **Save Excel report...** in each run for the complete audits.
+
+If more than one rule could match, edit the rule in **Mapping** instead.
+For OMOP output, the audit shows the OHDSI lookup. To review the source
+values first, run the same mapping with **Beacon v2** as the target.
 
 <details>
 <summary>What do the review actions mean?</summary>
@@ -307,7 +338,7 @@ See [Terminology Search](terminology-search) for decision details.
 <summary>Reporting a problem</summary>
 
 Include the app version, operating system, processor, failed step, and error.
-Try a synthetic example first. Do not attach participant data or screenshots
+Try a bundled example first. Do not attach participant data or screenshots
 containing sensitive records.
 
 </details>
