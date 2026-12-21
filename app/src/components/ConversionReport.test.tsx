@@ -3,6 +3,13 @@ import { expect, it, vi } from 'vitest'
 import type { ReportStage } from '../types'
 import ConversionReport from './ConversionReport'
 
+it('distinguishes the declared OMOP version from the reader layout', () => {
+  const stage: ReportStage = {stage: 'omop2bff', records: [], counts: {}, checks: [],
+    omop: {inputVersion: '5.4', declaredInputVersion: '5.3.1'}}
+  render(<ConversionReport report={{schemaVersion: 1, conversion: stage.stage, stages: [stage]}} />)
+  expect(screen.getByText('OMOP input: 5.3.1 (read as 5.4)')).toBeInTheDocument()
+})
+
 function showTerms(stage: ReportStage) {
   const review = vi.fn()
   render(<ConversionReport report={{schemaVersion:1,conversion:stage.stage,stages:[stage]}} onReview={review}/>)

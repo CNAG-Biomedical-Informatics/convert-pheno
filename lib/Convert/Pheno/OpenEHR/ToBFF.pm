@@ -75,7 +75,7 @@ sub run_openehr_to_bundle {
         _remove_source_info($mapped);
     }
 
-    for my $field ( qw(diseases measures phenotypicFeatures interventionsOrProcedures treatments) ) {
+    for my $field ( qw(diseases measurements phenotypicFeatures interventionsOrProcedures treatments) ) {
         next unless exists $mapped->{$field} && @{ $mapped->{$field} };
         $individual->{$field} = $mapped->{$field};
     }
@@ -319,9 +319,9 @@ sub _matches_administrative_gender_name {
 }
 
 my %ENTRY_MAPPERS = (
-    'openEHR-EHR-OBSERVATION.lab_test-result.v1'        => [ measures => \&_map_lab_measure ],
-    'openEHR-EHR-OBSERVATION.laboratory_test_result.v1' => [ measures => \&_map_lab_measure ],
-    'openEHR-EHR-OBSERVATION.body_temperature.v2'       => [ measures => \&_map_temperature_measure ],
+    'openEHR-EHR-OBSERVATION.lab_test-result.v1'        => [ measurements => \&_map_lab_measure ],
+    'openEHR-EHR-OBSERVATION.laboratory_test_result.v1' => [ measurements => \&_map_lab_measure ],
+    'openEHR-EHR-OBSERVATION.body_temperature.v2'       => [ measurements => \&_map_temperature_measure ],
     'openEHR-EHR-OBSERVATION.symptom_sign_screening.v0' => [ phenotypicFeatures => \&_map_phenotypic_feature ],
     'openEHR-EHR-EVALUATION.problem_diagnosis.v1'       => [ diseases => \&_map_disease ],
     'openEHR-EHR-ACTION.procedure.v1'                   => [ interventionsOrProcedures => \&_map_procedure ],
@@ -377,9 +377,9 @@ sub _check_entry {
           : $id =~ /^openEHR:/ ? ( 'derived_id', 'Local identifier built from source text' )
           : ( 'source_code', 'Kept the supplied code' ) );
     }
-    if ($field eq 'measures') {
+    if ($field eq 'measurements') {
         my $unit = $entry->{measurementValue}{quantity}{unit};
-        $report->pair( 'terminology', 'DV_QUANTITY.units', 'measures.measurementValue.quantity.unit',
+        $report->pair( 'terminology', 'DV_QUANTITY.units', 'measurements.measurementValue.quantity.unit',
             $unit->{label}, $unit, 'label_only', 'Unit supplied as text' ) if $unit && !$unit->{id};
     }
     elsif ($field eq 'interventionsOrProcedures') {
@@ -454,7 +454,7 @@ sub _measure {
 
     $measure->{timeObserved} = { timestamp => $time } if defined $time;
     if ($report) {
-        $report->copied( 'OBSERVATION.time', 'measures.timeObserved.timestamp',
+        $report->copied( 'OBSERVATION.time', 'measurements.timeObserved.timestamp',
             $time, ( $measure->{timeObserved} || {} )->{timestamp} );
     }
     return $measure;
@@ -609,16 +609,16 @@ sub _find_first_quantity_value {
             return unless ( $cursor->{value}{_type} || '' ) eq 'DV_QUANTITY';
 
             if (defined $found) {
-                $report->pair( 'field', 'DV_QUANTITY.magnitude', 'measures.measurementValue.quantity.value',
+                $report->pair( 'field', 'DV_QUANTITY.magnitude', 'measurements.measurementValue.quantity.value',
                     $cursor->{value}{magnitude}, undef,
                     'unmapped', 'Only the first matching quantity in an observation is used' );
                 return;
             }
             $found = _quantity_from_dv_quantity( $cursor->{value} );
             if ( $report && $found ) {
-                $report->copied( 'DV_QUANTITY.magnitude', 'measures.measurementValue.quantity.value',
+                $report->copied( 'DV_QUANTITY.magnitude', 'measurements.measurementValue.quantity.value',
                     $cursor->{value}{magnitude}, $found->{value} );
-                $report->copied( 'DV_QUANTITY.units', 'measures.measurementValue.quantity.unit.label',
+                $report->copied( 'DV_QUANTITY.units', 'measurements.measurementValue.quantity.unit.label',
                     $cursor->{value}{units}, ( $found->{unit} || {} )->{label} );
             }
         }

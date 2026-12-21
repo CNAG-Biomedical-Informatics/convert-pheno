@@ -13,9 +13,9 @@ use Convert::Pheno::HTTP::Service qw(catalog execute_files);
 
 my $tmp = tempdir(CLEANUP => 1);
 my $db = test_ohdsi_db_dir();
-my $mapping = 't/bff2omop/in/terminology.yaml';
+my $mapping = 't/fixtures/bff/2.0.0/in/terminology.yaml';
 my $schema = 'share/schema/mapping-v2.json';
-my $data = load_json_file('t/bff2omop/in/local-terms.json');
+my $data = load_json_file('t/fixtures/bff/2.0.0/in/local-terms.json');
 my $before = dclone($data);
 my $convert = build_convert(method => 'bff2omop', in_textfile => 0,
     data => $data, ohdsi_db => 1, path_to_ohdsi_db => $db,
@@ -147,7 +147,7 @@ for my $case ('target', 'field', 'from', 'id') {
     my ($route) = grep {$_->{id} eq 'bff2omop'} @{catalog()->{data}};
     ok(grep($_->{name} eq 'mapping' && !$_->{required}, @{$route->{input}{files}}), 'desktop catalog exposes optional terminology mapping');
     my $result = execute_files('bff2omop', {options => {}}, {
-        source => [{path => 't/bff2omop/in/local-terms.json', filename => 'local-terms.json'}],
+        source => [{path => 't/fixtures/bff/2.0.0/in/local-terms.json', filename => 'local-terms.json'}],
         mapping => [{path => $mapping, filename => 'terminology.yaml'}],
     }, {workspace => $tmp});
     ok(@{$result->{artifacts}}, 'HTTP file conversion accepts optional mapping');

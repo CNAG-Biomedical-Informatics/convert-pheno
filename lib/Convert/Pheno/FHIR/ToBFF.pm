@@ -92,9 +92,9 @@ sub run_fhir_to_bundle {
                 _push_event( $individual, 'phenotypicFeatures', $feature, $report, $type, $record->{id} );
             }
             else {
-                my $measures = _map_observation_measurements( $resource, $report, 'measures' );
-                for my $item (@$measures) {
-                    push @{ $individual->{measures} }, $item;
+                my $measurements = _map_observation_measurements( $resource, $report, 'measurements' );
+                for my $item (@$measurements) {
+                    push @{ $individual->{measurements} }, $item;
                     $report->person_link( 'Observation patient ID', 'individuals.id',
                         $record->{id}, $individual->{id} ) if $report;
                 }
@@ -423,7 +423,7 @@ sub _map_observation_measurements {
     }
 
     if ($report) {
-        my $source = $path eq 'measures' ? 'Observation' : 'Observation (specimen)';
+        my $source = $path eq 'measurements' ? 'Observation' : 'Observation (specimen)';
         my $n = scalar @measurements;
         $report->records( $source, $path, 1, $n, skipped => $n ? 0 : 1,
             note => !$n ? 'No usable code or result' : $n > 1 ? 'One measurement per result' : undef );

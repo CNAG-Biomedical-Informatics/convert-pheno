@@ -1,0 +1,2 @@
+visit_occurrence_id;person_id;visit_concept_id;visit_start_date;visit_start_datetime;visit_end_date;visit_end_datetime;visit_type_concept_id;provider_id;care_site_id;visit_source_value;visit_source_concept_id;admitted_from_concept_id;admitted_from_source_value;discharged_to_concept_id;discharged_to_source_value;preceding_visit_occurrence_id
+41;1;9202;2026-11-12;;2026-11-12;;32817;;;;;;;;;

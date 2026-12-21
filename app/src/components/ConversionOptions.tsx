@@ -5,7 +5,11 @@ export default function ConversionOptions({ definitions, values, onChange }: {
   values: Record<string, unknown>
   onChange: (values: Record<string, unknown>) => void
 }) {
-  const update = (name: string, value: unknown) => onChange({ ...values, [name]: value })
+  const update = (name: string, value: unknown) => {
+    const next = { ...values, [name]: value }
+    if (name.endsWith('_version') && value === '') delete next[name]
+    onChange(next)
+  }
   return <details><summary>Advanced options</summary><div className="options-grid">
     {definitions.filter(option => option.name !== 'term_audit' &&
       Object.entries(option.visibleWhen || {}).every(([key, allowed]) =>
@@ -28,7 +32,10 @@ export default function ConversionOptions({ definitions, values, onChange }: {
             <option value="">Use file extension</option><option value=";">Semicolon (;)</option><option value=",">Comma (,)</option><option value={'\t'}>Tab</option><option value="|">Pipe (|)</option>
             {value && ![';', ',', '\t', '|'].includes(String(value)) ? <option value={String(value)}>Custom ({String(value)})</option> : null}
           </select> : option.kind === 'boolean' ? <input id={id} aria-describedby={description} type="checkbox" checked={Boolean(value)} onChange={event => update(option.name, event.target.checked)} />
-            : option.values ? <select id={id} aria-describedby={description} value={String(value ?? '')} onChange={event => update(option.name, event.target.value)}>{option.values.map(item => <option key={item}>{item}</option>)}</select>
+            : option.values ? <select id={id} aria-describedby={description} value={String(value ?? '')} onChange={event => update(option.name, event.target.value)}>
+              {option.name.endsWith('_version') && <option value="">Automatic</option>}
+              {option.values.map(item => <option key={item}>{item}</option>)}
+            </select>
               : <input id={id} aria-describedby={description} type={['integer', 'number'].includes(option.kind) ? 'number' : 'text'}
                 min={option.minimum} max={option.maximum} step={option.kind === 'number' ? 'any' : 1}
                 value={String(value ?? '')} onChange={event => update(option.name,

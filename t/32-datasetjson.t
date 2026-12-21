@@ -12,7 +12,7 @@ use Convert::Pheno;
 use Convert::Pheno::Source qw(source_adapter);
 use Test::ConvertPheno qw(load_json_file slurp_file temp_output_file);
 
-my @files = sort glob 't/datasetjson2bff/in/*.json';
+my @files = sort glob 't/fixtures/dataset-json/1.1/in/*.json';
 my @datasets = map { load_json_file($_) } @files;
 my ($dm) = grep { $_->{name} eq 'DM' } @datasets;
 my ($mh) = grep { $_->{name} eq 'MH' } @datasets;
@@ -51,7 +51,7 @@ my ($mh) = grep { $_->{name} eq 'MH' } @datasets;
         {
             method          => 'datasetjson2bff',
             in_files        => \@files,
-            mapping_file    => 't/datasetjson2bff/in/sdtm_terminology.yaml',
+            mapping_file    => 't/fixtures/dataset-json/1.1/in/sdtm_terminology.yaml',
             schema_file     => 'share/schema/mapping-v2.json',
             term_audit_file => $audit_file,
             test            => 1,
@@ -65,7 +65,7 @@ my ($mh) = grep { $_->{name} eq 'MH' } @datasets;
         'Dataset-JSON mapping applies a curated SDTM severity term'
     );
     is(
-        $individuals->[0]{measures}[0]{assayCode}{label},
+        $individuals->[0]{measurements}[0]{assayCode}{label},
         'Alanine Aminotransferase Measurement',
         'Dataset-JSON mapping searches a reviewed label alias'
     );
@@ -93,7 +93,7 @@ my ($mh) = grep { $_->{name} eq 'MH' } @datasets;
         {
             method       => 'datasetjson2pxf',
             in_files     => \@files,
-            mapping_file => 't/datasetjson2bff/in/sdtm_terminology.yaml',
+            mapping_file => 't/fixtures/dataset-json/1.1/in/sdtm_terminology.yaml',
             schema_file  => 'share/schema/mapping-v2.json',
             test         => 1,
         }
@@ -127,7 +127,7 @@ my ($mh) = grep { $_->{name} eq 'MH' } @datasets;
         {
             method     => 'datasetjson2bff',
             data       => [$dataset],
-            define_xml => 't/datasetxml2bff/in/terminology/define.xml',
+            define_xml => 't/fixtures/dataset-xml/1.0/in/terminology/define.xml',
             test       => 1,
         }
     )->datasetjson2bff;
@@ -153,12 +153,12 @@ my ($mh) = grep { $_->{name} eq 'MH' } @datasets;
     is( $individuals->[0]{id}, 'P001', 'datasetjson2bff maps USUBJID to individual id' );
     is( $individuals->[0]{sex}{id}, 'NCIT:C20197', 'datasetjson2bff maps SDTM sex' );
     is(
-        $individuals->[0]{measures}[0]{assayCode}{id},
+        $individuals->[0]{measurements}[0]{assayCode}{id},
         'CDISC:LBTESTCD.ALT',
         'datasetjson2bff preserves SDTM test identity as a source-derived CURIE'
     );
     is(
-        $individuals->[0]{measures}[1]{measurementValue}{id},
+        $individuals->[0]{measurements}[1]{measurementValue}{id},
         'CDISC:LBSTRESC.NEGATIVE',
         'datasetjson2bff maps categorical measurement results'
     );
@@ -337,8 +337,8 @@ my ($mh) = grep { $_->{name} eq 'MH' } @datasets;
     my $people = Convert::Pheno->new({
         method => 'datasetjson2bff', data => [$dm, $lb], test => 1,
     })->datasetjson2bff;
-    my $quantity = $people->[0]{measures}[0]{measurementValue}{quantity};
-    is_deeply( $quantity->{referenceRange}, {low => 0, unit => $quantity->{unit}},
+    my $quantity = $people->[0]{measurements}[0]{measurementValue};
+    is_deeply( $quantity->{_referenceRange}, {low => 0, unit => $quantity->{unit}},
         'a zero lower limit survives without an upper limit' );
 }
 

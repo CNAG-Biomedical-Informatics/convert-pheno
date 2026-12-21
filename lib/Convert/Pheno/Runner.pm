@@ -10,6 +10,7 @@ use Convert::Pheno::BFF::DerivedEntities qw(
   execution_entities
   synthesize_bundle_entities
 );
+use Convert::Pheno::BFF::Schema qw(adapt_beacon_bundle);
 use Convert::Pheno::CBioPortal::ToBFF ();
 use Convert::Pheno::Context;
 use Convert::Pheno::ConversionRequest;
@@ -249,6 +250,8 @@ sub _process_operation_items {
 
         my $raw = _execute_operation_raw( $self, $operation, $item, $context );
         next unless defined $raw;
+        adapt_beacon_bundle( $raw, $self->{_adapt_bff} )
+          if $self->{_adapt_bff} && $operation->{type} eq 'bundle';
 
         if ( $view eq 'bundle' ) {
             _merge_bundle(

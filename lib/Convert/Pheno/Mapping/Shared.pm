@@ -531,9 +531,8 @@ sub get_age_from_date_and_birthday {
 
     # Assuming both dates are in a format like "YYYY-MM-DD" (or with spaces instead of a dash separator for the birth date)
     # Split the dates into year, month, and day.
-    my ( $birth_year, $birth_month, $birth_day ) = split /[-\s]+/, $birth_date;
-    my ( $current_year, $current_month, $current_day ) = split /-/,
-      $current_date;
+    my ( $birth_year, $birth_month, $birth_day ) = split /[-T\s]+/, $birth_date;
+    my ( $current_year, $current_month, $current_day ) = split /[-T\s]+/, $current_date;
 
     # Calculate age based on year difference.
     my $age = $current_year - $birth_year;
@@ -802,7 +801,7 @@ sub get_info {
         id                  => $self->{id},
         hostname            => hostname,
         version             => $Convert::Pheno::VERSION,
-        beaconSchemaVersion => '2.0.0',
+        defined $self->{_beacon_version} ? ( beaconSchemaVersion => $self->{_beacon_version} ) : (),
     };
 }
 

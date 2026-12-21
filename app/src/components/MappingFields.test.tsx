@@ -28,7 +28,7 @@ it('does not edit anchors, aliases, tagged values or invalid YAML', () => {
 })
 
 it('preserves a real REDCap mapping except for the edited field', () => {
-  const original = readFileSync('../t/redcap2bff/in/redcap_mapping.yaml', 'utf8')
+  const original = readFileSync('../t/fixtures/redcap/in/redcap_mapping.yaml', 'utf8')
   const field = mappingFields(original).fields.find(item => item.path === 'beacon.individuals.sex.sourceField')!
   const expected = parse(original)
   expected.beacon.individuals.sex.sourceField = 'reported_sex'

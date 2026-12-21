@@ -136,7 +136,7 @@ terminology:
     query: {from: value, column: id, aliases: {ALT: 'NCIT:C64433'}}
 YAML
 my $sdtm = build_convert(
-    method => 'datasetjson2bff', in_files => [sort glob 't/datasetjson2bff/in/*.json'],
+    method => 'datasetjson2bff', in_files => [sort glob 't/fixtures/dataset-json/1.1/in/*.json'],
     mapping_file => $mapping, term_audit_file => $audit,
 )->datasetjson2bff;
 is( $sdtm->[0]{measures}[0]{assayCode}{label}, 'Alanine Aminotransferase Measurement', 'SDTM queries the same code column' );

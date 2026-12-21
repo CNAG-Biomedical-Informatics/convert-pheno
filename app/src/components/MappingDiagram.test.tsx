@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs'
 import { parse } from 'yaml'
 import MappingDiagram, { mappingDiagram } from './MappingDiagram'
 
-const text = readFileSync('../t/redcap2bff/in/redcap_mapping.yaml', 'utf8')
+const text = readFileSync('../t/fixtures/redcap/in/redcap_mapping.yaml', 'utf8')
 it('distinguishes record fields, absent and unreferenced columns and shows sampled values', () => {
   const value = `mappingVersion: 2
 records:
@@ -40,7 +40,7 @@ it('shows nested sources, conditions and aliases without treating aliases as sou
     { source: 'age_first_diagnosis', target: 'individuals.diseases[].ageOfOnset', kind: 'Source value' },
     { source: 'family_history', target: 'individuals.diseases[].familyHistory', kind: 'Source value' },
   ])
-  expect(sections.find(section => section.path.endsWith('.measures'))!.defaults).toBe(true)
+  expect(sections.find(section => section.path.endsWith('.measurements'))!.defaults).toBe(true)
   expect(mappingDiagram('mappingVersion: 2\nbeacon: [')).toEqual([])
 })
 

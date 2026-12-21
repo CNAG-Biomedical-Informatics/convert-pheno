@@ -32,8 +32,8 @@ my $stream = qq|{"id":1}\n{"id":2}\n|;
 is_deeply(preview('stream.json', $stream)->{data}, [{id=>1}, {id=>2}], 'JSON stream can be previewed');
 ok(!preview('small.json', '{}')->{truncated}, 'short preview is complete');
 
-my $mapping = path(qw(t csv2bff in csv_mapping.yaml))->slurp_utf8;
-my ($header) = path(qw(t csv2bff in csv_data.csv))->lines_utf8({chomp => 1});
+my $mapping = path(qw(t fixtures csv in csv_mapping.yaml))->slurp_utf8;
+my ($header) = path(qw(t fixtures csv in csv_data.csv))->lines_utf8({chomp => 1});
 my @headers = split /,/, $header;
 ok($jobs->save_mapping($mapping)->{id}, 'schema-only validation still works before choosing a source');
 ok($jobs->save_mapping($mapping, 'csv', \@headers)->{id}, 'valid CSV columns checked by the conversion compiler');
@@ -63,7 +63,7 @@ subtest 'count complete CSV records, not lines' => sub {
 };
 
 subtest 'temporary REDCap worker uses the dictionary and the real lookup' => sub {
-    my $in = path(qw(t redcap2bff in));
+    my $in = path(qw(t fixtures redcap in));
     my $request = {
         profile=>'redcap', options=>{separator=>';'},
         source=>$jobs->register_file($in->child('redcap_data.csv')->stringify)->{id},

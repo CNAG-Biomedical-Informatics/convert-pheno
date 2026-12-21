@@ -18,7 +18,7 @@ use Convert::Pheno::DB::Bundle qw(bundle_manifest bundled_database_path);
 use Convert::Pheno::DB::SQLite qw(identifier_predicate identifier_bindings identifier_curie);
 use Convert::Pheno::Execution::Files qw(execute_file_conversion);
 use Convert::Pheno::IO::CSVHandler qw(get_headers);
-use Convert::Pheno::OMOP::Definitions qw($omop_headers @omop_supported_tables);
+use Convert::Pheno::OMOP::Definitions qw(omop_headers_for @omop_supported_tables);
 use Convert::Pheno::Operations qw(
   conversion_spec
   is_http_conversion
@@ -132,6 +132,7 @@ sub health {
 
 sub catalog {
     my $metadata = registry_metadata();
+    my $omop_headers = omop_headers_for('5.5');
     my %concept_fields = map { $_ => 1 }
       grep { /(?:\A|_)concept_id(?:_[12])?\z/ } map { @$_ } values %$omop_headers;
     my @conversions;
@@ -149,11 +150,13 @@ sub catalog {
         my @option_names = _applicable_options( $name, $spec, $metadata );
         my $input = _conversion_input_definition( $spec, $metadata );
         my @options = map {
-            +{ name => $_, %{ $metadata->{option_definitions}{$_} || {} } }
+            +{ name => $_, %{ _option_definition($_, $spec, $metadata) } }
         } @option_names;
         # OMOP preserves extension-based separators unless explicitly overridden.
         delete $_->{default} for grep { $spec->{source} eq 'omop' && $_->{name} eq 'separator' } @options;
-        $_->{values} = [@omop_supported_tables] for grep { $_->{name} eq 'omop_tables' } @options;
+        # An unset version allows source detection and mapping-file defaults.
+        delete $_->{default} for grep { $_->{name} =~ /_version$/ } @options;
+        $_->{values} = [grep { $_ ne 'CDM_SOURCE' } @omop_supported_tables] for grep { $_->{name} eq 'omop_tables' } @options;
         push @options, {name=>'stream', %{$metadata->{option_definitions}{stream}}}
           if $spec->{streaming};
 
@@ -362,7 +365,7 @@ sub _validate_request {
         _throw( 422, 'invalid_request',
             "Option '$key' is not applicable to conversion <$conversion>" )
           unless $allowed_options{$key};
-        _validate_option( $key, $options->{$key}, $metadata );
+        _validate_option( $key, $options->{$key}, $metadata, $spec );
     }
 
     my @required = _required_resources( $conversion, $metadata );
@@ -453,7 +456,7 @@ sub _execute_arguments {
         }
         else {
             $result = $convert->$conversion();
-            $artifacts = _artifacts_for_result( $conversion, $spec, $result );
+            $artifacts = _artifacts_for_result( $conversion, $spec, $result, $convert->{_omop_output_version} );
         }
         $audit_review = $convert->term_audit_review;
         $report = $convert->conversion_report;
@@ -595,10 +598,11 @@ sub _display_message {
 }
 
 sub _artifacts_for_result {
-    my ( $conversion, $spec, $result ) = @_;
+    my ( $conversion, $spec, $result, $version ) = @_;
     my $target = $spec->{target};
 
     if ( $target eq 'omop' ) {
+        my $omop_headers = omop_headers_for($version);
         _throw( 422, 'conversion_error', 'OMOP conversion did not return table data' )
           unless ref($result) eq 'HASH';
         return [ map {
@@ -692,6 +696,8 @@ sub _applicable_options {
     my ( $name, $spec, $metadata ) = @_;
     my $profiles = $metadata->{http_profiles};
     my @names;
+    push @names, 'input_version' if $metadata->{formats}{$spec->{source}}{input_version};
+    push @names, 'output_version' if $metadata->{formats}{$spec->{target}}{output_version};
     push @names, 'conversion_report' if $spec->{conversion_report};
     push @names, @{ $profiles->{bff_output_options} || [] }
       if $spec->{target} eq 'beacon';
@@ -713,10 +719,17 @@ sub _applicable_options {
     return grep { !$seen{$_}++ } @names;
 }
 
+sub _option_definition {
+    my ( $name, $spec, $metadata ) = @_;
+    return $metadata->{formats}{$spec->{source}}{$name} if $name eq 'input_version';
+    return $metadata->{formats}{$spec->{target}}{$name} if $name eq 'output_version';
+    return $metadata->{option_definitions}{$name} || {};
+}
+
 sub _validate_option {
-    my ( $name, $value, $metadata ) = @_;
+    my ( $name, $value, $metadata, $spec ) = @_;
     return if $name eq 'test' && blessed($value) && $value->isa('JSON::PP::Boolean');
-    my $definition = $metadata->{option_definitions}{$name} || {};
+    my $definition = _option_definition($name, $spec, $metadata);
     my $kind = $definition->{kind} || q{};
     if ($name eq 'omop_tables') {
         my %supported = map { $_ => 1 } @omop_supported_tables;

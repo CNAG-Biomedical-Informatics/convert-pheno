@@ -43,7 +43,7 @@ for my $source (sort keys %sources) {
 }
 $t->get_ok('/examples/beacon?transport=auto' => $auth)->status_is(200)
   ->json_is('/meta/filename', 'beacon-individuals-example.json')
-  ->json_is('/data', load_json_file('t/bff2pxf/in/individuals.json'));
+  ->json_is('/data', load_json_file('t/fixtures/bff/2.3.0/in/individuals.json'));
 $t->get_ok('/examples/omop?transport=json' => $auth)->status_is(200)
   ->json_is('/data', load_json_file('t/fixtures/http-omop-request.json')->{input}{data});
 

@@ -47,7 +47,7 @@ my ( $exit_fhir, $stdout_fhir, $stderr_fhir ) = run_bridge(
     $json->encode(
         {
             method => 'fhir2bff',
-            data   => load_json_file('t/fhir2bff/in/patient-bundle.json'),
+            data   => load_json_file('t/fixtures/fhir/r4/in/patient-bundle.json'),
             test   => 1,
         }
     )

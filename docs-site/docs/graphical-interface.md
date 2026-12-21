@@ -36,7 +36,7 @@ an extra database.
 
 The Beacon example uses synthetic data. REDCap and CDISC-ODM show the same
 36 visits from eight fictional participants. The cBioPortal example comes from the public
-[`acyc_mgh_2016` study](https://github.com/CNAG-Biomedical-Informatics/convert-pheno/blob/main/t/cbioportal2bff/in/acyc_mgh_2016/README.md).
+[`acyc_mgh_2016` study](https://github.com/CNAG-Biomedical-Informatics/convert-pheno/blob/main/t/fixtures/cbioportal/in/acyc_mgh_2016/README.md).
 
 ## Use your own files
 
@@ -66,6 +66,11 @@ Opening or closing a project prompts you to save or discard changes.
 
 Open **Advanced options** under **Configure output**. Only settings relevant
 to your route appear.
+
+For **OMOP to Beacon**, leave both versions on **Automatic** unless you need
+a specific schema. Desktop checks the [OMOP export](omop-cdm#omop-as-input)
+and uses the [Beacon version](bff#bff-as-output) in your mapping, or 2.3.0
+without a mapping.
 
 **Converting OMOP to Beacon with a dataset ID?** Load the
 [small metadata mapping](mapping-files#compact-dataset-and-cohort-metadata) under

@@ -11,7 +11,7 @@ use Time::Local qw(timegm);
 # Build both exports from scratch. Never seed the examples with clinical rows.
 my $out = shift // die "Usage: perl $0 OUTPUT_DIRECTORY\n";
 my $csv = Text::CSV_XS->new({ binary => 1, sep_char => ';', eol => "\n", auto_diag => 2 });
-open my $dict, '<:raw', "$Bin/../t/redcap2bff/in/redcap_dictionary.csv" or die $!;
+open my $dict, '<:raw', "$Bin/../t/fixtures/redcap/in/redcap_dictionary.csv" or die $!;
 $csv->getline($dict);
 my (@forms, %fields, %known);
 while (my $def = $csv->getline($dict)) {

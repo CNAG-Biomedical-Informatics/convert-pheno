@@ -13,9 +13,9 @@ use Convert::Pheno;
 use Test::ConvertPheno qw(test_ohdsi_db_dir);
 
 my @profiles = (
-    { source => 'i2b2',     fixture => 'i2b22bff',     first => '101' },
-    { source => 'pcornet',  fixture => 'pcornet2bff',  first => 'P001' },
-    { source => 'sentinel', fixture => 'sentinel2bff', first => 'S001' },
+    { source => 'i2b2',     fixture => 't/fixtures/i2b2',        first => '101' },
+    { source => 'pcornet',  fixture => 't/fixtures/pcornet/7.0', first => 'P001' },
+    { source => 'sentinel', fixture => 't/fixtures/sentinel',    first => 'S001' },
 );
 
 sub convert_fixture {
@@ -24,7 +24,7 @@ sub convert_fixture {
     return Convert::Pheno->new(
         {
             method   => $method,
-            in_files => [ 't/' . $profile->{fixture} . '/in' ],
+            in_files => [ "$profile->{fixture}/in" ],
             test     => 1,
             %extra,
         }
@@ -45,15 +45,15 @@ for my $case ( [pcornet => 'LAB_RESULT_CM'], [sentinel => 'LAB_RESULT'] ) {
             ],
         },
     })->$method;
-    my @q = map { $_->{measurementValue}{quantity} } @{ $people->[0]{measures} };
-    is_deeply( $q[0]{referenceRange}, {low => 0, unit => $q[0]{unit}}, "$source keeps a zero lower limit" );
-    is_deeply( $q[1]{referenceRange}, {high => 100, unit => $q[1]{unit}}, "$source keeps an upper limit alone" );
+    my @q = map { $_->{measurementValue} } @{ $people->[0]{measurements} };
+    is_deeply( $q[0]{_referenceRange}, {low => 0, unit => $q[0]{unit}}, "$source keeps a zero lower limit" );
+    is_deeply( $q[1]{_referenceRange}, {high => 100, unit => $q[1]{unit}}, "$source keeps an upper limit alone" );
 }
 
 for my $profile (@profiles) {
     my $actual = convert_fixture( $profile, 'bff' );
     my $expected = decode_json(
-        path( 't/' . $profile->{fixture} . '/out/individuals.json' )->slurp_raw
+        path( "$profile->{fixture}/out/bff/2.3.0/individuals.json" )->slurp_raw
     );
     is_deeply(
         $actual,
@@ -123,7 +123,7 @@ for my $profile (@profiles) {
 {
     my $workspace = tempdir( CLEANUP => 1 );
     my $zip_file = path($workspace)->child('i2b2.zip')->stringify;
-    my @files = sort glob 't/i2b22bff/in/*.csv';
+    my @files = sort glob 't/fixtures/i2b2/in/*.csv';
     my $zip;
     for my $file (@files) {
         my $name = path($file)->basename;

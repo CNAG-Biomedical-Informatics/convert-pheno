@@ -5,7 +5,7 @@ import {starterMapping} from './mappingEdits'
 import {applyReviewChange, reviewColumn, reviewRule as matchRule} from './reviewEdits'
 import type {TerminologyAuditRow} from './types'
 
-const csv = readFileSync('../t/csv2bff/in/csv_mapping.yaml','utf8')
+const csv = readFileSync('../t/fixtures/csv/in/csv_mapping.yaml','utf8')
 const asthma = {id:'NCIT:C28397',label:'Asthma'}
 const row: TerminologyAuditRow = {
   review_action:'keep', source_field:'Disease_1', source_label:'Asthma', source_value:'Asthma',

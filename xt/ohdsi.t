@@ -13,9 +13,9 @@ plan skip_all => "the current share/db bundle must contain ohdsi.db"
 my $tmp_file = temp_output_file();
 my $convert  = build_convert(
     in_files => [
-        't/omop2bff/in/CONCEPT.csv',
-        't/omop2bff/in/DRUG_EXPOSURE.csv',
-        't/omop2bff/in/PERSON.csv',
+        't/fixtures/omop/5.4/in/CONCEPT.csv',
+        't/fixtures/omop/5.4/in/DRUG_EXPOSURE.csv',
+        't/fixtures/omop/5.4/in/PERSON.csv',
     ],
     out_file => $tmp_file,
     ohdsi_db => 1,
@@ -24,7 +24,7 @@ my $convert  = build_convert(
 
 ok( $convert->omop2bff, 'omop2bff runs with OHDSI db' );
 ok(
-    structured_files_match( 't/omop2bff/out/ohdsi.json', $tmp_file ),
+    structured_files_match( 't/fixtures/omop/5.4/out/bff/2.3.0/ohdsi.json', $tmp_file ),
     'omop2bff with OHDSI db matches reduced fixture'
 );
 

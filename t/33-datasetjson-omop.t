@@ -6,7 +6,7 @@ use lib qw(./lib ../lib t/lib);
 use Test::More;
 use Test::ConvertPheno qw(build_convert load_csv_table test_ohdsi_db_dir);
 
-my @files = sort glob 't/datasetjson2bff/in/*.json';
+my @files = sort glob 't/fixtures/dataset-json/1.1/in/*.json';
 my $convert = build_convert(
     in_files => \@files,
     ohdsi_db => 1,
@@ -25,7 +25,7 @@ my @tables = qw(
 );
 
 for my $table (@tables) {
-    my $expected = load_csv_table("t/datasetjson2omop/out/$table.csv");
+    my $expected = load_csv_table("t/fixtures/dataset-json/1.1/out/omop/5.4/$table.csv");
     ok( exists $got->{$table}, "$table table is present" );
 
     my @headers = sort keys %{ $expected->[0] };

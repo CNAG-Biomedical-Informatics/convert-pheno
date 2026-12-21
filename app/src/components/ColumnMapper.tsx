@@ -7,12 +7,13 @@ import { ACTIONABLE } from '../terminology'
 import type { MappingTestResult, TerminologyAuditRow } from '../types'
 
 type Props = {
+  beaconVersion?: string
   source: TableSource; sample: Sample; value: string; initialField?: string; disabled: boolean
   onChange: (text: string) => void; onYaml: () => void; onDetails: () => void; onSelect: (column: string) => void
   result?: MappingTestResult; onResults: (field: string)=>void
 }
 
-function StartMapping({source, sample, onChange}: Props) {
+function StartMapping({source, sample, onChange, beaconVersion}: Props) {
   const [project,setProject] = useState('')
   const [id,setId] = useState('')
   const [sex,setSex] = useState('')
@@ -20,7 +21,7 @@ function StartMapping({source, sample, onChange}: Props) {
   const columns = sample.fields.map(field => <option key={field}>{field}</option>)
   return <form className="start-mapping" onSubmit={event => {
     event.preventDefault()
-    onChange(starterMapping(source,project,id,sex,visit))
+    onChange(starterMapping(source,project,id,sex,visit,beaconVersion))
   }}>
     <FilePlus2 aria-hidden="true"/>
     <h2>Start with two columns</h2>

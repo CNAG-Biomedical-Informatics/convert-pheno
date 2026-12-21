@@ -12,7 +12,7 @@ use Convert::Pheno::HTTP::Service qw(execute);
 
 my $root=tempdir(CLEANUP=>1);
 my $jobs=Convert::Pheno::HTTP::Jobs->new(root=>$root,worker=>abs_path('api/perl/worker.pl'));
-my $source='t/pxf2bff/in/pxf.json';
+my $source='t/fixtures/pxf/2.0.0/in/pxf.json';
 my $grant=$jobs->register_file($source);
 ok($grant->{id},'file selection receives a handle');
 ok(!exists $grant->{path},'public handle does not expose a filesystem path');

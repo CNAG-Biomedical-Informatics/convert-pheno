@@ -89,7 +89,7 @@ for my $stream (0, 1) {
     my $output = "$dir/omop-$stream";
     path($output)->mkpath;
     my $convert = build_convert(method => 'omop2bff',
-        in_files => [map {"t/omop2bff/in/mimic_specimen/$_.csv"} qw(CONCEPT PERSON SPECIMEN)],
+        in_files => [map {"t/fixtures/omop/5.4/in/mimic_specimen/$_.csv"} qw(CONCEPT PERSON SPECIMEN)],
         mapping_file => $omop_map, include_dataset_id => 1,
         entities => [qw(individuals biosamples)], stream => $stream, out_dir => $output, sep => ';');
     if ($stream) {
@@ -116,7 +116,7 @@ subtest 'individual-only streams are independent and preserve the optional datas
     for my $enabled (0, 1) {
         my $output = "$dir/people-$enabled.json";
         my $convert = build_convert(method => 'omop2bff',
-            in_files => [map {"t/omop2bff/in/mimic_specimen/$_.csv"} qw(CONCEPT PERSON SPECIMEN)],
+            in_files => [map {"t/fixtures/omop/5.4/in/mimic_specimen/$_.csv"} qw(CONCEPT PERSON SPECIMEN)],
             mapping_file => $file, include_dataset_id => $enabled,
             entities => ['individuals'], stream => 1, out_file => $output, sep => ';');
         $convert->omop2bff;

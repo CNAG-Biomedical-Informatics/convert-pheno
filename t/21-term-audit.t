@@ -23,8 +23,8 @@ my @audit_columns = qw(
 {
     my $request = build_cli_request(
         argv => [
-            '-icsv', 't/csv2bff/in/csv_data.csv',
-            '--mapping-file', 't/csv2bff/in/csv_mapping.yaml',
+            '-icsv', 't/fixtures/csv/in/csv_data.csv',
+            '--mapping-file', 't/fixtures/csv/in/csv_mapping.yaml',
             '-obff', 'individuals.json',
             '--term-audit', 'term-audit.tsv',
         ],
@@ -45,8 +45,8 @@ my @audit_columns = qw(
 {
     my $request = build_cli_request(
         argv => [
-            '-icsv', 't/csv2bff/in/csv_data.csv',
-            '--mapping-file', 't/csv2bff/in/csv_mapping.yaml',
+            '-icsv', 't/fixtures/csv/in/csv_data.csv',
+            '--mapping-file', 't/fixtures/csv/in/csv_mapping.yaml',
             '-obff', 'individuals.json',
             '--term-audit', 'term-audit.tsv.gz',
         ],
@@ -66,8 +66,8 @@ my @audit_columns = qw(
 {
     my $request = build_cli_request(
         argv => [
-            '-icsv', 't/csv2bff/in/csv_data.csv',
-            '--mapping-file', 't/csv2bff/in/csv_mapping.yaml',
+            '-icsv', 't/fixtures/csv/in/csv_data.csv',
+            '--mapping-file', 't/fixtures/csv/in/csv_mapping.yaml',
             '-obff', 'individuals.json',
             '--term-audit', 'term-audit.xlsx',
         ],
@@ -91,8 +91,8 @@ throws_ok(
           or die "Could not capture STDERR: $!";
         build_cli_request(
             argv => [
-                '-icsv', 't/csv2bff/in/csv_data.csv',
-                '--mapping-file', 't/csv2bff/in/csv_mapping.yaml',
+                '-icsv', 't/fixtures/csv/in/csv_data.csv',
+                '--mapping-file', 't/fixtures/csv/in/csv_mapping.yaml',
                 '-obff', 'individuals.json',
                 '--term-audit', 'term-audit.csv',
             ],
@@ -109,8 +109,8 @@ throws_ok(
 {
     my $audit_file = temp_output_file( suffix => '.tsv', dir => $tmpdir );
     my $convert = build_convert(
-        in_file           => 't/csv2bff/in/csv_data.csv',
-        mapping_file      => 't/csv2bff/in/csv_mapping.yaml',
+        in_file           => 't/fixtures/csv/in/csv_data.csv',
+        mapping_file      => 't/fixtures/csv/in/csv_mapping.yaml',
         sep               => ',',
         out_file          => temp_output_file(),
         method            => 'csv2bff',
@@ -203,8 +203,8 @@ throws_ok(
 {
     my $audit_file = temp_output_file( suffix => '.tsv.gz', dir => $tmpdir );
     my $convert = build_convert(
-        in_file           => 't/csv2bff/in/csv_data.csv',
-        mapping_file      => 't/csv2bff/in/csv_mapping.yaml',
+        in_file           => 't/fixtures/csv/in/csv_data.csv',
+        mapping_file      => 't/fixtures/csv/in/csv_mapping.yaml',
         sep               => ',',
         out_file          => temp_output_file(),
         method            => 'csv2bff',
@@ -227,8 +227,8 @@ throws_ok(
 {
     my $audit_file = temp_output_file( suffix => '.xlsx', dir => $tmpdir );
     my $convert = build_convert(
-        in_file         => 't/csv2bff/in/csv_data.csv',
-        mapping_file    => 't/csv2bff/in/csv_mapping.yaml',
+        in_file         => 't/fixtures/csv/in/csv_data.csv',
+        mapping_file    => 't/fixtures/csv/in/csv_mapping.yaml',
         sep             => ',',
         out_file        => temp_output_file(),
         method          => 'csv2bff',
@@ -309,8 +309,8 @@ throws_ok(
           or die "Could not capture STDERR: $!";
         build_cli_request(
             argv => [
-                '-icsv', 't/csv2bff/in/csv_data.csv',
-                '--mapping-file', 't/csv2bff/in/csv_mapping.yaml',
+                '-icsv', 't/fixtures/csv/in/csv_data.csv',
+                '--mapping-file', 't/fixtures/csv/in/csv_mapping.yaml',
                 '-obff', 'individuals.json',
                 '--search-audit-tsv', 'legacy.tsv',
             ],
@@ -331,8 +331,8 @@ throws_ok(
           or die "Could not capture STDERR: $!";
         build_cli_request(
             argv => [
-                '-icsv', 't/csv2bff/in/csv_data.csv',
-                '--mapping-file', 't/csv2bff/in/csv_mapping.yaml',
+                '-icsv', 't/fixtures/csv/in/csv_data.csv',
+                '--mapping-file', 't/fixtures/csv/in/csv_mapping.yaml',
                 '-obff', 'individuals.json',
                 '--term-audit-tsv', 'legacy.tsv',
             ],

@@ -9,6 +9,8 @@ use Storable qw(dclone);
 use Convert::Pheno::Operations qw(conversion_spec);
 
 my @ARGUMENT_KEYS = qw(
+  input_version
+  output_version
   collect_report
   data
   debug
@@ -92,12 +94,13 @@ sub stage_arguments {
     } keys %{ $self->{arguments} };
 
     $arguments{method} = $stage;
+    delete $arguments{output_version} if $stage ne $self->{spec}{pipeline}[-1];
     if ( exists $arg{data} ) {
         $arguments{data}        = $arg{data};
         $arguments{in_textfile} = 0;
         # The source mapping has already been applied by the first stage.
         # Do not reinterpret it as a mapping for the intermediate BFF records.
-        delete @arguments{qw(mapping_file schema_file)};
+        delete @arguments{qw(mapping_file schema_file input_version)};
     }
 
     return \%arguments;

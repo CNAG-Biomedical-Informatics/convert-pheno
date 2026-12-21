@@ -56,7 +56,7 @@ sub map_participant {
     _map_exposures( $self, $participant, $individual, $person, $ohdsi_dict );
     _map_phenotypicFeatures( $self, $participant, $individual, $person, $ohdsi_dict, $country );
     _map_interventionsOrProcedures( $self, $participant, $individual, $person, $ohdsi_dict );
-    _map_measures( $self, $participant, $individual, $person, $ohdsi_dict );
+    _map_measurements( $self, $participant, $individual, $person, $ohdsi_dict );
     _map_treatments( $self, $participant, $individual, $person, $ohdsi_dict );
 
     if ( $self->{stream} && _repeated_person_fragment( $self, $individual ) ) {
@@ -469,7 +469,7 @@ sub _map_interventionsOrProcedures {
     }
 }
 
-sub _map_measures {
+sub _map_measurements {
     my ( $self, $participant, $individual, $person, $ohdsi_dict ) = @_;
     my $table = 'MEASUREMENT';
 
@@ -499,12 +499,13 @@ sub _map_measures {
 
             $measure->{date} = $field->{measurement_date};
 
+            my $unit_id = $field->{unit_concept_id};
             my $unit =
-              $field->{unit_concept_id}
+              $unit_id && $unit_id ne '\N'
               ? map2ohdsi(
                 {
                     ohdsi_dict => $ohdsi_dict,
-                    concept_id => $field->{unit_concept_id},
+                    concept_id => $unit_id,
                     self       => $self
                 }
               )
@@ -514,12 +515,13 @@ sub _map_measures {
               };
 
             my $measurement_value;
+            my $value_id = $field->{value_as_concept_id};
 
-            if ( $field->{value_as_concept_id} ) {
+            if ( $value_id && $value_id ne '\N' ) {
                 $measurement_value = map2ohdsi(
                     {
                         ohdsi_dict => $ohdsi_dict,
-                        concept_id => $field->{value_as_concept_id},
+                        concept_id => $value_id,
                         self       => $self
                     }
                 );
@@ -586,8 +588,8 @@ sub _map_measures {
                 $measure->{_visit} = $visit if defined $visit;
             }
 
-            check_beacon_event( $self, 'measures', $field, $measure, $individual ) if $self->{_report};
-            push @{ $individual->{measures} }, $measure;
+            check_beacon_event( $self, 'measurements', $field, $measure, $individual ) if $self->{_report};
+            push @{ $individual->{measurements} }, $measure;
         }
     }
 }

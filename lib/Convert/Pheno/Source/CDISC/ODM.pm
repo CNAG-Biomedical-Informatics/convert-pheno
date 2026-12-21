@@ -30,13 +30,7 @@ sub load {
     my $xml = path( $converter->{in_file} )->slurp_utf8;
     my $odm = xml2hash $xml, attr => '-', text => '~';
     my $descriptor = detect_odm_document($odm);
-    my $mapping = read_mapping_file(
-        {
-            mapping_file         => $converter->{mapping_file},
-            self_validate_schema => $converter->{self_validate_schema},
-            schema_file          => $converter->{schema_file},
-        }
-    );
+    my $mapping = read_mapping_file($converter);
 
     my ( $redcap_dictionary, $metadata_catalog );
     if ( $descriptor->{recordProfile} eq 'redcap' ) {

@@ -58,13 +58,13 @@ Each usable laboratory or vital-sign row becomes a measure.
 
 | SDTM source | BFF target | Notes |
 | --- | --- | --- |
-| `LB.LBTESTCD`, fallback `LB.LBTEST` | `measures[].assayCode` | `LBTEST` supplies the preferred source label |
-| `VS.VSTESTCD`, fallback `VS.VSTEST` | `measures[].assayCode` | `VSTEST` supplies the preferred source label |
-| `LB.LBSTRESN` or `VS.VSSTRESN` | `measures[].measurementValue.quantity.value` | Used when numeric |
-| `LB.LBSTRESU` or `VS.VSSTRESU` | `measures[].measurementValue.quantity.unit` | Missing units default to `NCIT:C126101` / `Not Available` |
-| `LB.LBSTNRLO/LBSTNRHI` or `VS.VSSTNRLO/VSSTNRHI` | `measures[].measurementValue.quantity.referenceRange` | Keeps each numeric limit with the measurement unit, even if only one is supplied |
-| `LB.LBSTRESC` or `VS.VSSTRESC` | `measures[].measurementValue` | Categorical term when no numeric result is available; rows without either result are skipped |
-| `LB.LBDTC` or `VS.VSDTC` | `measures[].date` | Date component only |
+| `LB.LBTESTCD`, fallback `LB.LBTEST` | `measurements[].assayCode` | `LBTEST` supplies the preferred source label |
+| `VS.VSTESTCD`, fallback `VS.VSTEST` | `measurements[].assayCode` | `VSTEST` supplies the preferred source label |
+| `LB.LBSTRESN` or `VS.VSSTRESN` | `measurements[].measurementValue.value` | Used when numeric |
+| `LB.LBSTRESU` or `VS.VSSTRESU` | `measurements[].measurementValue.unit` | Missing units default to `NCIT:C126101` / `Not Available` |
+| `LB.LBSTNRLO/LBSTNRHI` or `VS.VSSTNRLO/VSSTNRHI` | `measurements[].measurementValue.referenceRange` | Keeps both numeric limits and the unit. A single limit goes in `_referenceRange` |
+| `LB.LBSTRESC` or `VS.VSSTRESC` | `measurements[].measurementValue` | Categorical term when no numeric result is available; rows without either result are skipped |
+| `LB.LBDTC` or `VS.VSDTC` | `measurements[].date` | Date component only |
 
 ## Treatments And Procedures
 
@@ -109,8 +109,8 @@ terms, database matches, and source fallbacks. Use `--no-source-info` to omit
 the raw rows. See [Terminology Search](terminology-search) for the complete
 resolution contract.
 
-Paired [baseline](https://github.com/CNAG-Biomedical-Informatics/convert-pheno/blob/main/t/datasetxml2bff/out/individuals.json)
-and [terminology](https://github.com/CNAG-Biomedical-Informatics/convert-pheno/blob/main/t/datasetxml2bff/out/terminology/individuals.json)
+Paired [baseline](https://github.com/CNAG-Biomedical-Informatics/convert-pheno/blob/main/t/fixtures/dataset-xml/1.0/out/bff/2.3.0/individuals.json)
+and [terminology](https://github.com/CNAG-Biomedical-Informatics/convert-pheno/blob/main/t/fixtures/dataset-xml/1.0/out/bff/2.3.0/terminology/individuals.json)
 references show that these outcomes are separate, tested code paths.
 
 See the [Dataset-XML guide](dataset-xml) for commands, required files, and

@@ -185,6 +185,7 @@ export default function MappingEditor({ value, filename, dirty, onChange, onVali
     {columns && <div className="mapping-tab-panel column-workspace" role="tabpanel" id={`${tabId}-columns-panel`} aria-labelledby={`${tabId}-columns-tab`} hidden={view !== 'columns'}>
       {view === 'columns' && (sample && tabular
         ? <ColumnMapper sample={sample} source={source} initialField={currentField} value={value} onChange={editVisual}
+            beaconVersion={typeof sampleOptions?.output_version === 'string' ? sampleOptions.output_version : undefined}
             onSelect={setSelectedField} onDetails={()=>setView('visual')} onYaml={() => setView('yaml')} disabled={busy}
             result={result} onResults={field=>setReview({field})}/>
         : !sampleState && <p>Reading input columns...</p>)}

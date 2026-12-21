@@ -21,12 +21,12 @@ export const SourceHandlingDiagram = () => {
 
 ## At a Glance
 
-Most conversions use `BFF` as the internal target model:
+Most conversions use a **BFF-derived target model** internally:
 
 | Step | Operation | Reason |
 |------|-----------|--------|
-| 1 | Normalize source data as Beacon v2 Models / BFF | Use one internal representation for most routes |
-| 2 | Convert BFF to the requested final model when needed | Keep source parsing separate from output serialization |
+| 1 | Map source records to the target model | Share one representation across formats |
+| 2 | Write BFF, PXF or OMOP CDM | Apply the schema of the requested output |
 | 3 | Retain source values where the route supports it | Permit auditing and source-field queries |
 
 :::tip[Practical shortcut]
@@ -44,14 +44,16 @@ private `_visit` extension, is explained in the advanced mapping details below.
 
 ## Step 1: Conversion to the target model
 
-For **most routes**, `Convert-Pheno` first maps the input data to [BFF](bff), the Beacon v2 Models-based format that acts as the **internal target model**. From there, the data can remain as `BFF` or continue to other outputs such as `PXF` or `OMOP CDM`.
+For example, `csv2omop` maps CSV columns to the target model and then builds
+the OMOP tables. It does not write a Beacon file. The Beacon version only
+affects [BFF output](bff#bff-as-output).
 
 ```mermaid
 %%{init: {'theme':'neutral'}}%%
 graph LR
-  subgraph "Step 1:Conversion to BFF"
+  subgraph "Step 1: Map the input"
   B[Phenopackets v2] -->|pxf2bff| A
-  C[REDCap] -->|redcap2bff| A[Beacon v2 Models]
+  C[REDCap] -->|redcap2bff| A["BFF-derived target model"]
   D[OMOP-CDM] -->|omop2bff| A
   E[CDISC-ODM] -->|cdiscodm2bff| A
   I[Dataset-JSON] -->|datasetjson2bff| A
@@ -63,7 +65,8 @@ graph LR
   G[CSV] -->|csv2bff| A
   end
 
-  subgraph "Step 2:BFF to Final"
+  subgraph "Step 2: Write the output"
+  A --> Z["Beacon 2.3.0 or 2.0.0"]
   A --> |bff2pxf | F[Phenopackets v2]
   A --> |bff2omop| H[OMOP-CDM]
   end
@@ -167,7 +170,7 @@ Two common preservation strategies are shown below:
 
 Input data can contain variables that do not directly map to the target but remain useful as source context. Depending on the route, this context may be retained under `_info` on a mapped element or in a route-specific `info` snapshot. Element-level `_info` is common in conversions from OMOP CDM to BFF.
 
-Example extracted from `omop2bff` [conversion](https://github.com/CNAG-Biomedical-Informatics/convert-pheno/blob/main/t/omop2bff/out/individuals.json):
+Example extracted from `omop2bff` [conversion](https://github.com/CNAG-Biomedical-Informatics/convert-pheno/blob/main/t/fixtures/omop/5.4/out/bff/2.3.0/individuals.json):
  
 <details>
 <summary>See example</summary>
@@ -210,7 +213,7 @@ Example extracted from `omop2bff` [conversion](https://github.com/CNAG-Biomedica
         ```
 
 </details>
-Example extracted from `redcap2bff` [conversion](https://github.com/CNAG-Biomedical-Informatics/convert-pheno/blob/main/t/redcap2bff/out/individuals.json):
+Example extracted from `redcap2bff` [conversion](https://github.com/CNAG-Biomedical-Informatics/convert-pheno/blob/main/t/fixtures/redcap/out/bff/2.3.0/individuals.json):
 
 <details>
 <summary>See example</summary>
@@ -283,7 +286,7 @@ grouping, converting, or analysing its records.
 
 ::::
 
-Example of longitudinal data stored under `_visit` in a `omop2bff` [conversion](https://github.com/CNAG-Biomedical-Informatics/convert-pheno/blob/main/t/omop2bff/out/individuals.json):
+Example of longitudinal data stored under `_visit` in a `omop2bff` [conversion](https://github.com/CNAG-Biomedical-Informatics/convert-pheno/blob/main/t/fixtures/omop/5.4/out/bff/2.3.0/individuals.json):
 
 <details>
 <summary>See example</summary>
@@ -350,7 +353,7 @@ collection. The original Phenopacket can also remain under `info` when source
 provenance is enabled.
  
 Example source provenance from the `pxf2bff`
-[fixture](https://github.com/CNAG-Biomedical-Informatics/convert-pheno/blob/main/t/pxf2bff/out/individuals.json):
+[fixture](https://github.com/CNAG-Biomedical-Informatics/convert-pheno/blob/main/t/fixtures/pxf/2.0.0/out/bff/2.3.0/individuals.json):
  
 <details>
 <summary>See example</summary>

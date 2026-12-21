@@ -171,11 +171,11 @@ use Convert::Pheno::OMOP::ToBFF qw(do_omop2bff);
     is( scalar @{ $got->{interventionsOrProcedures} }, 1, 'maps procedures' );
     is( $got->{interventionsOrProcedures}[0]{bodySite}{id}, 'NCIT:C126101', 'uses default procedure body site' );
 
-    is( scalar @{ $got->{measures} }, 2, 'skips measurements with concept_id 0' );
-    is( $got->{measures}[0]{measurementValue}{quantity}{value}, -1, 'maps \\N measurement values to default quantity' );
-    is( $got->{measures}[1]{measurementValue}{id}, 'OHDSI:7001', 'maps value_as_concept_id when present' );
-    is( $got->{measures}[1]{procedure}{procedureCode}{id}, 'OHDSI:6002', 'maps measurement type as procedure code' );
-    is( $got->{measures}[1]{_visit}{occurrence_id}, 10, 'attaches visit info to measures' );
+    is( scalar @{ $got->{measurements} }, 2, 'skips measurements with concept_id 0' );
+    is( $got->{measurements}[0]{measurementValue}{quantity}{value}, -1, 'maps \\N measurement values to default quantity' );
+    is( $got->{measurements}[1]{measurementValue}{id}, 'OHDSI:7001', 'maps value_as_concept_id when present' );
+    is( $got->{measurements}[1]{procedure}{procedureCode}{id}, 'OHDSI:6002', 'maps measurement type as procedure code' );
+    is( $got->{measurements}[1]{_visit}{occurrence_id}, 10, 'attaches visit info to measurements' );
 
     is( scalar @{ $got->{treatments} }, 1, 'maps treatments' );
     is( $got->{treatments}[0]{routeOfAdministration}{id}, 'NCIT:C126101', 'uses default treatment route' );

@@ -16,7 +16,7 @@ my $db = test_ohdsi_db_dir();
 sub compositions {
     return {
         patient => { id => 'synthetic-01' },
-        compositions => [ map { load_json_file("t/openehr2bff/in/$_.json") }
+        compositions => [ map { load_json_file("t/fixtures/openehr/in/$_.json") }
             qw(gecco_personendaten ips_canonical laboratory_report compo_corona) ],
     };
 }
@@ -58,7 +58,7 @@ subtest 'one composition set, two separate stages' => sub {
     my ( $first, $last ) = @{ $report->{stages} };
     is_deeply( counts( $first, 'COMPOSITION', 'individuals' ), [4,1,0,0],
         'aggregation does not count as lost compositions' );
-    is_deeply( counts( $first, 'openEHR-EHR-OBSERVATION.body_temperature.v2', 'measures' ),
+    is_deeply( counts( $first, 'openEHR-EHR-OBSERVATION.body_temperature.v2', 'measurements' ),
         [2,1,0,1], 'missing quantity is distinguished from an excluded finding' );
     is_deeply( $first->{counts}{terminology}, { source_code => 1, derived_id => 17, label_only => 2 },
         'distinguishes supplied codes, locally generated identifiers and text units before OHDSI matching' );
@@ -74,7 +74,7 @@ subtest 'one composition set, two separate stages' => sub {
     is_deeply( [ map { $_->{value_as_number} } @{ $tables->{MEASUREMENT} } ],
         [203,39], 'measurement values survive both stages' );
     is( $tables->{MEASUREMENT}[0]{range_high}, 200, 'one-sided reference range' );
-    is( occurrences( $last, 'measures.timeObserved.timestamp', 'transformed' ), 2,
+    is( occurrences( $last, 'measurements.timeObserved.timestamp', 'transformed' ), 2,
         'timestamp conversion is not a date fallback' );
     is( $last->{counts}{relationship}{linked}, 11, 'each clinical row linked to PERSON' );
     is( occurrences( $last, 'interventionsOrProcedures.bodySite', 'unmapped' ), 1,
@@ -89,8 +89,8 @@ subtest 'one composition set, two separate stages' => sub {
 
 subtest 'tabular mapping rules and OHDSI matching are separate steps' => sub {
     my $engine = build_convert(
-        method => 'csv2omop', in_file => 't/csv2bff/in/csv_data.csv',
-        mapping_file => 't/csv2bff/in/csv_mapping.yaml', sep => ',',
+        method => 'csv2omop', in_file => 't/fixtures/csv/in/csv_data.csv',
+        mapping_file => 't/fixtures/csv/in/csv_mapping.yaml', sep => ',',
         collect_report => 1, ohdsi_db => 1, path_to_ohdsi_db => $db,
     );
     my $tables = $engine->csv2omop;
@@ -103,7 +103,7 @@ subtest 'tabular mapping rules and OHDSI matching are separate steps' => sub {
     is( $output->{stage}, 'bff2omop', 'OHDSI stage last' );
     is_deeply( counts( $output, 'individuals', 'PERSON' ), [20,20,0,0], 'all source rows reach PERSON' );
     is( scalar @{ $tables->{PERSON} }, 20, 'actual number of output rows' );
-    is( occurrences( $output, 'measures.date', 'preserved' ), 80,
+    is( occurrences( $output, 'measurements.date', 'preserved' ), 80,
         'dates defaulted during CSV mapping are copied in the OMOP step' );
     is( $input->{counts}{field}{defaulted}, 80, 'defaulted dates still visible at the first step' );
 };
@@ -188,9 +188,9 @@ subtest 'terminology decisions and field checks use occurrences, not distinct te
     is( occurrences( $stage, 'interventionsOrProcedures.procedureCode', 'ineligible' ), 1,
         'inactive concept is not a successful match' );
     is( $tables->{PROCEDURE_OCCURRENCE}[0]{procedure_concept_id}, 0, 'report never assigns an inactive concept' );
-    is( occurrences( $stage, 'measures.measurementValue', 'preserved' ), 2, 'zero and literal -1 retained' );
-    is( occurrences( $stage, 'measures.measurementValue', 'defaulted' ), 1, 'missing number defaulted' );
-    is( occurrences( $stage, 'measures.date', 'preserved' ), 1, 'literal 1900 date retained' );
+    is( occurrences( $stage, 'measurements.measurementValue', 'preserved' ), 2, 'zero and literal -1 retained' );
+    is( occurrences( $stage, 'measurements.measurementValue', 'defaulted' ), 1, 'missing number defaulted' );
+    is( occurrences( $stage, 'measurements.date', 'preserved' ), 1, 'literal 1900 date retained' );
     is_deeply( [map { $_->{measurement_date} } @{ $tables->{MEASUREMENT} }],
         [qw(1900-01-01 2018-01-02 1900-01-01)], 'explicit date takes precedence; unusable age uses default' );
     $engine->bff2omop;
@@ -245,8 +245,8 @@ subtest 'OMOP visit context belongs to the event participant' => sub {
             visit_type_concept_id => 44818517, visit_start_date => '1998-10-03', visit_end_date => '1998-10-03',
         }];
         my $engine = convert('omop2bff', $data);
-        my $measure = $engine->omop2bff->[0]{measures}[0];
-        is( $measure->{measurementValue}{quantity}{value}, 4, "$status: keeps the measurement" );
+        my $measure = $engine->omop2bff->[0]{measurements}[0];
+        is( $measure->{measurementValue}{value}, 4, "$status: keeps the measurement" );
         is( exists $measure->{_visit} ? 1 : 0, $status eq 'linked' ? 1 : 0, "$status: checks ownership" );
         is( encode_json([$measure->{_visit}{_info}{VISIT_OCCURRENCE}{OMOP_columns}{person_id}]),
             '[974]', 'visit provenance retains a numeric person ID' ) if $status eq 'linked';
@@ -270,12 +270,12 @@ subtest 'OMOP input: missing external visit, skipped measurement and derived out
     # is_deeply alone cannot distinguish the JSON number 0 from the string "0".
     my $json = JSON::XS->new->canonical;
     is( $json->encode($reported), $json->encode($plain), 'reporting preserves OMOP provenance types' );
-    my $range = $reported->[0]{measures}[0]{_info}{MEASUREMENT}{OMOP_columns};
+    my $range = $reported->[0]{measurements}[0]{_info}{MEASUREMENT}{OMOP_columns};
     my $drug = $reported->[0]{treatments}[0]{_info}{DRUG_EXPOSURE}{OMOP_columns};
     is( encode_json([ @$range{qw(range_low range_high)}, @$drug{qw(route_concept_id quantity days_supply)} ]),
         '[0,"0","00123",0.25,0]', 'numeric zero, text zero, leading zeroes and decimals stay distinct' );
     my $stage = $engine->conversion_report->{stages}[0];
-    is_deeply( counts( $stage, 'MEASUREMENT', 'measures' ), [2,1,0,1],
+    is_deeply( counts( $stage, 'MEASUREMENT', 'measurements' ), [2,1,0,1],
         'missing assay skipped, not classified as an excluded finding' );
     is( occurrences( $stage, 'MEASUREMENT.visit_occurrence_id', 'missing' ), 1,
         'no VISIT_OCCURRENCE table for the referenced encounter' );
@@ -332,10 +332,10 @@ subtest 'Phenopackets checks distinguish explicit values from defaults' => sub {
     is( occurrences( $stage, 'phenotypicFeatures._visit', 'unmapped' ), 1, 'private visit link' );
     is( occurrences( $stage, 'info.vitalStatus.status', 'defaulted' ), 1, 'only one status was supplied' );
     is( occurrences( $stage, 'info.phenopacket.vitalStatus.status', 'preserved' ), 1, 'original PXF status' );
-    is( occurrences( $stage, 'measures.measurementValue.quantity.value', 'preserved' ), 1, 'zero preserved' );
-    is( occurrences( $stage, 'measures.measurementValue.id', 'preserved' ), 1, 'categorical result' );
-    is( occurrences( $stage, 'measures.date', 'transformed' ), 1, 'date converted to timestamp' );
-    is( occurrences( $stage, 'measures.measurementValue.typedQuantities.quantityType.id', 'preserved' ),
+    is( occurrences( $stage, 'measurements.measurementValue.quantity.value', 'preserved' ), 1, 'zero preserved' );
+    is( occurrences( $stage, 'measurements.measurementValue.id', 'preserved' ), 1, 'categorical result' );
+    is( occurrences( $stage, 'measurements.date', 'transformed' ), 1, 'date converted to timestamp' );
+    is( occurrences( $stage, 'measurements.measurementValue.typedQuantities.quantityType.id', 'preserved' ),
         1, 'quantity type preserved under a new name' );
     is( occurrences( $stage, 'treatments.treatmentCode.id', 'preserved' ), 1, 'treatment after procedure' );
     unlike( encode_json($stage), qr/synthetic-person|HP:0001250|Seizure/, 'no patient or term values' );
@@ -344,8 +344,8 @@ subtest 'Phenopackets checks distinguish explicit values from defaults' => sub {
     my $packet = $source->openehr2pxf;
     my $steps = $source->conversion_report->{stages};
     is( occurrences( $steps->[0], 'OBSERVATION.time', 'preserved' ), 2, 'two observation times in BFF' );
-    is( occurrences( $steps->[1], 'measures.timeObserved.timestamp', 'preserved' ), 1, 'timestamp with offset' );
-    is( occurrences( $steps->[1], 'measures.timeObserved.timestamp', 'transformed' ), 1, 'local datetime to date' );
+    is( occurrences( $steps->[1], 'measurements.timeObserved.timestamp', 'preserved' ), 1, 'timestamp with offset' );
+    is( occurrences( $steps->[1], 'measurements.timeObserved.timestamp', 'transformed' ), 1, 'local datetime to date' );
     is_deeply( [map { $_->{timeObserved}{timestamp} } @{ $packet->{measurements} }],
         ['2014-02-05T00:00:00Z', '2020-05-11T22:53:12.039139+02:00'],
         'PXF uses the date-only convention for local time and preserves a zoned timestamp' );
@@ -359,7 +359,7 @@ subtest 'report includes rows discarded while grouping OMOP tables' => sub {
     my $people = $engine->omop2bff;
     my $stage = $engine->conversion_report->{stages}[0];
     is_deeply( counts( $stage, 'PERSON', 'individuals' ), [3,1,0,2], 'one duplicate and one missing person ID' );
-    is_deeply( counts( $stage, 'MEASUREMENT', 'measures' ), [2,1,0,1], 'measurement without a person ID' );
+    is_deeply( counts( $stage, 'MEASUREMENT', 'measurements' ), [2,1,0,1], 'measurement without a person ID' );
     is( occurrences( $stage, 'PERSON.person_id', 'duplicate' ), 1, 'overwritten person row' );
     is( occurrences( $stage, 'MEASUREMENT.person_id', 'missing' ), 1, 'ungroupable measurement' );
     my $plain = convert( 'omop2bff', $data, collect_report => 0 );
@@ -407,7 +407,7 @@ subtest 'processing limits are reported only when they omit data' => sub {
 
 subtest 'counts agree with the files written by both OMOP readers' => sub {
     # 101 people have drug exposures; the two specimens belong to one other person.
-    my @files = map { "t/omop2bff/in/$_.csv" } qw(CONCEPT DRUG_EXPOSURE PERSON SPECIMEN);
+    my @files = map { "t/fixtures/omop/5.4/in/$_.csv" } qw(CONCEPT DRUG_EXPOSURE PERSON SPECIMEN);
     for my $mode (qw(--no-stream --stream)) {
         my $streaming = $mode eq '--stream';
         my $dir = tempdir( CLEANUP => 1 );
@@ -460,7 +460,7 @@ subtest 'opt-in CLI output is independent of the term audit' => sub {
     my $report = load_json_file("$dir/summary.json");
     ok( -s "$dir/audit.tsv", 'separate term-level audit' );
     my $rows = load_csv_table("$dir/MEASUREMENT.csv");
-    is_deeply( counts( $report->{stages}[1], 'measures', 'MEASUREMENT' ),
+    is_deeply( counts( $report->{stages}[1], 'measurements', 'MEASUREMENT' ),
         [2,scalar(@$rows),0,0], 'report agrees with written CSV' );
 };
 

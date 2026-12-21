@@ -9,7 +9,7 @@ use File::Basename qw(basename dirname);
 use Getopt::Long qw(GetOptionsFromArray :config no_ignore_case);
 use File::Spec::Functions qw(catfile file_name_is_absolute);
 use Convert::Pheno::OMOP::Definitions qw(@omop_supported_tables);
-use Convert::Pheno::Operations qw(conversion_spec is_public_conversion);
+use Convert::Pheno::Operations qw(conversion_spec is_public_conversion validate_versions);
 
 our @EXPORT_OK = qw(build_cli_request);
 
@@ -115,6 +115,7 @@ sub build_cli_request {
     my $schema_file = $schema_default;
     my $source_info = 1;
     my $include_dataset_id = 0;
+    my %versions;
 
     GetOptionsFromArray(
         $argv,
@@ -169,6 +170,8 @@ sub build_cli_request {
         'conversion-report=s'         => \$conversion_report,
         'source-info!'                => \$source_info,
         'include-dataset-id!'         => \$include_dataset_id,
+        'input-version|iv=s'          => sub { $versions{input_version} = $_[1] },
+        'output-version|ov=s'         => sub { $versions{output_version} = $_[1] },
         'ohdsi-db'                    => \$ohdsi_db,
         'omop-tables=s{1,}'           => \@omop_tables,
         'redcap-dictionary|rcd=s'     => \$redcap_dictionary,
@@ -620,6 +623,8 @@ sub build_cli_request {
     my $conversion_spec = conversion_spec($method);
     $usage_error->("--include-dataset-id is only supported for BFF output")
       if $include_dataset_id && $conversion_spec->{target} ne 'beacon';
+    eval { validate_versions( $conversion_spec, \%versions ); 1 }
+      or $usage_error->($@);
 
     if ($out_bff_selected) {
         my %supported_for_route =
@@ -683,6 +688,7 @@ sub build_cli_request {
     $data{sep}                  = $sep if defined $sep;
     $data{redcap_dictionary}    = $redcap_dictionary if defined $redcap_dictionary;
     $data{mapping_file}         = $mapping_file if defined $mapping_file;
+    @data{keys %versions} = values %versions;
     $data{define_xml}           = $define_xml if defined $define_xml;
     $data{self_validate_schema} = $self_validate_schema if defined $self_validate_schema;
     $data{path_to_ohdsi_db}     = $path_to_ohdsi_db if defined $path_to_ohdsi_db;

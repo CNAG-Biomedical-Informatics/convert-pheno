@@ -13,7 +13,8 @@ use List::Util qw(any);
 use Storable qw(dclone);
 
 use Convert::Pheno::IO::CSVHandler qw(read_csv read_sqldump sqldump2csv);
-use Convert::Pheno::OMOP::Definitions;
+use Convert::Pheno::OMOP::Definitions qw(@omop_supported_tables @stream_ram_memory_tables omop_55_columns);
+use Convert::Pheno::Operations qw(version_option);
 use Convert::Pheno::OMOP::ParticipantStream qw(
   omop_init_caches_and_metadata
   omop_prepare_data_shape
@@ -29,6 +30,12 @@ sub new {
 sub load {
     my ($self) = @_;
     my $collected = _collect_omop_input( $self->{converter} );
+    my $versions = _input_versions(
+        $self->{converter}{input_version}, $collected->{data}{CDM_SOURCE}, $collected->{headers}
+    );
+    if ($collected->{kind} eq 'sql' && $self->{converter}{sql2csv} && !$self->{converter}{stream}) {
+        sqldump2csv( $collected->{data}, $self->{converter}{out_dir}, $collected->{headers} );
+    }
 
     return Convert::Pheno::Source::Result->new(
         {
@@ -36,6 +43,7 @@ sub load {
             owned     => $collected->{owned},
             artifacts => {
                 kind          => $collected->{kind},
+                versions      => $versions,
                 filepath_sql  => $collected->{filepath_sql},
                 filepaths_csv => $collected->{filepaths_csv},
                 cleanup_guards => $collected->{cleanup_guards},
@@ -64,6 +72,8 @@ sub prepare {
 
     my $source = $self->load;
     my $data   = $source->data;
+    $converter->{_omop_input} = $source->artifact('versions');
+    delete $data->{CDM_SOURCE};  # Metadata, never a participant row.
     omop_require_core_tables( $converter, $data );
     _require_specimen_for_biosamples(
         $converter,
@@ -129,8 +139,46 @@ sub _stream_source_has_specimen {
     return 0;
 }
 
+sub _input_versions {
+    my ( $requested, $metadata, $headers ) = @_;
+    # CDM_SOURCE.cdm_version is optional. Its CDM concept can also identify
+    # the release. cdm_release_identifier describes the dataset, not the CDM.
+    my %concepts = (1147638 => '5.3.1', 756265 => '5.4', 902984 => '5.5');
+    my ($declared, $reader);
+    for my $row (@{ $metadata || [] }) {
+        my $version = $row->{cdm_version} // '';
+        my $concept = $concepts{ $row->{cdm_version_concept_id} // '' };
+        $version = $concept // '' if $version eq '\N' || !length $version;
+        next unless length $version;
+        die "Unsupported CDM_SOURCE.cdm_version. Expected OMOP 5.3, 5.4 or 5.5.\n"
+          unless $version =~ /\A\s*v?((5\.[345])(?:\.\d+)?)\s*\z/i;
+        my ($full, $minor) = ($1, $2);
+        die "Conflicting OMOP versions in CDM_SOURCE.\n"
+          if (defined $declared && $declared ne $full)
+          || (defined $concept && index($concept, $minor) != 0);
+        $declared = $full;
+        # A 5.3 export can be read by the 5.4 mapping without relabelling it.
+        $reader = $minor eq '5.3' ? '5.4' : $minor;
+    }
+    die "OMOP input version <$requested> conflicts with CDM_SOURCE <$declared>.\n"
+      if defined $requested && defined $reader && $requested ne $reader;
+    $reader //= $requested;
+    for my $table (sort keys %$headers) {
+        my %fields = map { $_ => 1 } @{ $headers->{$table} };
+        for my $field (@{ omop_55_columns($table) }) {
+            next unless $fields{$field};
+            die "OMOP $table.$field requires CDM 5.5, not $reader.\n"
+              if defined $reader && $reader ne '5.5';
+            $reader = '5.5';
+        }
+    }
+    $reader //= version_option('omop', 'input_version')->{default};
+    return { inputVersion => "$reader", defined $declared ? (declaredInputVersion => "$declared") : () };
+}
+
 sub _collect_omop_input {
     my ($converter) = @_;
+    my %headers;
 
     if ( exists $converter->{data} ) {
         $converter->{omop_cli} = 0;
@@ -151,9 +199,13 @@ sub _collect_omop_input {
             my $rows = $data->{$input_table};
             die "OMOP table <$table> must contain an array of row objects\n"
               unless ref($rows) eq 'ARRAY';
+            my $added = omop_55_columns($table);
             for my $row ( @{$rows} ) {
                 die "OMOP table <$table> must contain only row objects\n"
                   unless ref($row) eq 'HASH';
+                # JSON rows can have different sets of keys.
+                $headers{$table} = [keys %$row]
+                  if @$added && !$headers{$table} && grep { exists $row->{$_} } @$added;
             }
 
             # OMOP cache construction drains owned arrays. Clone module/API
@@ -163,6 +215,7 @@ sub _collect_omop_input {
 
         return {
             kind          => 'memory',
+            headers       => \%headers,
             data          => $normalized,
             owned         => 1,
             filepath_sql  => undef,
@@ -175,6 +228,7 @@ sub _collect_omop_input {
     my $data = {};
     my $filepath_sql;
     my @filepaths_csv_stream;
+    my @unused;
     my ( $input_files, $cleanup_guards ) = _resolve_file_inputs($converter);
     for my $file ( @{$input_files} ) {
         my ( $table_name, $ext ) = _input_file_parts($file);
@@ -185,11 +239,8 @@ sub _collect_omop_input {
 
             if ( !$converter->{stream} ) {
                 print "> Mode : --no-stream\n\n" if $converter->{verbose};
-                my $sql_headers;
-                ( $data, $sql_headers ) =
-                  read_sqldump( { in => $file, self => $converter } );
-                sqldump2csv( $data, $converter->{out_dir}, $sql_headers )
-                  if $converter->{sql2csv};
+                ( $data ) =
+                  read_sqldump( { in => $file, self => $converter, table_headers => \%headers } );
             }
             else {
                 print "> Mode : --stream\n\n" if $converter->{verbose};
@@ -200,7 +251,7 @@ sub _collect_omop_input {
                     [@stream_ram_memory_tables],
                     sub {
                         ( $data, undef ) =
-                          read_sqldump( { in => $file, self => $converter, stream_index => $index } );
+                          read_sqldump( { in => $file, self => $converter, stream_index => $index, table_headers => \%headers } );
                         return 1;
                     }
                 );
@@ -212,31 +263,29 @@ sub _collect_omop_input {
             last;
         }
 
-        warn "<$table_name> is not a valid table in OMOP-CDM\n" and next
-          unless any { $_ eq $table_name } @omop_supported_tables;
+        unless ( any { $_ eq $table_name } @omop_supported_tables ) {
+            push @unused, $table_name;
+            next;
+        }
 
         my $message = "Reading <$table_name> and storing it in RAM memory...";
-        if ( !$converter->{stream} ) {
+        my $csv = { in => $file, sep => $converter->{sep}, self => $converter, omop => 1,
+                    table_headers => \%headers, table => $table_name };
+        if ( !$converter->{stream} || any { $_ eq $table_name } @stream_ram_memory_tables ) {
             print "$message\n"
               if $converter->{verbose} || $converter->{debug};
-            $data->{$table_name} = read_csv(
-                { in => $file, sep => $converter->{sep}, self => $converter, omop => 1 }
-            );
-        }
-        elsif ( any { $_ eq $table_name } @stream_ram_memory_tables ) {
-            print "$message\n"
-              if $converter->{verbose} || $converter->{debug};
-            $data->{$table_name} = read_csv(
-                { in => $file, sep => $converter->{sep}, self => $converter, omop => 1 }
-            );
+            $data->{$table_name} = read_csv($csv);
         }
         else {
+            read_csv({ %$csv, header_only => 1 }) if @{ omop_55_columns($table_name) };
             push @filepaths_csv_stream, $file;
         }
     }
 
+    warn 'Skipping <' . join(', ', sort @unused) . ">: not used by this OMOP conversion.\n" if @unused;
     return {
         kind          => ( $filepath_sql ? 'sql' : 'csv' ),
+        headers       => \%headers,
         data          => $data,
         owned         => 1,
         filepath_sql  => $filepath_sql,

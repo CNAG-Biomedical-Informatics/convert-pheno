@@ -8,6 +8,7 @@ use JSON::PP                       ();
 use Scalar::Util                   qw(blessed);
 use Convert::Pheno::Utils::Default qw(get_defaults);
 use Convert::Pheno::Audit::Phenopacket qw(check_phenopacket);
+use Convert::Pheno::BFF::Schema qw(normalize_bff_individual);
 use Convert::Pheno::Mapping::Shared;
 use Exporter 'import';
 our @EXPORT = qw(do_bff2pxf);
@@ -29,6 +30,7 @@ sub do_bff2pxf {
     # Validate format
     die "Are you sure that your input is not already a pxf?\n"
       unless validate_format( $bff, 'bff' );
+    $bff = normalize_bff_individual($self, $bff);
 
     #########################################
     # START MAPPING TO PHENOPACKET V2 TERMS #
@@ -196,10 +198,10 @@ sub _map_measurements {
     # ============
     # measurements
     # ============
-    if ( defined $bff->{measures} ) {
+    if ( defined $bff->{measurements} ) {
         $pxf->{measurements} = [];    # Initialize as an empty array reference
 
-        for my $measure ( @{ $bff->{measures} } ) {
+        for my $measure ( @{ $bff->{measurements} } ) {
             my $measurementValue = _map_measurement_value_to_pxf( $measure->{measurementValue} );
             my $hasTypedQuantities =
               ref($measurementValue) eq 'HASH'

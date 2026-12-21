@@ -5,7 +5,7 @@ use warnings;
 use autodie;
 
 use Exporter 'import';
-use Convert::Pheno::Mapping::Shared qw(get_age_from_date_and_birthday map2ohdsi);
+use Convert::Pheno::Mapping::Shared qw(get_age_from_date_and_birthday map2ohdsi map_omop_visit_occurrence);
 use Convert::Pheno::Utils::Default qw(get_defaults);
 use Convert::Pheno::Utils::Scalar qw(as_number);
 use Convert::Pheno::Audit::OMOP qw(check_specimen);
@@ -33,7 +33,7 @@ sub extract_participant_biosamples {
     for my $specimen ( @{ $participant->{$table} } ) {
         push @biosamples,
           map_specimen_to_biosample( $self, $specimen, $participant->{PERSON}, $individual_id );
-        check_specimen( $self->{_report}, $specimen, $biosamples[-1] ) if $self->{_report};
+        check_specimen( $self->{_report}, $specimen, $biosamples[-1], $self ) if $self->{_report};
     }
     $self->{_report}->records( 'SPECIMEN', 'biosamples', scalar @{ $participant->{$table} },
         scalar @biosamples ) if $self->{_report};
@@ -56,6 +56,19 @@ sub map_specimen_to_biosample {
     };
     $biosample->{info}{SPECIMEN}{OMOP_columns} = $specimen if _source_info_enabled($self);
     $biosample->{individualId} = $individual_id if defined $individual_id;
+
+    if ( $self->{visit_occurrence} && _has_value($specimen->{visit_occurrence_id}) ) {
+        my $visit = map_omop_visit_occurrence({
+            self => $self, ohdsi_dict => $ohdsi_dict,
+            person_id => $specimen->{person_id},
+            visit_occurrence_id => $specimen->{visit_occurrence_id},
+        });
+        if ($visit) {
+            $visit->{detail_id} = $specimen->{visit_detail_id}
+              if _has_value($specimen->{visit_detail_id}) && $specimen->{visit_detail_id};
+            $biosample->{_visit} = $visit;
+        }
+    }
 
     if ( _has_value( $specimen->{specimen_date} ) ) {
         $biosample->{collectionDate} = $specimen->{specimen_date};

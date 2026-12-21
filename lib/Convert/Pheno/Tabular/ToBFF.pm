@@ -138,7 +138,7 @@ sub _map_individual {
     _map_info( $individual, $individual_mapping->{info}, $ctx );
     _map_procedures( $individual, $individual_mapping->{interventionsOrProcedures}, $ctx );
     _map_scalar_value( $individual, 'karyotypicSex', $individual_mapping->{karyotypicSex}, $ctx );
-    _map_measures( $individual, $individual_mapping->{measures}, $ctx );
+    _map_measurements( $individual, $individual_mapping->{measurements}, $ctx );
     _map_phenotypic_features( $individual, $individual_mapping->{phenotypicFeatures}, $ctx );
     _map_scalar_term( $individual, 'sex', $individual_mapping->{sex}, $ctx );
     _map_treatments( $individual, $individual_mapping->{treatments}, $ctx );
@@ -389,12 +389,12 @@ sub _map_procedures {
     return 1;
 }
 
-sub _map_measures {
+sub _map_measurements {
     my ( $individual, $rules, $ctx ) = @_;
     for my $rule ( @{ $rules || [] } ) {
-        for my $item_ctx ( @{ _matching_contexts( $rule->{source}, $ctx, 'measures' ) } ) {
+        for my $item_ctx ( @{ _matching_contexts( $rule->{source}, $ctx, 'measurements' ) } ) {
             my $measure = _map_measure_rule( $rule, $item_ctx );
-            _append_event( $individual, 'measures', $measure, $item_ctx );
+            _append_event( $individual, 'measurements', $measure, $item_ctx );
         }
     }
     return 1;
@@ -402,7 +402,7 @@ sub _map_measures {
 
 sub _map_measure_rule {
     my ( $rule, $ctx, $path ) = @_;
-    $path //= 'measures';
+    $path //= 'measurements';
     return unless _source_matches( $rule->{source}, $ctx->{record} );
     my $embedded = $path eq 'info.phenopacket.biosamples.measurements';
     my $value_path = $embedded ? "$path.value" : "$path.measurementValue";
@@ -632,7 +632,7 @@ sub _map_biosamples {
     my $report = !$augment && $audit;
     my $target_entity = $augment ? undef : 'biosamples';
     my $sample_path = $audit ? $audit->sample_target : 'biosamples';
-    my $measures = "$sample_path.measurements";
+    my $measurements = "$sample_path.measurements";
 
     for my $rule ( @{ $config->{mappings} || [] } ) {
         for my $item_ctx ( @{ _matching_contexts( $rule->{source}, $ctx, $target_entity ) } ) {
@@ -691,11 +691,11 @@ sub _map_biosamples {
 
             for my $measure_rule ( @{ $target->{measurements} || [] } ) {
                 for my $measure_ctx (
-                    @{ _matching_contexts( $measure_rule->{source}, $item_ctx, $measures ) }
+                    @{ _matching_contexts( $measure_rule->{source}, $item_ctx, $measurements ) }
                   )
                 {
-                    my $measure = _map_measure_rule( $measure_rule, $measure_ctx, $measures );
-                    _append_event( $biosample, 'measurements', $measure, $measure_ctx, $measures );
+                    my $measure = _map_measure_rule( $measure_rule, $measure_ctx, $measurements );
+                    _append_event( $biosample, 'measurements', $measure, $measure_ctx, $measurements );
                 }
             }
 

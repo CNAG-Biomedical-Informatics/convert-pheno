@@ -1,15 +1,8 @@
 # Regression Fixtures and Runnable Examples
 
-The directories under `t/` serve two purposes: they are the inputs and expected
-outputs used by the automated tests, and they are small examples that can be run
-from a source checkout. The test suite compares generated data structurally, so
-formatting differences alone do not require reference-file changes.
-
-Fixtures are regression contracts, not curated semantic showcase datasets.
-Baseline outputs intentionally exercise safe source-derived fallbacks when the
-input supplies no authoritative identifier and no optional terminology mapping
-is requested. CDISC fixtures provide separate terminology-enriched references
-so both behaviors remain visible and tested.
+The [fixtures](fixtures/) are runnable examples and test data. Choose a source
+format, then look in `in/` for the data and `out/` for the expected results
+by target format and version. Some tests deliberately leave terms unmapped.
 
 ## Start with Three Core Routes
 
@@ -20,57 +13,59 @@ PXF to BFF:
 
 ```bash
 bin/convert-pheno \
-  -ipxf t/pxf2bff/in/pxf.json \
+  -ipxf t/fixtures/pxf/2.0.0/in/pxf.json \
   -obff individuals.json \
   --test -O
 ```
 
-Reference output: [`t/pxf2bff/out/individuals.json`](pxf2bff/out/individuals.json)
+Reference output: [Beacon 2.3.0 individuals](fixtures/pxf/2.0.0/out/bff/2.3.0/individuals.json)
 
 BFF to PXF:
 
 ```bash
 bin/convert-pheno \
-  -ibff t/bff2pxf/in/individuals.json \
+  -ibff t/fixtures/bff/2.3.0/in/individuals.json \
   -opxf pxf.json \
   --test -O
 ```
 
-Reference output: [`t/bff2pxf/out/pxf.json`](bff2pxf/out/pxf.json)
+Reference output: [Phenopackets 2.0.0](fixtures/bff/2.3.0/out/pxf/2.0.0/pxf.json)
 
 OMOP CSV tables to BFF:
 
 ```bash
 bin/convert-pheno \
   -iomop \
-  t/omop2bff/in/PERSON.csv \
-  t/omop2bff/in/CONCEPT.csv \
-  t/omop2bff/in/DRUG_EXPOSURE.csv \
+  t/fixtures/omop/5.4/in/PERSON.csv \
+  t/fixtures/omop/5.4/in/CONCEPT.csv \
+  t/fixtures/omop/5.4/in/DRUG_EXPOSURE.csv \
   -obff individuals-omop.json \
   --test -O
 ```
 
-Reference output: [`t/omop2bff/out/individuals_csv.json`](omop2bff/out/individuals_csv.json)
+Reference output: [Beacon 2.3.0 individuals](fixtures/omop/5.4/out/bff/2.3.0/individuals_csv.json)
 
 ## Fixture Index
 
-| Input format | Input directory | Reference output directories |
-| --- | --- | --- |
-| BFF | [`bff2pxf/in`](bff2pxf/in) | `bff2pxf/out`, `bff2omop/out`, `bff2csv/out`, `bff2jsonf/out` |
-| cBioPortal clinical study | [`cbioportal2bff/in`](cbioportal2bff/in) | Semantic assertions in [`37-cbioportal.t`](37-cbioportal.t) |
-| PXF | [`pxf2bff/in`](pxf2bff/in) | `pxf2bff/out`, `pxf2csv/out`, `pxf2jsonf/out` |
-| OMOP-CDM | [`omop2bff/in`](omop2bff/in) | `omop2bff/out`, `omop2pxf/out` |
-| CSV | [`csv2bff/in`](csv2bff/in) | `csv2bff/out`, `csv2pxf/out`, `csv2omop/out` |
-| REDCap | [`redcap2bff/in`](redcap2bff/in) | `redcap2bff/out`, `redcap2pxf/out` |
-| CDISC-ODM | [`cdiscodm2bff/in`](cdiscodm2bff/in) | `cdiscodm2bff/out`, `cdiscodm2pxf/out` |
-| CDISC Dataset-JSON | [`datasetjson2bff/in`](datasetjson2bff/in) | `datasetjson2bff/out`, `datasetjson2pxf/out`, `datasetjson2omop/out` |
-| CDISC Dataset-XML | [`datasetxml2bff/in`](datasetxml2bff/in) | `datasetxml2bff/out`; PXF and OMOP behavior in `38-datasetxml.t` |
-| FHIR R4 Bundle | [`fhir2bff/in`](fhir2bff/in) | `fhir2bff/out`, `fhir2pxf/out`, `fhir2omop/out` |
-| openEHR canonical JSON | [`openehr2bff/in`](openehr2bff/in) | `openehr2bff/out`, `openehr2pxf/out` |
+| Input files | Expected outputs or tests |
+| --- | --- |
+| [Beacon 2.0.0](fixtures/bff/2.0.0/in/) | [PXF, OMOP, CSV, folded JSON](fixtures/bff/2.0.0/out/) |
+| [Beacon 2.3.0](fixtures/bff/2.3.0/in/) | [PXF](fixtures/bff/2.3.0/out/), [OMOP comparison](67-beacon-versions.t) |
+| [cBioPortal](fixtures/cbioportal/in/) | [Clinical study tests](37-cbioportal.t) |
+| [CDISC Dataset-JSON 1.1](fixtures/dataset-json/1.1/in/) | [BFF, PXF, OMOP](fixtures/dataset-json/1.1/out/) |
+| [CDISC Dataset-XML 1.0](fixtures/dataset-xml/1.0/in/) | [BFF](fixtures/dataset-xml/1.0/out/), [PXF and OMOP tests](38-datasetxml.t) |
+| [CDISC-ODM 1.3](fixtures/cdisc-odm/1.3/in/), [2.0](fixtures/cdisc-odm/2.0/in/) | [BFF and PXF from ODM 1.3](fixtures/cdisc-odm/1.3/out/), [tests for both versions](36-cdisc-odm.t) |
+| [CSV](fixtures/csv/in/) | [BFF, PXF, OMOP](fixtures/csv/out/) |
+| [FHIR R4](fixtures/fhir/r4/in/) | [BFF, PXF, OMOP](fixtures/fhir/r4/out/) |
+| [i2b2](fixtures/i2b2/in/) | [BFF](fixtures/i2b2/out/) |
+| [OMOP CDM 5.4](fixtures/omop/5.4/in/) | [BFF, PXF](fixtures/omop/5.4/out/) |
+| [openEHR](fixtures/openehr/in/) | [BFF, PXF](fixtures/openehr/out/) |
+| [PCORnet 7.0](fixtures/pcornet/7.0/in/) | [BFF](fixtures/pcornet/7.0/out/) |
+| [Phenopackets 2.0.0](fixtures/pxf/2.0.0/in/) | [BFF, CSV, folded JSON](fixtures/pxf/2.0.0/out/) |
+| [REDCap](fixtures/redcap/in/) | [BFF, PXF](fixtures/redcap/out/) |
+| [Sentinel](fixtures/sentinel/in/) | [BFF](fixtures/sentinel/out/) |
 
-Some output routes intentionally reuse the canonical input from another fixture
-directory. The exact commands maintained by the test suite are in
-[`t/19-cli-regression.t`](19-cli-regression.t).
+See [the CLI regression tests](19-cli-regression.t) for the exact commands.
 
 ## Run the Suite
 
@@ -91,5 +86,5 @@ prove -j4 -lr t
 ```
 
 Generated files are written to temporary directories by the tests. Do not
-replace files under `t/*/out/` unless a deliberate conversion change has been
+replace files under `t/fixtures/**/out/` unless a deliberate conversion change has been
 reviewed and the expected structure has changed.

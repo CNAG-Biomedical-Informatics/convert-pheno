@@ -26,7 +26,7 @@
       "required": ["model", "schemaVersion"],
       "properties": {
         "model": { "enum": ["beacon", "omop"] },
-        "schemaVersion": { "enum": ["2.0.0", "5.4"] }
+        "schemaVersion": { "enum": ["2.0.0", "2.3.0", "5.4", "5.5"] }
       }
     },
     "project": {
@@ -90,7 +90,7 @@
       "then": {
         "required": ["terminology"],
         "properties": {
-          "target": { "properties": { "model": { "const": "omop" }, "schemaVersion": { "const": "5.4" } } },
+          "target": { "properties": { "model": { "const": "omop" }, "schemaVersion": { "enum": ["5.4", "5.5"] } } },
           "defaults": false,
           "records": false,
           "beacon": false,
@@ -99,7 +99,7 @@
       },
       "else": {
         "properties": {
-          "target": { "properties": { "model": { "const": "beacon" }, "schemaVersion": { "const": "2.0.0" } } },
+          "target": { "properties": { "model": { "const": "beacon" }, "schemaVersion": { "enum": ["2.0.0", "2.3.0"] } } },
           "terminology": {
             "propertyNames": { "pattern": "^[A-Z][A-Z0-9]{0,7}\\.[A-Z][A-Z0-9_]{0,31}$" },
             "additionalProperties": { "$ref": "#/$defs/termTarget" }
@@ -164,7 +164,7 @@
     "omopTerminology": {
       "type": "object",
       "propertyNames": {
-        "enum": ["sex", "ethnicity", "diseases.diseaseCode", "exposures.exposureCode", "exposures.unit", "phenotypicFeatures.featureType", "phenotypicFeatures.unit", "interventionsOrProcedures.procedureCode", "measures.assayCode", "measures.measurementValue", "measures.measurementValue.quantity.unit", "treatments.treatmentCode", "treatments.routeOfAdministration"]
+        "enum": ["sex", "ethnicity", "diseases.diseaseCode", "exposures.exposureCode", "exposures.unit", "phenotypicFeatures.featureType", "phenotypicFeatures.unit", "interventionsOrProcedures.procedureCode", "measurements.assayCode", "measurements.measurementValue", "measurements.measurementValue.quantity.unit", "measures.assayCode", "measures.measurementValue", "measures.measurementValue.quantity.unit", "treatments.treatmentCode", "treatments.routeOfAdministration"]
       },
       "additionalProperties": {
         "type": "object",
@@ -641,6 +641,7 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["id", "sex"],
+      "not": { "required": ["measurements", "measures"] },
       "properties": {
         "id": { "$ref": "#/$defs/idMapping" },
         "sex": { "$ref": "#/$defs/scalarTermMapping" },
@@ -652,6 +653,7 @@
         "exposures": { "$ref": "#/$defs/exposureCollection" },
         "interventionsOrProcedures": { "$ref": "#/$defs/procedureCollection" },
         "measures": { "$ref": "#/$defs/measureCollection" },
+        "measurements": { "$ref": "#/$defs/measureCollection" },
         "phenotypicFeatures": { "$ref": "#/$defs/phenotypicFeatureCollection" },
         "treatments": { "$ref": "#/$defs/treatmentCollection" }
       }

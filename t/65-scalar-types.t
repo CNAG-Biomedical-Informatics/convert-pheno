@@ -52,10 +52,10 @@ subtest 'in-memory measurements retain their source type' => sub {
         my $converter = build_convert(
             method => 'omop2bff', in_textfile => 0, data => $data, collect_report => $report,
         );
-        my $measures = $converter->omop2bff->[0]{measures};
-        is( encode_json( [ map { $_->{measurementValue}{quantity}{value} } @$measures ] ),
+        my $measurements = $converter->omop2bff->[0]{measurements};
+        is( encode_json( [ map { $_->{measurementValue}{value} } @$measurements ] ),
             '[4,0,1.5]', "numeric BFF quantities, report=$report" );
-        is( encode_json( [ map { $_->{_info}{MEASUREMENT}{OMOP_columns}{value_as_number} } @$measures ] ),
+        is( encode_json( [ map { $_->{_info}{MEASUREMENT}{OMOP_columns}{value_as_number} } @$measurements ] ),
             '[4,"0","1.50"]', "unchanged source values, report=$report" );
         is( encode_json( [ map { $_->{value_as_number} } @{$data->{MEASUREMENT}} ] ),
             '[4,"0","1.50"]', "unchanged caller data, report=$report" );
@@ -68,7 +68,7 @@ subtest 'REDCap ODM identifiers and tabular quantities' => sub {
         groups => [ { items => [ { itemOID => 'patient', value => '000123' } ] } ],
     } );
     is( $record->value('patient'), '000123', 'ODM keeps raw REDCap identifiers' );
-    my $base = 't/csv2bff/in';
+    my $base = 't/fixtures/csv/in';
     my ( $header, $row ) = @{ csv( in => "$base/csv_data.csv" ) };
     my $file = "$dir/values.csv";
     my $convert = sub {
@@ -78,9 +78,9 @@ subtest 'REDCap ODM identifiers and tabular quantities' => sub {
     };
     @{$row}[ 2, 9, 14 ] = ( '0002', '0,25', '0,50' );
     my $person = $convert->();
-    my $measure = $person->{measures}[0];
+    my $measure = $person->{measurements}[0];
     is( $measure->{_visit}{id}, '0002', 'source visit ID is opaque' );
-    is( encode_json( [ $measure->{measurementValue}{quantity}{value},
+    is( encode_json( [ $measure->{measurementValue}{value},
         $person->{treatments}[0]{doseIntervals}[0]{quantity}{value} ] ), '[0.25,0.5]',
         'decimal comma works for measurements and doses' );
     for my $invalid (qw(NaN Inf 1e999)) {
@@ -143,7 +143,7 @@ subtest 'one summary per run even without a conversion report' => sub {
         like( shift @warnings, qr/person_id values assigned: 2\b/, 'counts distinct assignments' );
     }
     my $numeric = build_convert(
-        method => 'bff2omop', in_file => 't/bff2omop/in/individuals.json',
+        method => 'bff2omop', in_file => 't/fixtures/bff/2.0.0/in/roundtrip/individuals.json',
         ohdsi_db => 1, path_to_ohdsi_db => test_ohdsi_db_dir(),
     );
     $numeric->bff2omop;

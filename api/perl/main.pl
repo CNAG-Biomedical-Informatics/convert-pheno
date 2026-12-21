@@ -63,27 +63,27 @@ hook before_dispatch => sub {
       unless secure_compare($c->req->headers->authorization || '', "Bearer $token");
 };
 
-my $TEST_DIR = catdir( $API_DIR, '..', '..', 't' );
+my $FIXTURES = catdir( $API_DIR, '..', '..', 't', 'fixtures' );
 my %EXAMPLE_FIXTURE = (
     beacon => {
-        file     => catfile( $API_DIR, '..', '..', 't', 'bff2pxf', 'in', 'individuals.json' ),
+        file     => catfile( $FIXTURES, 'bff', '2.3.0', 'in', 'individuals.json' ),
         filename => 'beacon-individuals-example.json',
     },
     pxf => {
-        file     => catfile( $API_DIR, '..', '..', 't', 'pxf2bff', 'in', 'pxf.json' ),
+        file     => catfile( $FIXTURES, 'pxf', '2.0.0', 'in', 'pxf.json' ),
         filename => 'phenopacket-example.json',
     },
     fhir => {
-        file     => catfile( $API_DIR, '..', '..', 't', 'fhir2bff', 'in', 'patient-bundle.json' ),
+        file     => catfile( $FIXTURES, 'fhir', 'r4', 'in', 'patient-bundle.json' ),
         filename => 'fhir-bundle-example.json',
     },
     openehr => {
-        compositions => [ map { catfile( $TEST_DIR, 'openehr2bff', 'in', "$_.json" ) }
+        compositions => [ map { catfile( $FIXTURES, 'openehr', 'in', "$_.json" ) }
             qw(gecco_personendaten ips_canonical laboratory_report compo_corona) ],
         filename => 'openehr-patient-example.json',
     },
     omop => {
-        file     => catfile( $API_DIR, '..', '..', 't', 'fixtures', 'http-omop-request.json' ),
+        file     => catfile( $FIXTURES, 'http-omop-request.json' ),
         filename => 'omop-tables-example.json',
         unwrap   => 1,
     },
@@ -92,52 +92,52 @@ my %EXAMPLE_FIXTURE = (
 my %EXAMPLE_FILE_FIXTURE = (
     cbioportal => {
         files => [
-            { role => 'source', directory => catdir( $TEST_DIR, 'cbioportal2bff', 'in', 'acyc_mgh_2016' ), filename => 'acyc_mgh_2016.zip' },
-            { role => 'mapping', file => catfile( $TEST_DIR, 'cbioportal2bff', 'in', 'cbioportal_mapping.yaml' ) },
+            { role => 'source', directory => catdir( $FIXTURES, 'cbioportal', 'in', 'acyc_mgh_2016' ), filename => 'acyc_mgh_2016.zip' },
+            { role => 'mapping', file => catfile( $FIXTURES, 'cbioportal', 'in', 'cbioportal_mapping.yaml' ) },
         ],
     },
     'cdisc-odm' => {
         files => [
-            { role => 'source', file => catfile( $TEST_DIR, 'cdiscodm2bff', 'in', 'cdisc_odm_data.xml' ) },
-            { role => 'dictionary', file => catfile( $TEST_DIR, 'redcap2bff', 'in', 'redcap_dictionary.csv' ) },
-            { role => 'mapping', file => catfile( $TEST_DIR, 'redcap2bff', 'in', 'redcap_mapping.yaml' ) },
+            { role => 'source', file => catfile( $FIXTURES, 'cdisc-odm', '1.3', 'in', 'cdisc_odm_data.xml' ) },
+            { role => 'dictionary', file => catfile( $FIXTURES, 'redcap', 'in', 'redcap_dictionary.csv' ) },
+            { role => 'mapping', file => catfile( $FIXTURES, 'redcap', 'in', 'redcap_mapping.yaml' ) },
         ],
     },
     csv => {
         options => { separator => ',' },
         files => [
-            { role => 'source', file => catfile( $TEST_DIR, 'csv2bff', 'in', 'csv_data.csv' ) },
-            { role => 'mapping', file => catfile( $TEST_DIR, 'csv2bff', 'in', 'csv_mapping.yaml' ) },
+            { role => 'source', file => catfile( $FIXTURES, 'csv', 'in', 'csv_data.csv' ) },
+            { role => 'mapping', file => catfile( $FIXTURES, 'csv', 'in', 'csv_mapping.yaml' ) },
         ],
     },
     fhir => {
         json_default => 1,
         files => [
-            { role => 'source', file => catfile( $TEST_DIR, 'fhir2bff', 'in', 'patient-bundle.json' ) },
+            { role => 'source', file => $EXAMPLE_FIXTURE{fhir}{file} },
         ],
     },
     'dataset-json' => {
         files => [
             ( map { +{ role => 'source', file => $_ } }
-                sort glob catfile( $TEST_DIR, 'datasetjson2bff', 'in', '*.json' ) ),
-            { role => 'mapping', file => catfile( $TEST_DIR, 'datasetjson2bff', 'in', 'sdtm_terminology.yaml' ) },
+                sort glob catfile( $FIXTURES, 'dataset-json', '1.1', 'in', '*.json' ) ),
+            { role => 'mapping', file => catfile( $FIXTURES, 'dataset-json', '1.1', 'in', 'sdtm_terminology.yaml' ) },
         ],
     },
     'dataset-xml' => {
         files => [
-            ( map { +{ role => 'source', file => catfile( $TEST_DIR, 'datasetxml2bff', 'in', "$_.xml" ) } }
+            ( map { +{ role => 'source', file => catfile( $FIXTURES, 'dataset-xml', '1.0', 'in', "$_.xml" ) } }
                 qw(dm mh lb ts) ),
-            { role => 'define', file => catfile( $TEST_DIR, 'datasetxml2bff', 'in', 'define.xml' ) },
+            { role => 'define', file => catfile( $FIXTURES, 'dataset-xml', '1.0', 'in', 'define.xml' ) },
         ],
     },
     i2b2 => {
         files => [
-            { role => 'source', directory => catdir( $TEST_DIR, 'i2b22bff', 'in' ), filename => 'i2b2-tables.zip' },
+            { role => 'source', directory => catdir( $FIXTURES, 'i2b2', 'in' ), filename => 'i2b2-tables.zip' },
         ],
     },
     omop => {
         options => { separator => ';' },
-        files => [ map { +{ role => 'source', file => catfile( $TEST_DIR, 'omop2bff', 'in', $_ ) } }
+        files => [ map { +{ role => 'source', file => catfile( $FIXTURES, 'omop', '5.4', 'in', $_ ) } }
             qw(CONCEPT.csv DRUG_EXPOSURE.csv PERSON.csv SPECIMEN.csv) ],
     },
     openehr => {
@@ -149,24 +149,24 @@ my %EXAMPLE_FILE_FIXTURE = (
     pxf => {
         json_default => 1,
         files => [
-            { role => 'source', file => catfile( $TEST_DIR, 'pxf2bff', 'in', 'pxf.json' ) },
+            { role => 'source', file => $EXAMPLE_FIXTURE{pxf}{file} },
         ],
     },
     redcap => {
         files => [
-            { role => 'source', file => catfile( $TEST_DIR, 'redcap2bff', 'in', 'redcap_data.csv' ) },
-            { role => 'dictionary', file => catfile( $TEST_DIR, 'redcap2bff', 'in', 'redcap_dictionary.csv' ) },
-            { role => 'mapping', file => catfile( $TEST_DIR, 'redcap2bff', 'in', 'redcap_mapping.yaml' ) },
+            { role => 'source', file => catfile( $FIXTURES, 'redcap', 'in', 'redcap_data.csv' ) },
+            { role => 'dictionary', file => catfile( $FIXTURES, 'redcap', 'in', 'redcap_dictionary.csv' ) },
+            { role => 'mapping', file => catfile( $FIXTURES, 'redcap', 'in', 'redcap_mapping.yaml' ) },
         ],
     },
     pcornet => {
         files => [
-            { role => 'source', directory => catdir( $TEST_DIR, 'pcornet2bff', 'in' ), filename => 'pcornet-tables.zip' },
+            { role => 'source', directory => catdir( $FIXTURES, 'pcornet', '7.0', 'in' ), filename => 'pcornet-tables.zip' },
         ],
     },
     sentinel => {
         files => [
-            { role => 'source', directory => catdir( $TEST_DIR, 'sentinel2bff', 'in' ), filename => 'sentinel-tables.zip' },
+            { role => 'source', directory => catdir( $FIXTURES, 'sentinel', 'in' ), filename => 'sentinel-tables.zip' },
         ],
     },
 );

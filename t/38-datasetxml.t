@@ -12,7 +12,7 @@ use Convert::Pheno;
 use Convert::Pheno::Source qw(source_adapter);
 use Test::ConvertPheno qw(slurp_file temp_output_file test_ohdsi_db_dir);
 
-my $fixture_dir = 't/datasetxml2bff/in';
+my $fixture_dir = 't/fixtures/dataset-xml/1.0/in';
 my $define_file = "$fixture_dir/define.xml";
 my @dataset_files = map { "$fixture_dir/$_.xml" } qw(dm mh lb ts);
 
@@ -97,8 +97,8 @@ sub build_datasetxml_converter {
         data => { define => path($define_file)->slurp_utf8,
                   datasets => [path("$fixture_dir/dm.xml")->slurp_utf8, $lb] },
     })->datasetxml2bff;
-    my $quantity = $people->[0]{measures}[0]{measurementValue}{quantity};
-    is_deeply( $quantity->{referenceRange}, {high => 56, unit => $quantity->{unit}},
+    my $quantity = $people->[0]{measurements}[0]{measurementValue};
+    is_deeply( $quantity->{_referenceRange}, {high => 56, unit => $quantity->{unit}},
         'Dataset-XML keeps an upper limit without inventing a lower limit' );
 }
 
@@ -111,7 +111,7 @@ sub build_datasetxml_converter {
         'Dataset-XML reuses the SDTM disease mapping'
     );
     is(
-        $individuals->[0]{measures}[0]{measurementValue}{quantity}{value},
+        $individuals->[0]{measurements}[0]{measurementValue}{value},
         42,
         'Dataset-XML reuses the SDTM numeric measurement mapping'
     );

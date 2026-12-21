@@ -12,7 +12,7 @@ use Convert::Pheno::HTTP::Jobs;
 my $root = tempdir(CLEANUP => 1);
 my $jobs = Convert::Pheno::HTTP::Jobs->new(root => $root, worker => abs_path('t/lib/queue-blocking-worker.pl'));
 END { $jobs->shutdown if $jobs }
-my $source = $jobs->register_file('t/pxf2bff/in/pxf.json');
+my $source = $jobs->register_file('t/fixtures/pxf/2.0.0/in/pxf.json');
 sub enqueue {
     return $jobs->submit({ conversion => 'pxf2bff', input => {files => {source => [$source->{id}]}},
         output => {entities => ['individuals']}, options => {} });

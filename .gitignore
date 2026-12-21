@@ -1,5 +1,6 @@
 *.sh
 *.txt
+!/t/fixtures/cbioportal/in/acyc_mgh_2016/**/*.txt
 *.bck
 *.old
 *.swp

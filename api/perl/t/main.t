@@ -94,7 +94,7 @@ sub complete_job {
     return ($id, $job);
 }
 
-my $pxf = decode_json(path("$Bin/../../../t/pxf2bff/in/pxf.json")->slurp_raw);
+my $pxf = decode_json(path("$Bin/../../../t/fixtures/pxf/2.0.0/in/pxf.json")->slurp_raw);
 my ($id, $job) = complete_job({
     conversion => 'pxf2bff', input => {data => $pxf},
     output => {entities => ['individuals', 'biosamples']}, options => {test => true},
@@ -129,14 +129,14 @@ subtest 'Desktop OMOP example converts all four Beacon entities' => sub {
         my $fixture = $entity eq 'individuals' ? 'individuals_csv.json' : 'biosamples.json';
         $t->get_ok("/api/jobs/$id/outputs/$entity/download" => $auth)->status_is(200);
         is_deeply(decode_json($t->tx->res->body),
-            decode_json(path("$Bin/../../../t/omop2bff/out/$fixture")->slurp_raw),
+            decode_json(path("$Bin/../../../t/fixtures/omop/5.4/out/bff/2.3.0/$fixture")->slurp_raw),
             "uploaded OMOP tables reproduce the $entity regression fixture");
     }
 };
 
 $t->post_ok('/api/inputs' => $auth => form => {
-    source => {file => "$Bin/../../../t/csv2bff/in/csv_data.csv"},
-    mapping => {file => "$Bin/../../../t/csv2bff/in/csv_mapping.yaml"},
+    source => {file => "$Bin/../../../t/fixtures/csv/in/csv_data.csv"},
+    mapping => {file => "$Bin/../../../t/fixtures/csv/in/csv_mapping.yaml"},
 })->status_is(201);
 my %handles = map {$_->{filename} => $_->{id}} @{$t->tx->res->json->{data}};
 my ($source) = map {$handles{$_}} grep {/csv_data\.csv\z/} keys %handles;
@@ -145,7 +145,7 @@ ok($source && $mapping, 'uploads return handles for both input roles');
 subtest 'test a draft with uploaded source data only' => sub {
     my $url = '/api/mappings/preview';
     my $draft = {profile=>'csv', source=>$source, options=>{separator=>','},
-        text=>path("$Bin/../../../t/csv2bff/in/csv_mapping.yaml")->slurp_utf8};
+        text=>path("$Bin/../../../t/fixtures/csv/in/csv_mapping.yaml")->slurp_utf8};
     $t->post_ok($url => json => $draft)->status_is(401);
     $t->post_ok($url => $auth => json => {%$draft, source=>'/tmp/table.csv'})->status_is(422);
     $t->post_ok($url => $auth => json => {%$draft, destination=>'ignored'})->status_is(422);

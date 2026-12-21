@@ -9,8 +9,8 @@ use Test::ConvertPheno qw(build_convert read_first_json_object);
 
 my $has_jsonld = eval { require JSONLD; 1 } ? 1 : 0;
 
-my $bff = read_first_json_object('t/bff2pxf/in/individuals.json');
-my $pxf = read_first_json_object('t/pxf2bff/in/pxf.json');
+my $bff = read_first_json_object('t/fixtures/bff/2.0.0/in/individuals.json');
+my $pxf = read_first_json_object('t/fixtures/pxf/2.0.0/in/pxf.json');
 
 for my $case (
     {

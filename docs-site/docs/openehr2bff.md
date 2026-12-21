@@ -60,15 +60,15 @@ Uncoded `DV_TEXT` terms are emitted with synthetic `openEHR:` ids so Beacon onto
 | `openEHR-EHR-EVALUATION.problem_diagnosis.v1 / ELEMENT["Problem/Diagnosis name"]` | `diseases.diseaseCode` | `DV_CODED_TEXT` keeps its external CURIE; `DV_TEXT` gets a synthetic `openEHR:` id |
 | source evaluation node | `diseases._info.openEHR` | Exact source node is preserved for provenance |
 
-### measures
+### measurements {#measures}
 | Source field | Target field | Notes |
 | --- | --- | --- |
-| `openEHR-EHR-OBSERVATION.lab_test-result.v1` or `openEHR-EHR-OBSERVATION.laboratory_test_result.v1` / `ELEMENT["Test result name"|"Test name"|"Analyte name"]` | `measures.assayCode` | `DV_CODED_TEXT` keeps its external CURIE; `DV_TEXT` gets a synthetic `openEHR:` id |
-| same laboratory observation / `ELEMENT["Result value"]` | `measures.measurementValue.quantity` | Quantity value and unit are preserved |
-| Laboratory or temperature observation / first available datetime | `measures.timeObserved.timestamp` | Convert-Pheno preserves the source timestamp in this extension. Phenopackets keeps timestamps with an offset. Without a time zone, it uses the date at midnight UTC as a placeholder. |
-| `openEHR-EHR-OBSERVATION.body_temperature.v2 / ELEMENT["Temperatur"]` | `measures.measurementValue.quantity` | Mapped as a first-class measurement |
-| `openEHR-EHR-OBSERVATION.body_temperature.v2 / node name` | `measures.assayCode` | Uncoded node names become synthetic `openEHR:` ids |
-| measurement source node | `measures._info.openEHR` | Exact source node is preserved for provenance |
+| `openEHR-EHR-OBSERVATION.lab_test-result.v1` or `openEHR-EHR-OBSERVATION.laboratory_test_result.v1` / `ELEMENT["Test result name"|"Test name"|"Analyte name"]` | `measurements.assayCode` | `DV_CODED_TEXT` keeps its external CURIE; `DV_TEXT` gets a synthetic `openEHR:` id |
+| same laboratory observation / `ELEMENT["Result value"]` | `measurements.measurementValue` | Quantity value and unit are preserved |
+| Laboratory or temperature observation / first available datetime | `measurements.timeObserved.timestamp` | Convert-Pheno preserves the source timestamp in this extension. Phenopackets keeps timestamps with an offset. Without a time zone, it uses the date at midnight UTC as a placeholder. |
+| `openEHR-EHR-OBSERVATION.body_temperature.v2 / ELEMENT["Temperatur"]` | `measurements.measurementValue` | Mapped as a first-class measurement |
+| `openEHR-EHR-OBSERVATION.body_temperature.v2 / node name` | `measurements.assayCode` | Uncoded node names become synthetic `openEHR:` ids |
+| measurement source node | `measurements._info.openEHR` | Exact source node is preserved for provenance |
 | observation without a usable quantity | none | Skipped |
 
 ### phenotypicFeatures

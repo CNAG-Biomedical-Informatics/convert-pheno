@@ -80,26 +80,26 @@ payloads.
 ### karyotypicSex
 NA
 
-### measures
+### measurements {#measures}
 | Source field | Target field | Notes |
 | --- | --- | --- |
-| `MEASUREMENT.measurement_concept_id` | `measures.assayCode` | Mapped through OHDSI concepts |
-| `MEASUREMENT.measurement_date` | `measures.date` | Direct |
-| `MEASUREMENT.value_as_concept_id` | `measures.measurementValue` | Used for ontology-valued measurements |
-| `MEASUREMENT.value_as_number` | `measures.measurementValue.quantity.value` | Used for numeric measurements |
-| `MEASUREMENT.unit_concept_id` | `measures.measurementValue.quantity.unit` | Defaulted when absent |
-| `MEASUREMENT.operator_concept_id` + numeric value + unit | `measures.measurementValue.quantity.referenceRange` | Derived range payload |
-| `MEASUREMENT.measurement_date` + `PERSON.birth_datetime` | `measures.observationMoment` | Derived age |
-| `MEASUREMENT.measurement_date` + `PERSON.birth_datetime` | `measures.procedure.ageAtProcedure` | Mirrors `observationMoment` |
-| `MEASUREMENT.measurement_date` | `measures.procedure.dateOfProcedure` | Direct |
-| `MEASUREMENT.measurement_type_concept_id` | `measures.procedure.procedureCode` | Mapped through OHDSI concepts |
-| `DEFAULT` | `measures.procedure.bodySite` | Added for Beacon completeness |
-| `MEASUREMENT.*` | `measures._info.MEASUREMENT.OMOP_columns` | Provenance payload |
-| `VISIT_OCCURRENCE` context | `measures._visit` | Added when visit context is available |
-| missing `MEASUREMENT.unit_concept_id` | `measures.measurementValue.quantity.unit` | Defaults to `NCIT:C126101` / `Not Available` |
-| `MEASUREMENT.value_as_number = \N` and no `value_as_concept_id` | `measures.measurementValue.quantity` | Defaults to quantity `-1` with `Not Available` unit and `-1/-1` reference range |
+| `MEASUREMENT.measurement_concept_id` | `measurements.assayCode` | Mapped through OHDSI concepts |
+| `MEASUREMENT.measurement_date` | `measurements.date` | Direct |
+| `MEASUREMENT.value_as_concept_id` | `measurements.measurementValue` | Used for ontology-valued measurements |
+| `MEASUREMENT.value_as_number` | `measurements.measurementValue.value` | Used for numeric measurements |
+| `MEASUREMENT.unit_concept_id` | `measurements.measurementValue.unit` | Defaulted when absent |
+| `MEASUREMENT.operator_concept_id` + numeric value + unit | `measurements.measurementValue.referenceRange` | Derived range payload |
+| `MEASUREMENT.measurement_date` + `PERSON.birth_datetime` | `measurements.observationMoment` | Derived age |
+| `MEASUREMENT.measurement_date` + `PERSON.birth_datetime` | `measurements.procedure.ageAtProcedure` | Mirrors `observationMoment` |
+| `MEASUREMENT.measurement_date` | `measurements.procedure.dateOfProcedure` | Direct |
+| `MEASUREMENT.measurement_type_concept_id` | `measurements.procedure.procedureCode` | Mapped through OHDSI concepts |
+| `DEFAULT` | `measurements.procedure.bodySite` | Added for Beacon completeness |
+| `MEASUREMENT.*` | `measurements._info.MEASUREMENT.OMOP_columns` | Provenance payload |
+| `VISIT_OCCURRENCE` context | `measurements._visit` | Added when visit context is available |
+| missing `MEASUREMENT.unit_concept_id` | `measurements.measurementValue.unit` | Defaults to `NCIT:C126101` / `Not Available` |
+| `MEASUREMENT.value_as_number = \N` and no `value_as_concept_id` | `measurements.measurementValue` | Defaults to quantity `-1` with `Not Available` unit and `-1/-1` reference range |
 | missing `MEASUREMENT.measurement_concept_id` | none | The row is skipped rather than emitting a default measure |
-| `DEFAULT` | `measures.procedure.bodySite` | Defaults to `NCIT:C126101` / `Not Available` |
+| `DEFAULT` | `measurements.procedure.bodySite` | Defaults to `NCIT:C126101` / `Not Available` |
 
 ### pedigrees
 NA
@@ -143,9 +143,9 @@ NA
 | `SPECIMEN.specimen_date` | `biosamples.collectionDate` | Direct |
 | `SPECIMEN.specimen_date` + `PERSON.birth_datetime` | `biosamples.collectionMoment` | Derived age |
 | `SPECIMEN.disease_status_concept_id` | `biosamples.histologicalDiagnosis` | Mapped through OHDSI concepts when present |
-| `SPECIMEN.quantity` | `biosamples.measurements.measurementValue.quantity.value` | Emitted as a sample-level measurement when numeric |
-| `SPECIMEN.unit_concept_id` | `biosamples.measurements.measurementValue.quantity.unit` | Mapped through OHDSI concepts when present |
-| `SPECIMEN.unit_source_value` | `biosamples.measurements.measurementValue.quantity.unit.label` | Used as fallback unit label when no unit concept is available |
+| `SPECIMEN.quantity` | `biosamples.measurements.measurementValue.value` | Emitted as a sample-level measurement when numeric |
+| `SPECIMEN.unit_concept_id` | `biosamples.measurements.measurementValue.unit` | Mapped through OHDSI concepts when present |
+| `SPECIMEN.unit_source_value` | `biosamples.measurements.measurementValue.unit.label` | Used as fallback unit label when no unit concept is available |
 | `OMOP:SPECIMEN.quantity` | `biosamples.measurements.assayCode` | Local valid CURIE identifying the OMOP source field; OMOP `SPECIMEN` has no `measurement_concept_id` equivalent |
 | `SPECIMEN.specimen_source_id` / `SPECIMEN.specimen_source_value` | none | Kept only in provenance; not promoted to Beacon schema fields by default |
 | `DEFAULT` | `biosamples.biosampleStatus` | Defaulted for Beacon completeness |

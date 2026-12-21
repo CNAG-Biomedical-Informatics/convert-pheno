@@ -72,7 +72,7 @@ source:
 
 target:
   model: beacon
-  schemaVersion: '2.0.0'
+  schemaVersion: '2.3.0'
 
 project:
   id: csv-bff-recipe
@@ -212,7 +212,7 @@ For an optional [structural check during development](development-validation),
 run `bff-tools validate` on the generated BFF:
 
 ```bash
-bff-tools validate -i output/individuals.json -nc -ne
+bff-tools validate -i output/individuals.json -nc -ne --schema-version 2.3.0
 ```
 
 Review every reported path. With some Beacon v2 schema releases, a disease may
@@ -230,12 +230,12 @@ information needed for the task.
 
 ## Mapping V2 At A Glance
 
-Two independent versions are declared at the top of every mapping:
+The mapping language, output schema and project each have their own version:
 
 | Key | Meaning |
 | --- | --- |
 | `mappingVersion: 2` | Version of the Convert-Pheno mapping language |
-| `target.schemaVersion: '2.0.0'` | Beacon v2 schema version targeted by the mapping |
+| `target.schemaVersion: '2.3.0'` | [Beacon output version](bff#bff-as-output). Use `'2.0.0'` for older consumers. |
 | `project.version` | Version assigned by your project to this mapping |
 
 :::warning[Breaking mapping format]
@@ -256,7 +256,7 @@ source:
 
 target:
   model: beacon
-  schemaVersion: '2.0.0'
+  schemaVersion: '2.3.0'
 
 project:
   id: my_study
@@ -326,8 +326,9 @@ selected in the CLI. This is why Dataset-JSON and Dataset-XML both use `sdtm`,
 while REDCap-origin ODM uses `redcap`.
 
 `target.model` identifies the model described by the mapping rules. It is usually
-`beacon` because CSV, REDCap, and similar inputs are mapped to BFF first, even
-when the requested output is PXF or OMOP. A BFF-to-OMOP terminology mapping uses
+`beacon` because CSV, REDCap, and similar inputs share a BFF-derived target model.
+For PXF or OMOP output, no intermediate Beacon file is written and the Beacon
+version does not change the result. A BFF-to-OMOP terminology mapping uses
 `target.model: omop`.
 :::
 
@@ -353,7 +354,7 @@ terminology decision by the SDTM domain and variable:
 ```yaml
 mappingVersion: 2
 source: { profile: sdtm }
-target: { model: beacon, schemaVersion: '2.0.0' }
+target: { model: beacon, schemaVersion: '2.3.0' }
 project: { id: my_study, version: '1.0' }
 defaults: { ontology: ncit }
 
@@ -383,7 +384,7 @@ entity metadata:
 ```yaml
 mappingVersion: 2
 source: { profile: omop }
-target: { model: beacon, schemaVersion: '2.0.0' }
+target: { model: beacon, schemaVersion: '2.3.0' }
 
 project:
   id: study-123
@@ -573,9 +574,12 @@ continues to reflect the input file. Generic ODM uses the occurrence-aware
 ## Other Beacon Entities
 
 The individual mapping supports scalar demographic terms plus repeated
-`diseases`, `exposures`, `interventionsOrProcedures`, `measures`,
-`phenotypicFeatures`, and `treatments` rules. Target property names follow the
-Beacon v2 camelCase schema.
+`diseases`, `exposures`, `interventionsOrProcedures`, `measurements`,
+`phenotypicFeatures`, and `treatments` rules.
+
+Use `measurements` in new mappings. Older mappings can still use `measures`,
+but don't use both names together. Keep `measurementValue.quantity` in the
+rule. Convert-Pheno writes the [fields for your Beacon version](bff#bff-as-output).
 
 `beacon.biosamples` contains executable mapping rules, not just metadata. A
 biosample is emitted when its source condition matches and an ID is available:

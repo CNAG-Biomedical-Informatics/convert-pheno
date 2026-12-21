@@ -19,10 +19,10 @@ use Convert::Pheno::Source qw(source_adapter);
 use Convert::Pheno::Tabular::ToBFF qw(run_tabular_to_bundle);
 use Test::ConvertPheno qw(cli_script_path load_json_file run_command_capture);
 
-my $mapping_file = 't/cdiscodm2bff/in/generic_mapping.yaml';
+my $mapping_file = 't/fixtures/cdisc-odm/in/generic_mapping.yaml';
 my %fixture = (
-    v1 => 't/cdiscodm2bff/in/generic_odm_v1.xml',
-    v2 => 't/cdiscodm2bff/in/generic_odm_v2.xml',
+    v1 => 't/fixtures/cdisc-odm/1.3/in/generic_odm_v1.xml',
+    v2 => 't/fixtures/cdisc-odm/2.0/in/generic_odm_v2.xml',
 );
 
 {
@@ -142,7 +142,7 @@ for my $version (qw(v1 v2)) {
 throws_ok {
     load_odm_source(
         $fixture{v1},
-        redcap_dictionary => 't/redcap2bff/in/redcap_dictionary.csv',
+        redcap_dictionary => 't/fixtures/redcap/in/redcap_dictionary.csv',
     );
 }
 qr/--redcap-dictionary is only valid for REDCap-origin CDISC-ODM/,
@@ -152,8 +152,8 @@ qr/--redcap-dictionary is only valid for REDCap-origin CDISC-ODM/,
     my $convert = Convert::Pheno->new(
         {
             method       => 'cdiscodm2bff',
-            in_file      => 't/cdiscodm2bff/in/cdisc_odm_data.xml',
-            mapping_file => 't/redcap2bff/in/redcap_mapping.yaml',
+            in_file      => 't/fixtures/cdisc-odm/1.3/in/cdisc_odm_data.xml',
+            mapping_file => 't/fixtures/redcap/in/redcap_mapping.yaml',
             schema_file  => 'share/schema/mapping-v2.json',
         }
     );

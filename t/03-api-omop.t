@@ -20,7 +20,7 @@ sub omop_table_members {
     my ($prefix) = @_;
     return [ map {
         +{
-            file => "t/omop2bff/in/$_.csv",
+            file => "t/fixtures/omop/5.4/in/$_.csv",
             name => defined $prefix ? "$prefix/$_.csv" : "$_.csv",
         }
     } qw(CONCEPT DRUG_EXPOSURE PERSON) ];
@@ -30,16 +30,16 @@ my @snapshot_cases = (
     {
         name     => 'omop2bff',
         method   => 'omop2bff',
-        in_files => ['t/omop2bff/in/omop_cdm_eunomia.sql'],
+        in_files => ['t/fixtures/omop/5.4/in/omop_cdm_eunomia.sql'],
         sep      => ',',
-        out_file => 't/omop2bff/out/individuals.json',
+        out_file => 't/fixtures/omop/5.4/out/bff/2.3.0/individuals.json',
     },
     {
         name     => 'omop2pxf',
         method   => 'omop2pxf',
-        in_files => ['t/omop2bff/in/omop_cdm_eunomia.sql'],
+        in_files => ['t/fixtures/omop/5.4/in/omop_cdm_eunomia.sql'],
         sep      => ',',
-        out_file => 't/omop2pxf/out/pxf.json',
+        out_file => 't/fixtures/omop/5.4/out/pxf/2.0.0/pxf.json',
     },
 );
 
@@ -91,9 +91,9 @@ for my $case (@snapshot_cases) {
 
     my $convert = build_convert(
         in_files => [
-            't/omop2bff/in/CONCEPT.csv',
-            't/omop2bff/in/DRUG_EXPOSURE.csv',
-            't/omop2bff/in/PERSON.csv',
+            't/fixtures/omop/5.4/in/CONCEPT.csv',
+            't/fixtures/omop/5.4/in/DRUG_EXPOSURE.csv',
+            't/fixtures/omop/5.4/in/PERSON.csv',
         ],
         mapping_file     => $mapping_file,
         schema_file      => 'share/schema/mapping-v2.json',
@@ -121,7 +121,7 @@ for my $case (@snapshot_cases) {
     my $directory = tempdir( CLEANUP => 1 );
     for my $table (qw(CONCEPT DRUG_EXPOSURE PERSON)) {
         copy(
-            "t/omop2bff/in/$table.csv",
+            "t/fixtures/omop/5.4/in/$table.csv",
             File::Spec->catfile( $directory, "$table.csv" ),
         ) or die "Cannot prepare OMOP directory fixture: $!";
     }
@@ -136,7 +136,7 @@ for my $case (@snapshot_cases) {
     );
     $convert->omop2bff;
     ok(
-        structured_files_match( 't/omop2bff/out/ohdsi.json', $output ),
+        structured_files_match( 't/fixtures/omop/5.4/out/bff/2.3.0/ohdsi.json', $output ),
         'OMOP directory input preserves existing CSV conversion output',
     );
 }
@@ -156,7 +156,7 @@ for my $case (@snapshot_cases) {
     );
     $convert->omop2bff;
     ok(
-        structured_files_match( 't/omop2bff/out/ohdsi.json', $output ),
+        structured_files_match( 't/fixtures/omop/5.4/out/bff/2.3.0/ohdsi.json', $output ),
         'OMOP ZIP input preserves existing CSV conversion output',
     );
 }
@@ -167,8 +167,8 @@ for my $case (@snapshot_cases) {
     write_zip_from_files(
         $archive,
         [
-            { file => 't/omop2bff/in/PERSON.csv', name => 'a/PERSON.csv' },
-            { file => 't/omop2bff/in/PERSON.csv', name => 'b/PERSON.csv' },
+            { file => 't/fixtures/omop/5.4/in/PERSON.csv', name => 'a/PERSON.csv' },
+            { file => 't/fixtures/omop/5.4/in/PERSON.csv', name => 'b/PERSON.csv' },
         ],
     );
     my $convert = build_convert(
@@ -189,7 +189,7 @@ for my $case (@snapshot_cases) {
     my $archive = File::Spec->catfile( $directory, 'unsafe.zip' );
     write_zip_from_files(
         $archive,
-        [ { file => 't/omop2bff/in/PERSON.csv', name => '../PERSON.csv' } ],
+        [ { file => 't/fixtures/omop/5.4/in/PERSON.csv', name => '../PERSON.csv' } ],
     );
     my $convert = build_convert(
         in_files => [$archive],
@@ -223,7 +223,7 @@ for my $case (@snapshot_cases) {
     );
 
     $convert = build_convert(
-        in_files => [ $archive, 't/omop2bff/in/PERSON.csv' ],
+        in_files => [ $archive, 't/fixtures/omop/5.4/in/PERSON.csv' ],
         method   => 'omop2bff',
     );
     $error = undef;
@@ -237,7 +237,7 @@ for my $case (@snapshot_cases) {
 
 {
     my $loader = build_convert(
-        in_files => ['t/omop2bff/in/omop_cdm_eunomia.sql'],
+        in_files => ['t/fixtures/omop/5.4/in/omop_cdm_eunomia.sql'],
         sep      => ',',
         method   => 'omop2bff',
     );
@@ -267,10 +267,10 @@ for my $case (@snapshot_cases) {
 {
     my $convert = build_convert(
         in_files => [
-            't/omop2bff/in/CONCEPT.csv',
-            't/omop2bff/in/DRUG_EXPOSURE.csv',
-            't/omop2bff/in/PERSON.csv',
-            't/omop2bff/in/DUMMY.csv',
+            't/fixtures/omop/5.4/in/CONCEPT.csv',
+            't/fixtures/omop/5.4/in/DRUG_EXPOSURE.csv',
+            't/fixtures/omop/5.4/in/PERSON.csv',
+            't/fixtures/omop/5.4/in/DUMMY.csv',
         ],
         out_file => temp_output_file(),
         ohdsi_db => 1,
@@ -279,16 +279,16 @@ for my $case (@snapshot_cases) {
     );
 
     warning_is { $convert->omop2bff }
-      qq(<DUMMY> is not a valid table in OMOP-CDM\n),
+      qq(Skipping <DUMMY>: not used by this OMOP conversion.\n),
       'warns on unsupported OMOP table';
 }
 
 {
     my $convert = build_convert(
         in_files => [
-            't/omop2bff/in/CONCEPT.csv',
-            't/omop2bff/in/DRUG_EXPOSURE.csv',
-            't/omop2bff/in/PERSON.csv',
+            't/fixtures/omop/5.4/in/CONCEPT.csv',
+            't/fixtures/omop/5.4/in/DRUG_EXPOSURE.csv',
+            't/fixtures/omop/5.4/in/PERSON.csv',
         ],
         out_file => temp_output_file(),
         ohdsi_db => 1,
@@ -298,23 +298,23 @@ for my $case (@snapshot_cases) {
 
     my $tmp_file = $convert->{out_file};
     $convert->omop2bff;
-    ok( structured_files_match( 't/omop2bff/out/ohdsi.json', $tmp_file ),
+    ok( structured_files_match( 't/fixtures/omop/5.4/out/bff/2.3.0/ohdsi.json', $tmp_file ),
         'omop2bff with OHDSI db matches reduced fixture' );
 }
 
 {
     my $tmp_dir = tempdir( CLEANUP => 1 );
     my $concept_file = File::Spec->catfile( $tmp_dir, 'CONCEPT.csv' );
-    my $headers      = csv_headers_from_file('t/omop2bff/in/CONCEPT.csv');
-    my $rows         = load_csv_table('t/omop2bff/in/CONCEPT.csv');
+    my $headers      = csv_headers_from_file('t/fixtures/omop/5.4/in/CONCEPT.csv');
+    my $rows         = load_csv_table('t/fixtures/omop/5.4/in/CONCEPT.csv');
     my @filtered_rows =
       grep { $_->{concept_id} ne '8507' && $_->{concept_id} ne '8532' } @{$rows};
     write_csv_rows( $concept_file, $headers, \@filtered_rows );
 
     my @in_files = (
         $concept_file,
-        't/omop2bff/in/DRUG_EXPOSURE.csv',
-        't/omop2bff/in/PERSON.csv',
+        't/fixtures/omop/5.4/in/DRUG_EXPOSURE.csv',
+        't/fixtures/omop/5.4/in/PERSON.csv',
     );
 
     {
@@ -354,7 +354,7 @@ for my $case (@snapshot_cases) {
 {
     my $out_dir = tempdir( CLEANUP => 1 );
     my $convert = build_convert(
-        in_files => ['t/omop2bff/in/omop_cdm_eunomia.sql'],
+        in_files => ['t/fixtures/omop/5.4/in/omop_cdm_eunomia.sql'],
         out_dir  => $out_dir,
         out_file => temp_output_file(),
         sql2csv  => 1,

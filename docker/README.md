@@ -273,8 +273,8 @@ docker run --rm \
   --test -O
 ```
 
-The corresponding reference outputs and native commands are indexed in the
-repository's [`t/` fixture guide](https://github.com/CNAG-Biomedical-Informatics/convert-pheno/tree/main/t).
+See the [0.34 fixture guide](https://github.com/CNAG-Biomedical-Informatics/convert-pheno/tree/0.34/t)
+for the matching reference outputs. Other versions may use different paths.
 
 ### Interactive Container
 

@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
 import { version } from '../package.json'
+import registry from '../../share/schema/public-conversions.json'
 import * as api from './api'
 import { selectPaths, confirmAction, revealRun, installOhdsi, downloadOhdsi, cancelOhdsiDownload, chooseResourceDirectory, projectFile, finishQuit, mappingDigest } from './desktop'
 import type { Conversion, Job, OptionDefinition } from './types'
@@ -675,6 +676,31 @@ describe('native desktop workspace', () => {
     const previous = screen.getByRole('button', {name:/^pxf2bff completed/})
     expect(previous).toHaveTextContent('Phenopacket v2')
     expect(previous).toHaveTextContent('Beacon v2')
+  })
+  it('submits the selected OMOP input and Beacon output versions independently', async () => {
+    const omop: Conversion = {
+      ...csv, id: 'omop2bff', label: 'OMOP to Beacon', source: { ...csv.source, id: 'omop', label: 'OMOP' },
+      input: { transports: ['multipart'], files: [{ ...csv.input.files[0], label: 'OMOP tables', multiple: true }] },
+      options: [
+        { ...registry.formats.omop.input_version, name: 'input_version', kind: 'select', default: undefined },
+        { ...registry.formats.beacon.output_version, name: 'output_version', kind: 'select', default: undefined },
+      ],
+    }
+    vi.mocked(api.getConversions).mockResolvedValue([omop])
+    await start()
+    const input = screen.getByLabelText('OMOP input version')
+    const output = screen.getByLabelText('Beacon output version')
+    expect(input).toHaveDisplayValue('Automatic')
+    expect(output).toHaveDisplayValue('Automatic')
+    fireEvent.change(input, { target: { value: '5.5' } })
+    fireEvent.change(output, { target: { value: '2.0.0' } })
+    vi.mocked(selectPaths).mockResolvedValueOnce([{ id: 'tables', filename: 'omop-tables', directory: true, bytes: 0 }])
+    fireEvent.click(screen.getByRole('button', { name: 'Folder...' }))
+    await screen.findByText('omop-tables', { selector: '.file-selection small' })
+    menu('run')
+    await waitFor(() => expect(api.submitJob).toHaveBeenCalledWith(expect.objectContaining({
+      conversion: 'omop2bff', options: { input_version: '5.5', output_version: '2.0.0' },
+    })))
   })
   it('sends a literal tab separator for OMOP table files', async () => {
     const omop: Conversion = { ...csv, id: 'omop2bff', label: 'OMOP to Beacon', source: { ...csv.source, id: 'omop', label: 'OMOP' },

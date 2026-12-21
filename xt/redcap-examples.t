@@ -18,7 +18,7 @@ sub contents {
 }
 
 # Report only the filename on mismatch, never a diff of potentially real data.
-for my $file (qw(redcap2bff/in/redcap_data.csv cdiscodm2bff/in/cdisc_odm_data.xml)) {
+for my $file (qw(fixtures/redcap/in/redcap_data.csv fixtures/cdisc-odm/1.3/in/cdisc_odm_data.xml)) {
     my ($name) = $file =~ m{([^/]+)$};
     ok(contents("t/$file") eq contents("$dir/$name"), "$name matches the synthetic generator");
 }

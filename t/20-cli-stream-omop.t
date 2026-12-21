@@ -38,7 +38,7 @@ sub run_cli {
         $^X,
         $cli,
         '-iomop',
-        't/omop2bff/in/gz/omop_cdm_eunomia.sql.gz',
+        't/fixtures/omop/5.4/in/gz/omop_cdm_eunomia.sql.gz',
         '-obff',           $tmp_file,
         '--stream',
         '--omop-tables',   'DRUG_EXPOSURE',
@@ -51,7 +51,7 @@ sub run_cli {
     diag($output) if $status != 0 && defined $output && length $output;
     is( $status, 0, 'CLI omop2bff stream SQL.gz exits successfully' );
     is(
-        gunzip_file_content('t/omop2bff/out/individuals_drug_exposure.json.gz'),
+        gunzip_file_content('t/fixtures/omop/5.4/out/bff/2.3.0/individuals_drug_exposure.json.gz'),
         gunzip_file_content($tmp_file),
         'CLI omop2bff stream SQL.gz matches reference output',
     );
@@ -63,9 +63,9 @@ sub run_cli {
         $^X,
         $cli,
         '-iomop',
-        't/omop2bff/in/gz/PERSON.csv.gz',
-        't/omop2bff/in/gz/CONCEPT.csv.gz',
-        't/omop2bff/in/gz/DRUG_EXPOSURE.csv.gz',
+        't/fixtures/omop/5.4/in/gz/PERSON.csv.gz',
+        't/fixtures/omop/5.4/in/gz/CONCEPT.csv.gz',
+        't/fixtures/omop/5.4/in/gz/DRUG_EXPOSURE.csv.gz',
         '-obff',                $tmp_file,
         '--stream',
         '--ohdsi-db',
@@ -80,7 +80,7 @@ sub run_cli {
     diag($output) if $status != 0 && defined $output && length $output;
     is( $status, 0, 'CLI omop2bff stream CSV.gz exits successfully' );
     is(
-        gunzip_file_content('t/omop2bff/out/individuals_csv.json.gz'),
+        gunzip_file_content('t/fixtures/omop/5.4/out/bff/2.3.0/individuals_csv.json.gz'),
         gunzip_file_content($tmp_file),
         'CLI omop2bff stream CSV.gz matches reference output',
     );
@@ -122,7 +122,7 @@ subtest 'SQL streaming keeps requested order and per-table limits' => sub {
         my @rows = map { decode_json($_) } split /\n/, slurp_file($out);
         is( scalar @rows, 2, 'one row per present table' );
         is( $rows[0]{interventionsOrProcedures}[0]{dateOfProcedure}, '2022-05-01', 'first procedure comes first' );
-        is( $rows[1]{diseases}[0]{ageOfOnset}{age}{iso8601duration}, 'P40Y', 'first condition comes second' );
+        is( $rows[1]{diseases}[0]{ageOfOnset}{iso8601duration}, 'P40Y', 'first condition comes second' );
     }
 };
 

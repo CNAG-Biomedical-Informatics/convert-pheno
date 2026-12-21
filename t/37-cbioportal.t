@@ -20,7 +20,7 @@ use Test::ConvertPheno qw(
   test_ohdsi_db_dir
 );
 
-my $fixture_dir = 't/cbioportal2bff/in/acyc_mgh_2016';
+my $fixture_dir = 't/fixtures/cbioportal/in/acyc_mgh_2016';
 my @fixture_files = qw(
   meta_study.txt
   meta_clinical_patient.txt
@@ -166,7 +166,7 @@ sub write_fixture_zip {
         {
             method       => 'cbioportal2bff',
             in_file      => $fixture_dir,
-            mapping_file => 't/cbioportal2bff/in/cbioportal_mapping.yaml',
+            mapping_file => 't/fixtures/cbioportal/in/cbioportal_mapping.yaml',
             schema_file  => 'share/schema/mapping-v2.json',
             entities     => [qw(individuals biosamples)],
             test         => 1,

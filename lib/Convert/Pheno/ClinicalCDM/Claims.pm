@@ -195,7 +195,7 @@ sub _map_labs {
     for my $row ( @{ table_rows( $record, $table ) } ) {
         my ( $field, $code ) = first_named_value( $row, qw(LAB_LOINC LOINC LAB_NAME TEST_NAME RAW_LAB_NAME LAB_TEST_CODE) );
         if ( !defined $code ) {
-            $audit->skipped( $table, 'measures', 'No test code or name' ) if $audit;
+            $audit->skipped( $table, 'measurements', 'No test code or name' ) if $audit;
             next;
         }
         my $label = first_value(
@@ -211,7 +211,7 @@ sub _map_labs {
         );
         my $value = _measurement_value($record, $row);
         if ( !$assay || !$value ) {
-            $audit->skipped( $table, 'measures', 'No usable assay or result' ) if $audit;
+            $audit->skipped( $table, 'measurements', 'No usable assay or result' ) if $audit;
             next;
         }
 
@@ -223,11 +223,11 @@ sub _map_labs {
         $measure->{date} = $date if defined $date;
         my $visit = row_visit( $record, $row, model => $record->{model} );
         $measure->{_visit} = $visit if $visit;
-        push @{ $individual->{measures} }, $measure;
+        push @{ $individual->{measurements} }, $measure;
         if ( $audit ) {
-            $audit->event( $table, $row, 'measures', $measure, $field, $code, 'assayCode' );
+            $audit->event( $table, $row, 'measurements', $measure, $field, $code, 'assayCode' );
             $audit->measurement( $table, $row, $value, \@numbers, \@units, \@texts );
-            $audit->date( $table, $row, 'measures.date', $date, @dates );
+            $audit->date( $table, $row, 'measurements.date', $date, @dates );
         }
     }
 }
@@ -289,16 +289,16 @@ sub _map_vitals {
             $measure->{date} = $date if defined $date;
             my $visit = row_visit( $record, $row, model => $record->{model} );
             $measure->{_visit} = $visit if $visit;
-            push @{ $individual->{measures} }, $measure;
+            push @{ $individual->{measurements} }, $measure;
             if ( $audit ) {
                 ++$written;
                 my ( $field ) = first_named_value( $row, @$fields );
-                $audit->event( $table, $row, 'measures', $measure, $field, $code, 'assayCode' );
+                $audit->event( $table, $row, 'measurements', $measure, $field, $code, 'assayCode' );
                 $audit->measurement( $table, $row, $measure->{measurementValue}, $fields, \@unit_fields );
-                $audit->date( $table, $row, 'measures.date', $date, @dates );
+                $audit->date( $table, $row, 'measurements.date', $date, @dates );
             }
         }
-        $audit->{report}->records( $table, 'measures', 1, $written,
+        $audit->{report}->records( $table, 'measurements', 1, $written,
             skipped => $written ? 0 : 1, note => $written ? 'One measurement per numeric vital sign'
                                                             : 'No numeric vital signs' ) if $audit;
     }
@@ -403,12 +403,12 @@ sub _map_observation_measures {
     for my $row ( @{ table_rows( $record, $table ) } ) {
         my ( $field, $code ) = first_named_value( $row, qw(OBSCLIN_CODE CODE) );
         if ( !defined $code ) {
-            $audit->skipped( $table, 'measures' ) if $audit;
+            $audit->skipped( $table, 'measurements' ) if $audit;
             next;
         }
         my $value = _measurement_value($record, $row);
         if ( !$value ) {
-            $audit->skipped( $table, 'measures', 'No numeric or text result' ) if $audit;
+            $audit->skipped( $table, 'measurements', 'No numeric or text result' ) if $audit;
             next;
         }
         my $measure = {
@@ -424,11 +424,11 @@ sub _map_observation_measures {
         $measure->{date} = $date if defined $date;
         my $visit = row_visit( $record, $row, model => $record->{model} );
         $measure->{_visit} = $visit if $visit;
-        push @{ $individual->{measures} }, $measure;
+        push @{ $individual->{measurements} }, $measure;
         if ( $audit ) {
-            $audit->event( $table, $row, 'measures', $measure, $field, $code, 'assayCode' );
+            $audit->event( $table, $row, 'measurements', $measure, $field, $code, 'assayCode' );
             $audit->measurement( $table, $row, $value, \@numbers, \@units, \@texts );
-            $audit->date( $table, $row, 'measures.date', $date, @dates );
+            $audit->date( $table, $row, 'measurements.date', $date, @dates );
         }
     }
 }

@@ -73,7 +73,7 @@ sub event {
 sub measurement {
     my ( $self, $table, $row, $result, $numbers, $units, $texts ) = @_;
     my $report = $self->{report};
-    my $target = 'measures.measurementValue';
+    my $target = 'measurements.measurementValue';
     if ( my $quantity = $result->{quantity} ) {
         my ( $field, $number ) = first_named_value( $row, @$numbers );
         $report->quantity( "$table.$field", "$target.quantity.value", $number, $quantity->{value} );

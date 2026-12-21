@@ -272,7 +272,7 @@ sub _hasClinicalContent {
         exists $individual->{$_}
           && ref( $individual->{$_} ) eq 'ARRAY'
           && @{ $individual->{$_} }
-      } qw(diseases exposures phenotypicFeatures interventionsOrProcedures measures treatments);
+      } qw(diseases exposures phenotypicFeatures interventionsOrProcedures measurements treatments);
 }
 
 sub _hasGenomicContent {

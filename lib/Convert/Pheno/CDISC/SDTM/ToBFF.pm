@@ -80,8 +80,8 @@ sub run_sdtm_to_bundle {
     }
     _append_mapped_rows( $self, $subject->{domains}{MH}, $individual, 'diseases',                  \&_map_medical_history, 'MH' );
     _append_mapped_rows( $self, $subject->{domains}{AE}, $individual, 'phenotypicFeatures',        \&_map_adverse_event, 'AE' );
-    _append_mapped_rows( $self, $subject->{domains}{LB}, $individual, 'measures',                  \&_map_measurement, 'LB' );
-    _append_mapped_rows( $self, $subject->{domains}{VS}, $individual, 'measures',                  \&_map_measurement, 'VS' );
+    _append_mapped_rows( $self, $subject->{domains}{LB}, $individual, 'measurements',                  \&_map_measurement, 'LB' );
+    _append_mapped_rows( $self, $subject->{domains}{VS}, $individual, 'measurements',                  \&_map_measurement, 'VS' );
     _append_mapped_rows( $self, $subject->{domains}{CM}, $individual, 'treatments',                \&_map_treatment, 'CM' );
     _append_mapped_rows( $self, $subject->{domains}{EX}, $individual, 'treatments',                \&_map_treatment, 'EX' );
     _append_mapped_rows( $self, $subject->{domains}{PR}, $individual, 'interventionsOrProcedures', \&_map_procedure, 'PR' );
@@ -219,7 +219,7 @@ sub _map_measurement {
     my $text = $is_numeric ? undef : _first_value( $row, $result_text_field );
     # Keep the terminology audit of attempted assays, but only report terms
     # for measurements that actually have a result in the output.
-    my $assay_target = $is_numeric || defined $text ? 'measures.assayCode' : undef;
+    my $assay_target = $is_numeric || defined $text ? 'measurements.assayCode' : undef;
     my $measure = {
         assayCode => _resolved_source_term(
             $self, $domain, $code_field, $code, $label, $assay_target, $source_record
@@ -231,7 +231,7 @@ sub _map_measurement {
         my $unit = defined $unit_label
           ? _resolved_source_term(
               $self, $domain, $unit_field, $unit_label, $unit_label,
-              'measures.measurementValue.quantity.unit', $source_record, 'UNIT'
+              'measurements.measurementValue.quantity.unit', $source_record, 'UNIT'
             )
           : dclone( $DEFAULT->{ontology_term} );
         my $quantity = {
@@ -252,7 +252,7 @@ sub _map_measurement {
         return unless defined $text;
         $measure->{measurementValue} = _resolved_source_term(
             $self, $domain, $result_text_field, $text, $text,
-            'measures.measurementValue', $source_record
+            'measurements.measurementValue', $source_record
         );
     }
 
@@ -330,18 +330,18 @@ sub _append_mapped_rows {
         next unless $report;
         if ( !$mapped ) {
             $report->records( $domain, $target, 1, 0, skipped => 1,
-                note => $target eq 'measures' ? 'No test or usable result' : 'No usable code or label' );
+                note => $target eq 'measurements' ? 'No test or usable result' : 'No usable code or label' );
             next;
         }
         my $row = $rows->[$index];
         $report->records( $domain, $target, 1, 1 );
         $report->person_link( "$domain.USUBJID", 'individuals.id', $row->{USUBJID}, $individual->{id} );
-        if ( $target eq 'measures' ) {
-            $report->date( "$domain.$domain" . 'DTC', 'measures.date', $row->{$domain.'DTC'}, $mapped->{date} );
+        if ( $target eq 'measurements' ) {
+            $report->date( "$domain.$domain" . 'DTC', 'measurements.date', $row->{$domain.'DTC'}, $mapped->{date} );
             my $quantity = $mapped->{measurementValue}{quantity} or next;
-            $report->quantity( "$domain.$domain" . 'STRESN', 'measures.measurementValue.quantity.value',
+            $report->quantity( "$domain.$domain" . 'STRESN', 'measurements.measurementValue.quantity.value',
                 $row->{$domain.'STRESN'}, $quantity->{value} );
-            $report->pair( 'field', "$domain.$domain" . 'STRESU', 'measures.measurementValue.quantity.unit',
+            $report->pair( 'field', "$domain.$domain" . 'STRESU', 'measurements.measurementValue.quantity.unit',
                 undef, $quantity->{unit}, 'defaulted', 'No measurement unit supplied' )
               unless defined _first_value( $row, $domain.'STRESU' );
         }

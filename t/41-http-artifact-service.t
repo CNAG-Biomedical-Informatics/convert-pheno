@@ -115,8 +115,8 @@ subtest 'invalid requests identify the field to correct' => sub {
 };
 
 subtest 'CSV uploads require one source file and its mapping' => sub {
-    my $source = uploaded_file('t/csv2bff/in/csv_data.csv');
-    my $mapping = uploaded_file('t/csv2bff/in/csv_mapping.yaml');
+    my $source = uploaded_file('t/fixtures/csv/in/csv_data.csv');
+    my $mapping = uploaded_file('t/fixtures/csv/in/csv_mapping.yaml');
     for my $case (
         ['missing mapping', {source => [$source]}, qr/'mapping'.*missing/],
         ['missing source', {mapping => [$mapping]}, qr/'source'.*missing/],
@@ -170,13 +170,13 @@ local $ENV{CONVERT_PHENO_OHDSI_DB_DIR} = test_ohdsi_db_dir();
 
 my $upload_workspace = tempdir( CLEANUP => 1 );
 my $cbio_zip = path($upload_workspace)->child('acyc_mgh_2016.zip')->stringify;
-zip_directory( 't/cbioportal2bff/in/acyc_mgh_2016', $cbio_zip );
+zip_directory( 't/fixtures/cbioportal/in/acyc_mgh_2016', $cbio_zip );
 my $omop_zip = path($upload_workspace)->child('omop-tables.zip')->stringify;
 write_zip_from_files(
     $omop_zip,
     [ map {
         +{
-            file => "t/omop2bff/in/$_.csv",
+            file => "t/fixtures/omop/5.4/in/$_.csv",
             name => "tables/$_.csv",
         }
     } qw(CONCEPT DRUG_EXPOSURE PERSON) ],
@@ -214,38 +214,38 @@ write_json_file(
     },
 );
 my @dataset_json = map { uploaded_file($_) }
-  sort glob 't/datasetjson2bff/in/*.json';
-my @dataset_xml = map { uploaded_file("t/datasetxml2bff/in/$_.xml") }
+  sort glob 't/fixtures/dataset-json/1.1/in/*.json';
+my @dataset_xml = map { uploaded_file("t/fixtures/dataset-xml/1.0/in/$_.xml") }
   qw(dm mh lb ts);
 
 my @file_cases = (
     {
         route => 'omop2bff',
-        files => {source => [map {uploaded_file("t/omop2bff/in/gz/$_.csv.gz")} qw(PERSON CONCEPT)]},
+        files => {source => [map {uploaded_file("t/fixtures/omop/5.4/in/gz/$_.csv.gz")} qw(PERSON CONCEPT)]},
         options => {separator => "\t"},
     },
     {
         route => 'csv2bff',
         files => {
-            source  => [ uploaded_file('t/csv2bff/in/csv_data.csv') ],
-            mapping => [ uploaded_file('t/csv2bff/in/csv_mapping.yaml') ],
+            source  => [ uploaded_file('t/fixtures/csv/in/csv_data.csv') ],
+            mapping => [ uploaded_file('t/fixtures/csv/in/csv_mapping.yaml') ],
         },
         options => { separator => ',', term_audit => 'tsv' },
     },
     {
         route => 'redcap2bff',
         files => {
-            source     => [ uploaded_file('t/redcap2bff/in/redcap_data.csv') ],
-            dictionary => [ uploaded_file('t/redcap2bff/in/redcap_dictionary.csv') ],
-            mapping    => [ uploaded_file('t/redcap2bff/in/redcap_mapping.yaml') ],
+            source     => [ uploaded_file('t/fixtures/redcap/in/redcap_data.csv') ],
+            dictionary => [ uploaded_file('t/fixtures/redcap/in/redcap_dictionary.csv') ],
+            mapping    => [ uploaded_file('t/fixtures/redcap/in/redcap_mapping.yaml') ],
         },
     },
     {
         route => 'cdiscodm2bff',
         files => {
-            source     => [ uploaded_file('t/cdiscodm2bff/in/cdisc_odm_data.xml') ],
-            dictionary => [ uploaded_file('t/redcap2bff/in/redcap_dictionary.csv') ],
-            mapping    => [ uploaded_file('t/redcap2bff/in/redcap_mapping.yaml') ],
+            source     => [ uploaded_file('t/fixtures/cdisc-odm/1.3/in/cdisc_odm_data.xml') ],
+            dictionary => [ uploaded_file('t/fixtures/redcap/in/redcap_dictionary.csv') ],
+            mapping    => [ uploaded_file('t/fixtures/redcap/in/redcap_mapping.yaml') ],
         },
     },
     {
@@ -256,7 +256,7 @@ my @file_cases = (
         route => 'datasetxml2bff',
         files => {
             source => \@dataset_xml,
-            define => [ uploaded_file('t/datasetxml2bff/in/define.xml') ],
+            define => [ uploaded_file('t/fixtures/dataset-xml/1.0/in/define.xml') ],
         },
     },
     {
@@ -265,15 +265,15 @@ my @file_cases = (
     },
     {
         route => 'i2b22bff',
-        files => { source => [ uploaded_file('t/i2b22bff/in/PATIENT_DIMENSION.csv'), uploaded_file('t/i2b22bff/in/OBSERVATION_FACT.csv') ] },
+        files => { source => [ uploaded_file('t/fixtures/i2b2/in/PATIENT_DIMENSION.csv'), uploaded_file('t/fixtures/i2b2/in/OBSERVATION_FACT.csv') ] },
     },
     {
         route => 'pcornet2bff',
-        files => { source => [ uploaded_file('t/pcornet2bff/in/DEMOGRAPHIC.csv'), uploaded_file('t/pcornet2bff/in/DIAGNOSIS.csv') ] },
+        files => { source => [ uploaded_file('t/fixtures/pcornet/7.0/in/DEMOGRAPHIC.csv'), uploaded_file('t/fixtures/pcornet/7.0/in/DIAGNOSIS.csv') ] },
     },
     {
         route => 'sentinel2bff',
-        files => { source => [ uploaded_file('t/sentinel2bff/in/DEMOGRAPHIC.csv'), uploaded_file('t/sentinel2bff/in/DIAGNOSIS.csv') ] },
+        files => { source => [ uploaded_file('t/fixtures/sentinel/in/DEMOGRAPHIC.csv'), uploaded_file('t/fixtures/sentinel/in/DIAGNOSIS.csv') ] },
     },
     {
         route => 'omop2bff',
@@ -308,7 +308,7 @@ my $audit_review = $file_response{csv2bff}{meta}{terminologyAudit};
 my $procedure_review = execute_files(
     'bff2omop',
     { options => { term_audit => 'xlsx', test => JSON::XS::true } },
-    { source => [ uploaded_file('t/bff2pxf/in/individuals.json') ] },
+    { source => [ uploaded_file('t/fixtures/bff/2.0.0/in/individuals.json') ] },
     { workspace => $upload_workspace },
 )->{meta}{terminologyAudit};
 my ($inactive) = grep { $_->{source_value} eq 'OPCS4:L46.3' } @{ $procedure_review->{rows} };
@@ -321,8 +321,8 @@ my $compound_audit = execute_files(
     'csv2omop',
     { options => { separator => ',', term_audit => 'tsv', test => JSON::XS::true } },
     {
-        source => [ uploaded_file('t/csv2bff/in/csv_data.csv') ],
-        mapping => [ uploaded_file('t/csv2bff/in/csv_mapping.yaml') ],
+        source => [ uploaded_file('t/fixtures/csv/in/csv_data.csv') ],
+        mapping => [ uploaded_file('t/fixtures/csv/in/csv_mapping.yaml') ],
     },
     { workspace => $upload_workspace },
 );
@@ -375,10 +375,10 @@ is(
     'multipart OMOP metadata mapping overrides cohort metadata',
 );
 
-my $bff      = load_json('t/bff2omop/in/individuals.json');
-my $pxf      = load_json('t/pxf2bff/in/pxf.json');
-my $fhir     = load_json('t/fhir2bff/in/patient-bundle.json');
-my $openehr  = load_json('t/openehr2bff/in/gecco_personendaten_patient.json');
+my $bff      = load_json('t/fixtures/bff/2.0.0/in/roundtrip/individuals.json');
+my $pxf      = load_json('t/fixtures/pxf/2.0.0/in/pxf.json');
+my $fhir     = load_json('t/fixtures/fhir/r4/in/patient-bundle.json');
+my $openehr  = load_json('t/fixtures/openehr/in/gecco_personendaten_patient.json');
 my $omop_req = load_json('t/fixtures/http-omop-request.json');
 my $omop     = $omop_req->{input}{data};
 
@@ -486,7 +486,7 @@ is_deeply(
     'FHIR emits one artifact for every requested BFF entity'
 );
 for my $artifact ( @{ $fhir_multi->{artifacts} } ) {
-    my $expected = load_json( 't/fhir2bff/out/' . $artifact->{filename} );
+    my $expected = load_json( 't/fixtures/fhir/r4/out/bff/2.3.0/' . $artifact->{filename} );
     my $actual = decode_json( $artifact->{content} );
     # File and in-memory adapters intentionally identify their source
     # differently; the clinical and entity structures must otherwise match.
@@ -505,14 +505,14 @@ for my $artifact ( @{ $fhir_multi->{artifacts} } ) {
 
 my $csv_response = execute(
     'bff2csv',
-    { input => { data => load_json('t/bff2pxf/in/individuals.json') }, options => { test => JSON::XS::true } }
+    { input => { data => load_json('t/fixtures/bff/2.0.0/in/individuals.json') }, options => { test => JSON::XS::true } }
 );
 my $csv = Text::CSV_XS->new( { binary => 1, sep_char => ';' } );
 open my $csv_fh, '<', \$csv_response->{artifacts}[0]{content};
 my $generated_rows = $csv->getline_all($csv_fh);
 close $csv_fh;
 my $reference_rows = Text::CSV_XS::csv(
-    in => 't/bff2csv/out/individuals.csv', sep_char => ';'
+    in => 't/fixtures/bff/2.0.0/out/csv/individuals.csv', sep_char => ';'
 );
 is_deeply( $generated_rows, $reference_rows,
     'CSV artifact matches the parsed CLI reference fixture' );

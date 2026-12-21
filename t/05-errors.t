@@ -18,9 +18,9 @@ BEGIN {
 }
 
 my $base = {
-    in_file           => 't/redcap2bff/in/redcap_data.csv',
-    redcap_dictionary => 't/redcap2bff/in/redcap_dictionary.csv',
-    mapping_file      => 't/redcap2bff/in/redcap_mapping.yaml',
+    in_file           => 't/fixtures/redcap/in/redcap_data.csv',
+    redcap_dictionary => 't/fixtures/redcap/in/redcap_dictionary.csv',
+    mapping_file      => 't/fixtures/redcap/in/redcap_mapping.yaml',
     schema_file       => 'share/schema/mapping-v2.json',
     method            => 'redcap2bff',
 };
@@ -41,12 +41,12 @@ my $base = {
 
 {
     my $convert = build_convert(
-        in_file       => 't/csv2bff/in/csv_data.csv',
-        mapping_file  => 't/csv2bff/in/csv_mapping.csv',
+        in_file       => 't/fixtures/csv/in/csv_data.csv',
+        mapping_file  => 't/fixtures/csv/in/csv_mapping.yaml',
         sep           => ';',
         method        => 'csv2bff',
     );
-    dies_ok { $convert->csv2bff } 'dies when CSV separator is wrong';
+    throws_ok { $convert->csv2bff } qr/--sep <;>/, 'rejects the wrong CSV separator';
 }
 
 done_testing();

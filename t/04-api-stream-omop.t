@@ -27,7 +27,7 @@ sub gunzip_file_content {
 {
     my $tmp_file = temp_output_file( suffix => '.json.gz' );
     my $convert  = build_convert(
-        in_files       => ['t/omop2bff/in/gz/omop_cdm_eunomia.sql.gz'],
+        in_files       => ['t/fixtures/omop/5.4/in/gz/omop_cdm_eunomia.sql.gz'],
         out_file       => $tmp_file,
         stream         => 1,
         omop_tables    => ['DRUG_EXPOSURE'],
@@ -39,7 +39,7 @@ sub gunzip_file_content {
     $convert->omop2bff;
 
     is(
-        gunzip_file_content('t/omop2bff/out/individuals_drug_exposure.json.gz'),
+        gunzip_file_content('t/fixtures/omop/5.4/out/bff/2.3.0/individuals_drug_exposure.json.gz'),
         gunzip_file_content($tmp_file),
         'omop2bff stream SQL.gz matches reference output',
     );
@@ -52,7 +52,7 @@ sub gunzip_file_content {
         $archive,
         [ map {
             +{
-                file => "t/omop2bff/in/gz/$_.csv.gz",
+                file => "t/fixtures/omop/5.4/in/gz/$_.csv.gz",
                 name => "tables/$_.csv.gz",
             }
         } qw(PERSON CONCEPT DRUG_EXPOSURE) ],
@@ -72,7 +72,7 @@ sub gunzip_file_content {
 
     $convert->omop2bff;
     is(
-        gunzip_file_content('t/omop2bff/out/individuals_csv.json.gz'),
+        gunzip_file_content('t/fixtures/omop/5.4/out/bff/2.3.0/individuals_csv.json.gz'),
         gunzip_file_content($tmp_file),
         'omop2bff streams ZIP-packaged CSV.gz tables without changing output',
     );
@@ -86,9 +86,9 @@ sub gunzip_file_content {
     my $tmp_file = temp_output_file( suffix => '.json.gz' );
     my $convert  = build_convert(
         in_files => [
-            't/omop2bff/in/gz/PERSON.csv.gz',
-            't/omop2bff/in/gz/CONCEPT.csv.gz',
-            't/omop2bff/in/gz/DRUG_EXPOSURE.csv.gz',
+            't/fixtures/omop/5.4/in/gz/PERSON.csv.gz',
+            't/fixtures/omop/5.4/in/gz/CONCEPT.csv.gz',
+            't/fixtures/omop/5.4/in/gz/DRUG_EXPOSURE.csv.gz',
         ],
         out_file      => $tmp_file,
         ohdsi_db      => 1,
@@ -101,7 +101,7 @@ sub gunzip_file_content {
 
     $convert->omop2bff;
     is(
-        gunzip_file_content('t/omop2bff/out/individuals_csv.json.gz'),
+        gunzip_file_content('t/fixtures/omop/5.4/out/bff/2.3.0/individuals_csv.json.gz'),
         gunzip_file_content($tmp_file),
         'omop2bff stream CSV.gz matches reference output',
     );

@@ -25,25 +25,25 @@ plan tests => 7;
 
 my %cases = (
     bff2pxf => {
-        out => 't/bff2pxf/out/pxf.json'
+        out => 't/fixtures/bff/2.0.0/out/pxf/2.0.0/pxf.json'
     },
     omop2pxf => {
-        out => 't/omop2pxf/out/pxf.json'
+        out => 't/fixtures/omop/5.4/out/pxf/2.0.0/pxf.json'
     },
     redcap2pxf => {
-        out => 't/redcap2pxf/out/pxf.json'
+        out => 't/fixtures/redcap/out/pxf/2.0.0/pxf.json'
     },
     cdiscodm2pxf => {
-       out => 't/cdiscodm2pxf/out/pxf.json'
+       out => 't/fixtures/cdisc-odm/1.3/out/pxf/2.0.0/pxf.json'
     },
     datasetjson2pxf => {
-       out => 't/datasetjson2pxf/out/pxf.json'
+       out => 't/fixtures/dataset-json/1.1/out/pxf/2.0.0/pxf.json'
     },
     fhir2pxf => {
-       out => 't/fhir2pxf/out/pxf.json'
+       out => 't/fixtures/fhir/r4/out/pxf/2.0.0/pxf.json'
     },
     openehr2pxf => {
-       out => 't/openehr2pxf/out/pxf.json'
+       out => 't/fixtures/openehr/out/pxf/2.0.0/pxf.json'
     }
 );
 

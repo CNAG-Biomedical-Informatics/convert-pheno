@@ -58,7 +58,7 @@ sub map_i2b2_individual {
     my $audit = Convert::Pheno::Audit::ClinicalCDM->new( $self, $record, $individual );
     $audit->date( 'PATIENT_DIMENSION', $patient, 'info.phenopacket.vitalStatus.timeOfDeath.timestamp',
         $death, qw(DEATH_DATE DEATH_DATE_TIME DOD) ) if $audit;
-    my ( @diseases, @procedures, @measures, @treatments, @features );
+    my ( @diseases, @procedures, @measurements, @treatments, @features );
     my $table = 'OBSERVATION_FACT';
     for my $row ( @{ table_rows( $record, $table ) } ) {
         my ( $field, $code ) = first_named_value( $row, qw(CONCEPT_CD CONCEPT_CODE) );
@@ -94,7 +94,7 @@ sub map_i2b2_individual {
         if ( $valtype eq 'N' || $prefix eq 'LOINC' ) {
             my $value = _measurement_value($row);
             if ( !$value ) {
-                $audit->skipped( $table, 'measures', 'No numeric or text result' ) if $audit;
+                $audit->skipped( $table, 'measurements', 'No numeric or text result' ) if $audit;
                 next;
             }
             my $measure = {
@@ -104,11 +104,11 @@ sub map_i2b2_individual {
             my $date = date_value( first_value( $row, @dates ) );
             $measure->{date} = $date if defined $date;
             $measure->{_visit} = $visit if $visit;
-            push @measures, $measure;
+            push @measurements, $measure;
             if ( $audit ) {
-                $audit->event( $table, $row, 'measures', $measure, $field, $code, 'assayCode' );
+                $audit->event( $table, $row, 'measurements', $measure, $field, $code, 'assayCode' );
                 $audit->measurement( $table, $row, $value, \@numbers, \@units, \@texts );
-                $audit->date( $table, $row, 'measures.date', $date, @dates );
+                $audit->date( $table, $row, 'measurements.date', $date, @dates );
             }
             next;
         }
@@ -150,7 +150,7 @@ sub map_i2b2_individual {
 
     $individual->{diseases}                  = \@diseases   if @diseases;
     $individual->{interventionsOrProcedures} = \@procedures if @procedures;
-    $individual->{measures}                  = \@measures   if @measures;
+    $individual->{measurements}              = \@measurements   if @measurements;
     $individual->{treatments}                = \@treatments if @treatments;
     $individual->{phenotypicFeatures}        = \@features   if @features;
 

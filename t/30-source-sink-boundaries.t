@@ -67,7 +67,7 @@ use Convert::Pheno::Source qw(source_adapter);
     my $convert = Convert::Pheno->new(
         {
             method      => 'bff2pxf',
-            in_file     => 't/bff2pxf/in/individuals.json',
+            in_file     => 't/fixtures/bff/2.0.0/in/individuals.json',
             in_textfile => 1,
         }
     );
@@ -81,8 +81,8 @@ use Convert::Pheno::Source qw(source_adapter);
     my $convert = Convert::Pheno->new(
         {
             method       => 'csv2bff',
-            in_file      => 't/csv2bff/in/csv_data.csv',
-            mapping_file => 't/csv2bff/in/csv_mapping.yaml',
+            in_file      => 't/fixtures/csv/in/csv_data.csv',
+            mapping_file => 't/fixtures/csv/in/csv_mapping.yaml',
             schema_file  => 'share/schema/mapping-v2.json',
             sep          => ',',
         }
@@ -101,9 +101,9 @@ use Convert::Pheno::Source qw(source_adapter);
     my $convert = Convert::Pheno->new(
         {
             method             => 'cdiscodm2bff',
-            in_file            => 't/cdiscodm2bff/in/cdisc_odm_data.xml',
-            mapping_file       => 't/redcap2bff/in/redcap_mapping.yaml',
-            redcap_dictionary  => 't/redcap2bff/in/redcap_dictionary.csv',
+            in_file            => 't/fixtures/cdisc-odm/1.3/in/cdisc_odm_data.xml',
+            mapping_file       => 't/fixtures/redcap/in/redcap_mapping.yaml',
+            redcap_dictionary  => 't/fixtures/redcap/in/redcap_dictionary.csv',
             schema_file        => 'share/schema/mapping-v2.json',
         }
     );
@@ -125,7 +125,7 @@ use Convert::Pheno::Source qw(source_adapter);
     my $convert = Convert::Pheno->new(
         {
             method  => 'openehr2bff',
-            in_file => 't/openehr2bff/in/gecco_personendaten_patient.json',
+            in_file => 't/fixtures/openehr/in/gecco_personendaten_patient.json',
         }
     );
     my $source = source_adapter( $convert, 'openehr' )->load;
@@ -155,7 +155,7 @@ use Convert::Pheno::Source qw(source_adapter);
 }
 
 {
-    my @files = sort glob 't/datasetjson2bff/in/*.json';
+    my @files = sort glob 't/fixtures/dataset-json/1.1/in/*.json';
     my $convert = Convert::Pheno->new(
         {
             method   => 'datasetjson2bff',

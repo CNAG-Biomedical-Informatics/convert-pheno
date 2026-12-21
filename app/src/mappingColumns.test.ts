@@ -5,6 +5,12 @@ import { changeAlias, changeColumn, columnTracks, editValue, uniqueValueQuery } 
 
 const base = starterMapping('csv','Project #1','pid','sex','visit')
 
+it('starts with the default Beacon version unless another version was selected', () => {
+  expect(parse(base).target.schemaVersion).toBe('2.3.0')
+  const legacy = starterMapping('redcap','Example','id','sex',undefined,'2.0.0')
+  expect(parse(legacy).target.schemaVersion).toBe('2.0.0')
+})
+
 it('updates the identifier and its primary key together, preserving other selectors and comments', () => {
   const text = '# Project\n'+base
   const tracks = columnTracks(text,['pid','sex','unused'])

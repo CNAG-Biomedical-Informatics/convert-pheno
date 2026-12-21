@@ -12,16 +12,18 @@ use Test::ConvertPheno qw(build_convert cli_script_path load_json_file test_ohds
 my $json = JSON::XS->new->canonical;
 my $db = test_ohdsi_db_dir();
 my $dir = tempdir(CLEANUP => 1);
-my $xml = 't/datasetxml2bff/in';
-my $study = 't/cbioportal2bff/in/acyc_mgh_2016';
-my $mapping = 't/datasetjson2bff/in/sdtm_terminology.yaml';
+my $xml = 't/fixtures/dataset-xml/1.0/in';
+my $study = 't/fixtures/cbioportal/in/acyc_mgh_2016';
+my $mapping = 't/fixtures/dataset-json/1.1/in/sdtm_terminology.yaml';
 my %source = (
-    pxf         => { in_file => 't/pxf2bff/in/pxf.json' },
+    pxf         => { in_file => 't/fixtures/pxf/2.0.0/in/pxf.json' },
     cbioportal  => { in_file => $study },
-    fhir        => { in_files => ['t/fhir2bff/in/patient-bundle.json'] },
-    datasetjson => { in_files => [sort glob 't/datasetjson2bff/in/*.json'], mapping_file => $mapping },
+    fhir        => { in_files => ['t/fixtures/fhir/r4/in/patient-bundle.json'] },
+    datasetjson => { in_files => [sort glob 't/fixtures/dataset-json/1.1/in/*.json'], mapping_file => $mapping },
     datasetxml  => { in_files => [map { "$xml/$_.xml" } qw(dm mh lb ts)], define_xml => "$xml/define.xml" },
-    map { $_ => { in_files => ["t/$_" . '2bff/in'] } } qw(i2b2 pcornet sentinel),
+    i2b2        => { in_files => ['t/fixtures/i2b2/in'] },
+    pcornet     => { in_files => ['t/fixtures/pcornet/7.0/in'] },
+    sentinel    => { in_files => ['t/fixtures/sentinel/in'] },
 );
 
 sub counts {
@@ -100,7 +102,7 @@ subtest 'SDTM mappings distinguish assignments from searches' => sub {
     is_deeply( counts( $s, 'Other subject domains', 'No event mapping' ), [1,0,1,0], 'unmapped subject row' );
     for my $type (qw(datasetjson datasetxml)) {
         my $stage = $stages{$type};
-        is_deeply( counts($stage,'LB','measures'), [3,3,0,0], "$type lab rows" );
+        is_deeply( counts($stage,'LB','measurements'), [3,3,0,0], "$type lab rows" );
         is( check_count($stage, 'LB.USUBJID', 'linked'), 3, "$type lab links" );
         is( check_count($stage, 'LB.LBSTRESN', 'preserved'), 2, "$type numeric results" );
     }
@@ -119,15 +121,15 @@ subtest 'a successful assay lookup does not mean a measurement was written' => s
     }
     my $s = reported( 'datasetjson2bff', in_textfile => 0, data => \@data,
         mapping_file => $mapping, term_audit_file => "$dir/lab.tsv" );
-    is_deeply( counts($s,'LB','measures'), [3,2,0,1], 'lab row without a result skipped' );
+    is_deeply( counts($s,'LB','measurements'), [3,2,0,1], 'lab row without a result skipped' );
     is( check_count($s,'LB.LBTESTCD (ncit.label)','resolved'), 2, 'two assay codes in the output' );
     is( scalar(grep { /LB\.LBTESTCD/ } path("$dir/lab.tsv")->lines), 3, 'audit retains all three lookups' );
 };
 
 subtest 'clinical table rows and measurements are different units' => sub {
     is_deeply( counts( $stages{i2b2}, 'OBSERVATION_FACT', 'Modifier' ), [1,0,1,0], 'a modifier is not an event' );
-    is_deeply( counts( $stages{pcornet}, 'VITAL', 'measures' ), [1,4,0,0], 'PCORnet vital signs' );
-    is_deeply( counts( $stages{sentinel}, 'VITAL_SIGNS', 'measures' ), [1,4,0,0], 'Sentinel vital signs' );
+    is_deeply( counts( $stages{pcornet}, 'VITAL', 'measurements' ), [1,4,0,0], 'PCORnet vital signs' );
+    is_deeply( counts( $stages{sentinel}, 'VITAL_SIGNS', 'measurements' ), [1,4,0,0], 'Sentinel vital signs' );
     my $s = reported( 'pcornet2bff', in_textfile => 0, data => {
         DEMOGRAPHIC => [{PATID => '00001', SEX => 'F'}],
         LAB_RESULT_CM => [
@@ -138,8 +140,8 @@ subtest 'clinical table rows and measurements are different units' => sub {
         DIAGNOSIS => [{PATID => '00001', DX => ''}],
         DEATH => [{PATID => '00001', DEATH_DATE => '2025-01-03', ENCOUNTERID => 'other'}],
     });
-    is_deeply( counts( $s, 'LAB_RESULT_CM', 'measures' ), [2,1,0,1], 'no result skipped, zero mapped' );
-    is_deeply( counts( $s, 'VITAL', 'measures' ), [1,0,0,1], 'empty vital row' );
+    is_deeply( counts( $s, 'LAB_RESULT_CM', 'measurements' ), [2,1,0,1], 'no result skipped, zero mapped' );
+    is_deeply( counts( $s, 'VITAL', 'measurements' ), [1,0,0,1], 'empty vital row' );
     is_deeply( counts( $s, 'DIAGNOSIS', 'diseases' ), [1,0,0,1], 'missing diagnosis code' );
     is( check_count($s, 'LAB_RESULT_CM.RESULT_NUM', 'preserved'), 1, 'decimal formatting is not a changed value' );
     is( check_count($s, 'LAB_RESULT_CM.ENCOUNTERID', 'missing'), 1, 'no encounter row for the copied visit ID' );
@@ -147,7 +149,7 @@ subtest 'clinical table rows and measurements are different units' => sub {
 };
 
 subtest 'native study collections are not inferred from people' => sub {
-    for my $options ( {}, { mapping_file => 't/cbioportal2bff/in/cbioportal_mapping.yaml' } ) {
+    for my $options ( {}, { mapping_file => 't/fixtures/cbioportal/in/cbioportal_mapping.yaml' } ) {
         my $engine = build_convert( method => 'cbioportal2bff', in_file => $study, %$options,
             entities => [qw(individuals biosamples datasets cohorts)], collect_report => 1 );
         $engine->_run_bundle_view;
@@ -172,10 +174,10 @@ subtest 'native study collections are not inferred from people' => sub {
 
 subtest 'FHIR distinguishes a patient result, a panel and a specimen result' => sub {
     my $stage = $stages{fhir};
-    is_deeply( counts($stage,'Observation','measures'), [2,2,0,0], 'only patient measurements' );
+    is_deeply( counts($stage,'Observation','measurements'), [2,2,0,0], 'only patient measurements' );
     is_deeply( counts($stage,'Observation (specimen)','info.phenopacket.biosamples.measurements'),
         [1,1,0,0], 'specimen result is attached to the embedded sample' );
-    my $mcode = reported( 'fhir2bff', in_file => 't/fhir2bff/in/mcode-patient-bundle-jenny-m.json' );
+    my $mcode = reported( 'fhir2bff', in_file => 't/fixtures/fhir/r4/in/mcode-patient-bundle-jenny-m.json' );
     ok( check_count($mcode, 'Condition.stage', 'transformed'), 'mCODE cancer stage included' );
 
     my $subject = {reference => 'Patient/participant-07'};
@@ -193,7 +195,7 @@ subtest 'FHIR distinguishes a patient result, a panel and a specimen result' => 
         {resourceType => 'UntrustedResourceName', subject => $subject},
     )]};
     my $s = reported( 'fhir2bff', in_textfile => 0, data => $bundle );
-    is_deeply( counts($s,'Observation','measures'), [1,2,0,0], 'one panel, two usable results' );
+    is_deeply( counts($s,'Observation','measurements'), [1,2,0,0], 'one panel, two usable results' );
     is( check_count($s,'Observation.component','unmapped'), 1, 'component without value' );
     is( check_count($s,'Observation.component.valueBoolean','derived_id'), 1, 'negative result retained' );
     is_deeply( counts($s,'Observation','No matching patient'), [1,0,0,1], 'unlinked result counted before grouping' );
@@ -252,7 +254,7 @@ subtest 'reports for chained routes cover both conversions' => sub {
             ok( @{ $steps->[1]{records} } && @{ $steps->[1]{checks} }, "$method includes final output checks" );
         }
     }
-    my $status = system( $^X, '-Ilib', cli_script_path(), '-ipcornet', 't/pcornet2bff/in',
+    my $status = system( $^X, '-Ilib', cli_script_path(), '-ipcornet', 't/fixtures/pcornet/7.0/in',
         '-opxf', "$dir/people.json", '--conversion-report', "$dir/report.json" );
     is( $status, 0, 'PCORnet CLI conversion' ) or return;
     my $report = load_json_file("$dir/report.json");

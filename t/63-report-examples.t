@@ -30,7 +30,7 @@ sub completed_run {
 
 my $data = {
     patient => { id => 'synthetic-01' },
-    compositions => [ map { load_json_file("t/openehr2bff/in/$_.json") }
+    compositions => [ map { load_json_file("t/fixtures/openehr/in/$_.json") }
         qw(gecco_personendaten ips_canonical laboratory_report compo_corona) ],
 };
 my $request = { conversion => 'openehr2omop', input => {data => $data},
@@ -53,7 +53,7 @@ for my $stage (@{$meta->{conversionReport}{stages}}) {
 my $first = $meta->{reportExamples}{openehr2bff};
 my $second = $meta->{reportExamples}{bff2omop};
 is($first->{$checks{openehr2bff}{'Symptom presence'}}{output}, 'false', 'false is a value');
-is_deeply($second->{$checks{bff2omop}{'measures.timeObserved.timestamp'}},
+is_deeply($second->{$checks{bff2omop}{'measurements.timeObserved.timestamp'}},
     {input => '2014-02-05T12:54:54', output => '2014-02-05'}, 'real timestamp and transformed value');
 is_deeply($second->{$checks{bff2omop}{'diseases.ageOfOnset'}},
     {input => undef, output => '1900-01-01'}, 'distinguishes absent input from a defaulted date');

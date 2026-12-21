@@ -12,7 +12,7 @@ use Convert::Pheno::HTTP::Jobs;
 my $root = tempdir(CLEANUP => 1);
 my $count = $ENV{CONVERT_PHENO_LARGE_TEST_RECORDS} || 1000;
 die 'Invalid record count' unless $count =~ /\A[1-9][0-9]*\z/ && $count <= 100000;
-my $record = decode_json(path('t/pxf2bff/in/pxf.json')->slurp_raw)->[0];
+my $record = decode_json(path('t/fixtures/pxf/2.0.0/in/pxf.json')->slurp_raw)->[0];
 my $source = path($root, 'synthetic.json');
 open my $fh, '>:raw', $source or die $!;
 print {$fh} '[';

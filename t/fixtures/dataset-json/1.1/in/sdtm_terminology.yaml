@@ -1,0 +1,41 @@
+mappingVersion: 2
+source:
+  profile: sdtm
+target:
+  model: beacon
+  schemaVersion: 2.3.0
+project:
+  id: STUDY-JSON-01
+  version: '1.0'
+defaults:
+  ontology: ncit
+terminology:
+  AE.AESEV:
+    terms:
+      MILD: { id: NCIT:C70666, label: Mild }
+      MODERATE: { id: NCIT:C61376, label: Moderate }
+  LB.LBTESTCD:
+    query:
+      from: value
+      aliases:
+        ALT: Alanine Aminotransferase Measurement
+        HGB: Hemoglobin Measurement
+        COV2: SARS-CoV-2 RNA Measurement
+  VS.VSTESTCD:
+    query:
+      from: value
+      aliases:
+        WEIGHT: Body Weight Measurement
+  LB.LBSTRESC:
+    query:
+      from: value
+  MH.MHDECOD:
+    query:
+      from: value
+      aliases:
+        # Only the reported label specifies type 2, not the broader MHDECOD.
+        Type 2 diabetes mellitus: Type 2 Diabetes Mellitus
+    terms:
+      Asthma:
+        id: NCIT:C28397
+        label: Asthma

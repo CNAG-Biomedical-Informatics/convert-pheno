@@ -53,7 +53,8 @@ Supported directions are:
 - **OMOP output:** CSV tables written from the normalized BFF representation
 
 :::tip[Supported OMOP versions]
-The implemented mappings target OMOP CDM 5.3 and 5.4.
+Convert-Pheno reads and writes the supported tables in **5.4 and 5.5**.
+It can also read 5.3 exports using the 5.4 mapping. Output defaults to **5.4**.
 :::
 
 For the evaluated OMOP-CDM to Beacon v2 workflow, see the
@@ -91,6 +92,13 @@ one file per OMOP table in a package. A practical conversion normally needs
 convert-pheno -iomop omop-export/ -obff individuals.json
 convert-pheno -iomop omop-export.zip -obff individuals.json
 ```
+
+Convert-Pheno checks `CDM_SOURCE` first. Without a declared version, it looks
+for 5.5 columns such as `OBSERVATION.value_as_date`. If neither is available,
+it uses 5.4. To choose the layout yourself, add `-iv 5.5` (`--input-version 5.5`) or
+select **OMOP input version** in Desktop's **Advanced options**.
+The conversion report distinguishes the source version from the layout used
+to read it.
 
 **Set a dataset ID or name:** add an optional `--mapping-file` containing dataset
 metadata, without changing the built-in OMOP field mapping. Follow the
@@ -183,6 +191,19 @@ OMOP output consists of table CSV files such as `PERSON.csv`,
 `CONDITION_OCCURRENCE.csv`, `MEASUREMENT.csv`, and other supported tables.
 The files are written under `--out-dir`; `--out-name TABLE=FILE` can override
 an individual table filename.
+
+For **5.5** output, choose **OMOP output version** in Desktop or run:
+
+```bash
+convert-pheno -ibff individuals.json -oomop --out-dir results \
+  --ohdsi-db --output-version 5.5
+```
+
+You can shorten `--output-version 5.5` to `-ov 5.5`.
+A BFF-to-OMOP mapping file can also set `target.schemaVersion: '5.5'`.
+If you specify the version in both places, the two must agree. In a
+CSV-to-OMOP conversion the mapping file describes the Beacon step, so use
+`--output-version` for the final OMOP tables.
 
 BFF, PXF, CSV, REDCap, CDISC-ODM, cBioPortal, Dataset-JSON, Dataset-XML,
 FHIR/mCODE, [openEHR](openehr#omop-output), i2b2, PCORnet and Sentinel can

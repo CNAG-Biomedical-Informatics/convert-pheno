@@ -9,7 +9,8 @@ use File::Basename;
 use Text::CSV_XS           qw(csv);
 use Sort::Naturally        qw(nsort);
 use List::Util             qw(any);
-use File::Spec::Functions  qw(catdir);
+use File::Spec::Functions  qw(catdir catfile);
+use File::ShareDir::ProjectDistDir qw(dist_dir);
 use IO::Compress::Gzip     qw($GzipError);
 use IO::Uncompress::Gunzip qw($GunzipError);
 
@@ -51,6 +52,7 @@ sub read_redcap_dict_file {
 
 sub read_mapping_file {
     my $arg = shift;
+    return $arg->{_source_mapping} if $arg->{_source_mapping};
 
     # Read and load mapping file
     my $data_mapping_file = load_mapping_document( $arg->{mapping_file} );
@@ -62,6 +64,7 @@ sub read_mapping_file {
             data        => $data_mapping_file,
             debug       => $arg->{self_validate_schema},
             schema_file => $arg->{schema_file}
+              // catfile( dist_dir('Convert-Pheno'), 'schema', 'mapping-v2.json' )
         }
     );
     $jv->json_validate;
@@ -89,6 +92,17 @@ my %OMOP_NUMERIC = map { $_ => 1 } qw(
     year_of_birth month_of_birth day_of_birth refills days_supply quantity
     value_as_number range_low range_high
 );
+
+# Eunomia CSV exports use upper case, PostgreSQL dumps usually lower case.
+sub _omop_headers {
+    my ($headers) = @_;
+    my %seen;
+    for my $field (@$headers) {
+        $field = lc $field;
+        die "Duplicate OMOP column <$field>\n" if $seen{$field}++;
+    }
+    return $headers;
+}
 
 sub _omop_numeric_columns {
     my ($headers) = @_;
@@ -125,6 +139,7 @@ sub read_sqldump {
     # Define variables that modify what we load
     my $max_lines_sql = $self->{max_lines_sql};
     my @omop_tables   = @{ $self->{omop_tables} };
+    push @omop_tables, 'CDM_SOURCE' if $arg->{table_headers} && !grep { $_ eq 'CDM_SOURCE' } @omop_tables;
     my $stream_index  = $arg->{stream_index};
     my %requested = map { lc($_) => 1 } @{ $self->{prev_omop_tables} || [] };
 
@@ -150,7 +165,7 @@ sub read_sqldump {
     my $total_count = 0;
     my @headers;
     my $numeric;
-    my $headers_data_structure;
+    my $headers_data_structure = $arg->{table_headers} || {};
     my $table_name;
 
     while ( my $line = <$fh> ) {
@@ -166,16 +181,20 @@ sub read_sqldump {
             $line =~ s/[\(\),]//g;    # getting rid of (),
             @headers = split /\s+/, $line;
 
-            $table_name = uc( ( split /\./, $headers[1] )[1] );    # ATTRIBUTE_DEFINITI
+            $table_name = uc( ( split /\./, $headers[1] )[1] );
+            next unless (any { $_ eq $table_name } @omop_tables)
+              || ($arg->{table_headers} && any { $_ eq $table_name } @omop_supported_tables);
+            my $columns = _omop_headers([ @headers[ 2 .. $#headers - 2 ] ]);
+            $headers_data_structure->{$table_name} = $columns;
 
             # The metadata pass already scans the whole dump. Bookmark the
             # first row after each requested COPY header so we can stream in
             # the user's table order without scanning every preceding line
             # again. Keep one offset and column list per table, not its rows.
-            if ( $stream_index && $headers[1] =~ /^"?\w+"?\.(\w+)$/ && $requested{$1} ) {
+            if ( $stream_index && $requested{lc $table_name} ) {
                 $stream_index->{$table_name} //= {
                     offset  => tell($fh),
-                    headers => [ @headers[ 2 .. $#headers - 2 ] ],
+                    headers => $columns,
                 };
             }
 
@@ -184,7 +203,7 @@ sub read_sqldump {
             next unless any { $_ eq $table_name } @omop_tables;
 
             # Discarding headers which are not terms/variables
-            @headers = @headers[ 2 .. $#headers - 2 ];
+            @headers = @$columns;
             $numeric = _omop_numeric_columns(\@headers);
 
             # Turning on the switch for later
@@ -195,9 +214,6 @@ sub read_sqldump {
 
             # Initializing $data>key as empty arrayref
             $data->{$table_name} = [];
-
-            # Loading headers
-            $headers_data_structure->{$table_name} = [@headers];
 
             # Jump one line
             $line = <$fh>;
@@ -265,7 +281,7 @@ sub _stream_table_headers {
         next unless $line =~ $copy;
         $line =~ s/[(),]//g;
         my @fields = split /\s+/, $line;
-        return @fields[ 2 .. $#fields - 2 ];
+        return @{ _omop_headers([ @fields[ 2 .. $#fields - 2 ] ]) };
     }
     return;
 }
@@ -447,8 +463,8 @@ sub transpose_omop_data_structure {
     say "> Transposing OMOP data..." if $self->{debug};
     my $omop_person_id = {};
 
-    # Only performed for $omop_main_table
-    for my $table ( @{ $omop_main_table->{$omop_version} } ) {    # global
+    # Both CDM layouts use the same person-level grouping.
+    for my $table ( 'PERSON', @omop_array_tables ) {
         my $multiple = any { $_ eq $table } @omop_array_tables;
 
         # We void the table when reading to avoid data duplication in RAM
@@ -566,6 +582,7 @@ sub read_csv {
 
     # Get headers
     my $headers = $csv->getline($fh);
+    _omop_headers($headers) if $arg->{omop};
     # CSV and REDCap mappings need the source text, including choice codes.
     my $numeric = $arg->{omop} ? _omop_numeric_columns($headers)
       : $coerce_numbers ? [ (1) x @$headers ] : [];
@@ -574,6 +591,12 @@ sub read_csv {
     die
       "Are you sure you are using the right --sep <$separator> for your data?\n"
       if is_separator_incorrect($headers);
+
+    $arg->{table_headers}{ $arg->{table} } = $headers if $arg->{table_headers};
+    if ($arg->{header_only}) {
+        close $fh;
+        return;
+    }
 
     # Load data
     my @aoh;
@@ -642,7 +665,7 @@ sub read_csv_stream {
       $entity_stream_mode ? undef : open_filehandle( $self->{out_file}, 'a', raw => 1 );
 
     # Get headers
-    my $headers = $csv->getline($fh_in);
+    my $headers = _omop_headers($csv->getline($fh_in));
     my $numeric = _omop_numeric_columns($headers);
 
     # *** IMPORTANT ***

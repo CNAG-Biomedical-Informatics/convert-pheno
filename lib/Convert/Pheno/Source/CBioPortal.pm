@@ -36,13 +36,7 @@ sub load {
     if ( defined $converter->{mapping_file}
         && length $converter->{mapping_file} )
     {
-        my $mapping = read_mapping_file(
-            {
-                mapping_file         => $converter->{mapping_file},
-                self_validate_schema => $converter->{self_validate_schema},
-                schema_file          => $converter->{schema_file},
-            }
-        );
+        my $mapping = read_mapping_file($converter);
         my $compiled = compile_mapping(
             $mapping,
             source_profile => 'cbioportal',

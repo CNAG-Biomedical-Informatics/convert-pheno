@@ -11,11 +11,11 @@ use Convert::Pheno::HTTP::Jobs;
 my $root=tempdir(CLEANUP=>1);
 my $jobs=Convert::Pheno::HTTP::Jobs->new(root=>$root,worker=>path('api/perl/worker.pl')->absolute->stringify);
 END {$jobs->shutdown if $jobs}
-my $source=$jobs->register_file('t/csv2bff/in/csv_data.csv');
-my $mapping=$jobs->register_file('t/csv2bff/in/csv_mapping.yaml');
-my $original=path('t/csv2bff/in/csv_mapping.yaml')->slurp_utf8;
+my $source=$jobs->register_file('t/fixtures/csv/in/csv_data.csv');
+my $mapping=$jobs->register_file('t/fixtures/csv/in/csv_mapping.yaml');
+my $original=path('t/fixtures/csv/in/csv_mapping.yaml')->slurp_utf8;
 my $copy=$jobs->save_mapping($original."\n# Reviewed copy\n");
-is(path('t/csv2bff/in/csv_mapping.yaml')->slurp_utf8,$original,'validation never modifies source mapping');
+is(path('t/fixtures/csv/in/csv_mapping.yaml')->slurp_utf8,$original,'validation never modifies source mapping');
 sub complete {
     my ($request) = @_;
     my $job = $jobs->submit($request);
@@ -52,7 +52,7 @@ subtest 'review a value and rerun against the original input' => sub {
     # Put one beyond the first 100 successful lookups, and include another
     # participant with the same diagnosis in a different column.
     my $csv = path($root, 'csv_data.csv');
-    my $rows = join '', (path('t/csv2bff/in/csv_data.csv')->lines_raw)[0..2,5..10,3..4];
+    my $rows = join '', (path('t/fixtures/csv/in/csv_data.csv')->lines_raw)[0..2,5..10,3..4];
     $rows =~ s/,Asthma,Hypertension,Diabetes,/,LOCAL-A,Hypertension,Diabetes,/g;
     $csv->spew_raw($rows);
     my $handle = $jobs->register_file("$csv");

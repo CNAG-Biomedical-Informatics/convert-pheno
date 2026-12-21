@@ -8,7 +8,7 @@ use Test::More;
 use Test::ConvertPheno qw(build_convert load_csv_table slurp_file test_ohdsi_db_dir);
 
 my $convert = build_convert(
-    in_file   => 't/bff2omop/in/individuals.json',
+    in_file   => 't/fixtures/bff/2.0.0/in/roundtrip/individuals.json',
     ohdsi_db  => 1,
     path_to_ohdsi_db => test_ohdsi_db_dir(),
     method    => 'bff2omop',
@@ -17,10 +17,10 @@ my $convert = build_convert(
 my $got = $convert->bff2omop;
 
 my %expected = (
-    PERSON               => load_csv_table('t/bff2omop/out/eunomia_PERSON.csv'),
-    CONDITION_OCCURRENCE => load_csv_table('t/bff2omop/out/eunomia_CONDITION_OCCURRENCE.csv'),
-    OBSERVATION          => load_csv_table('t/bff2omop/out/eunomia_OBSERVATION.csv'),
-    PROCEDURE_OCCURRENCE => load_csv_table('t/bff2omop/out/eunomia_PROCEDURE_OCCURRENCE.csv'),
+    PERSON               => load_csv_table('t/fixtures/bff/2.0.0/out/omop/5.4/eunomia_PERSON.csv'),
+    CONDITION_OCCURRENCE => load_csv_table('t/fixtures/bff/2.0.0/out/omop/5.4/eunomia_CONDITION_OCCURRENCE.csv'),
+    OBSERVATION          => load_csv_table('t/fixtures/bff/2.0.0/out/omop/5.4/eunomia_OBSERVATION.csv'),
+    PROCEDURE_OCCURRENCE => load_csv_table('t/fixtures/bff/2.0.0/out/omop/5.4/eunomia_PROCEDURE_OCCURRENCE.csv'),
 );
 
 for my $table ( sort keys %expected ) {
@@ -38,7 +38,7 @@ subtest 'Desktop BFF example preserves the source and audits the cleaned lookup'
     my $tmp = tempdir(CLEANUP => 1);
     my $desktop = build_convert(
         method           => 'bff2omop',
-        in_file          => 't/bff2pxf/in/individuals.json',
+        in_file          => 't/fixtures/bff/2.0.0/in/individuals.json',
         ohdsi_db         => 1,
         path_to_ohdsi_db => test_ohdsi_db_dir(),
         term_audit_file  => "$tmp/audit.tsv",

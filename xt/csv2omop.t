@@ -18,9 +18,10 @@ unless ( has_ohdsi_db() ) {
     plan skip_all => "the current share/db bundle must contain ohdsi.db";
 }
 
-my $infile      = File::Spec->catfile($Bin, '../t/csv2bff', 'in',  'csv_data.csv');
-my $mapfile     = File::Spec->catfile($Bin, '../t/csv2bff', 'in',  'csv_mapping.yaml');
-my $refdir      = File::Spec->catfile($Bin, '../t/csv2omop', 'out');
+my $fixtures    = File::Spec->catdir($Bin, '..', 't', 'fixtures', 'csv');
+my $infile      = File::Spec->catfile($fixtures, 'in', 'csv_data.csv');
+my $mapfile     = File::Spec->catfile($fixtures, 'in', 'csv_mapping.yaml');
+my $refdir      = File::Spec->catdir($fixtures, 'out', 'omop', '5.4');
 my $outdir      = File::Spec->catfile($refdir,     'tmp');
 my $ref_prefix  = 'csv';
 

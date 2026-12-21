@@ -4,8 +4,6 @@ use strict;
 use warnings;
 
 use Exporter 'import';
-use File::ShareDir::ProjectDistDir qw(dist_dir);
-use File::Spec::Functions qw(catfile);
 use Storable qw(dclone);
 
 use Convert::Pheno::CDISC::SDTM::Normalizer qw(
@@ -56,15 +54,7 @@ sub prepare_sdtm_terminology {
     my $mapping;
 
     if ( defined $converter->{mapping_file} && length $converter->{mapping_file} ) {
-        my $schema_file = $converter->{schema_file}
-          // catfile( dist_dir('Convert-Pheno'), 'schema', 'mapping-v2.json' );
-        my $loaded = read_mapping_file(
-            {
-                mapping_file         => $converter->{mapping_file},
-                self_validate_schema => $converter->{self_validate_schema},
-                schema_file          => $schema_file,
-            }
-        );
+        my $loaded = read_mapping_file($converter);
         $mapping = compile_mapping(
             $loaded,
             source_profile => 'sdtm',

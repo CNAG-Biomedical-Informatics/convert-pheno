@@ -53,9 +53,12 @@ sub run_conversion_pipeline {
     while ( $execution->has_next_stage ) {
         my ( $stage, $arguments ) = $execution->begin_next_stage;
         my $stage_converter = Convert::Pheno->new($arguments);
+        $stage_converter->{method_ori} = $spec->{name};
         $stage_converter->{_report_examples} = $converter->{_report_examples};
         $stage_converter->{_review_focus} = $converter->{_review_focus} if $converter->{_review_focus};
         my $result = $stage_converter->$stage();
+        $converter->{_omop_output_version} = $stage_converter->{_omop_output_version}
+          if $stage eq 'bff2omop';
         if ( my $report = $stage_converter->conversion_report ) {
             push @reports, @{ $report->{stages} };
         }

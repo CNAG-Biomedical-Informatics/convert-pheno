@@ -36,12 +36,12 @@ creates one BFF `individuals` record per patient.
 
 | PCORnet source | BFF target | Behavior |
 | --- | --- | --- |
-| `LAB_RESULT_CM.LAB_LOINC` | `measures[].assayCode` | Uses `LOINC:`; laboratory name fields supply the label |
-| laboratory name or test code without LOINC | `measures[].assayCode` | Retained as a source-derived PCORnet laboratory term |
-| numeric result and unit | `measurementValue.quantity` | Keeps the value, unit and each numeric reference limit, even if only one is supplied |
+| `LAB_RESULT_CM.LAB_LOINC` | `measurements[].assayCode` | Uses `LOINC:`; laboratory name fields supply the label |
+| laboratory name or test code without LOINC | `measurements[].assayCode` | Retained as a source-derived PCORnet laboratory term |
+| numeric result and unit | `measurementValue` | Keeps the value, unit and reference range. A single limit goes in `_referenceRange` |
 | qualitative or text result | categorical `measurementValue` | Used when no numeric result is available |
-| `VITAL` height, weight, BMI, systolic, diastolic | `measures[]` | Uses built-in LOINC assay codes and retains supplied values and units |
-| `OBS_CLIN` code and result | `measures[]` | Numeric or categorical clinical observation is retained |
+| `VITAL` height, weight, BMI, systolic, diastolic | `measurements[]` | Uses built-in LOINC assay codes and retains supplied values and units |
+| `OBS_CLIN` code and result | `measurements[]` | Numeric or categorical clinical observation is retained |
 | `OBS_GEN` code | `phenotypicFeatures[].featureType` | Type and label fields are retained when supplied |
 
 ## Treatments

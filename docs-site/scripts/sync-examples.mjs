@@ -10,15 +10,15 @@ const examplesDir = path.join(docsSiteDir, 'static', 'examples');
 
 const examples = [
   {
-    source: path.join(repoRoot, 't', 'bff2pxf', 'in', 'individuals.json'),
+    source: path.join(repoRoot, 't', 'fixtures', 'bff', '2.3.0', 'in', 'individuals.json'),
     target: path.join(examplesDir, 'bff-individuals.json'),
   },
   {
-    source: path.join(repoRoot, 't', 'pxf2bff', 'in', 'pxf_biosamples.json'),
+    source: path.join(repoRoot, 't', 'fixtures', 'pxf', '2.0.0', 'in', 'pxf_biosamples.json'),
     target: path.join(examplesDir, 'pxf-biosamples.json'),
   },
   ...['PERSON.csv', 'CONCEPT.csv', 'DRUG_EXPOSURE.csv'].map((filename) => ({
-    source: path.join(repoRoot, 't', 'omop2bff', 'in', filename),
+    source: path.join(repoRoot, 't', 'fixtures', 'omop', '5.4', 'in', filename),
     target: path.join(examplesDir, 'omop', filename),
   })),
 ];

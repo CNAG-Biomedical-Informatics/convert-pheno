@@ -203,6 +203,7 @@ export default function App() {
   const tableSource = route && ['csv', 'redcap'].includes(route.source.id) ? files.source?.[0] : undefined
   const sampleRoute = tableSource && routes.find(item=>item.source.id===route?.source.id && item.target.id==='beacon')
   const sampleOptions = sampleRoute && Object.fromEntries(sampleRoute.options
+    .filter(option => option.name !== 'output_version' || route?.target.id === sampleRoute.target.id)
     .filter(option=>!['term_audit','conversion_report'].includes(option.name) && Object.hasOwn(draft.options,option.name))
     .map(option=>[option.name,draft.options[option.name]]))
   const sourceSelected = sourcePreview && files.source?.some(file => file.id === sourcePreview.file.id)
@@ -283,6 +284,7 @@ export default function App() {
       setMissingSources(current => current.filter(item => item.role === 'destination' || supported.has(item.role)))
       if (!supported.has('mapping')) { setMapping(''); setMappingDirty(false) }
       for (const {name} of next.options) {
+        if (name === 'output_version' && route?.target.id !== next.target.id) continue
         if (Object.hasOwn(draft.options, name)) options[name] = draft.options[name]
       }
       if (exampleInput?.autoAudit && next.options.some(option=>option.name==='term_audit')) options.term_audit = 'xlsx'

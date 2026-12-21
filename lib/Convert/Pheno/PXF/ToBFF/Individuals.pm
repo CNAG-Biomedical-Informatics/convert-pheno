@@ -25,7 +25,7 @@ sub map_pxf_to_individual {
     _map_info( $self, $phenopacket, $cohort, $family, $individual );
     _map_interventions_or_procedures( $phenopacket, $individual );
     _map_karyotypicSex( $phenopacket, $individual );
-    _map_measures( $phenopacket, $individual );
+    _map_measurements( $phenopacket, $individual );
     _map_phenotypic_features( $phenopacket, $individual );
     _map_sex( $self, $phenopacket, $individual );
     _map_treatments( $phenopacket, $individual );
@@ -356,7 +356,7 @@ sub _map_karyotypicSex {
       if defined $karyotypic_sex;
 }
 
-sub _map_measures {
+sub _map_measurements {
     my ( $phenopacket, $individual ) = @_;
 
     if ( exists $phenopacket->{measurements} ) {
@@ -379,7 +379,7 @@ sub _map_measures {
                 delete $measure{$_} if exists $measure{$_};
             }
 
-            push @{ $individual->{measures} }, \%measure;
+            push @{ $individual->{measurements} }, \%measure;
         }
     }
 }

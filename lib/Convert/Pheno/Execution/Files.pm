@@ -40,7 +40,7 @@ sub execute_file_conversion {
     my $sink = Convert::Pheno::Sink::FileSet->new({
         request => $request, out_file => $target, %callbacks,
     });
-    $sink->write_result(data => $data, bundle => $bundle);
+    $sink->write_result(data => $data, bundle => $bundle, omop_version => $convert->{_omop_output_version});
     $sink->write_report( $request->{conversion_report_file}, $convert->conversion_report )
       if $request->{conversion_report_file};
     return 1;

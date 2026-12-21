@@ -4,6 +4,7 @@ sidebar_label: BFF to PXF
 ---
 
 :::note[BFF to PXF - Schemas]
+* The tables use Beacon 2.3.0 field names. [Beacon 2.0.0 input](bff#bff-as-input) also works.
 * [Beacon v2 Models - individuals](https://docs.genomebeacons.org/schemas-md/individuals_defaultSchema)
 * [Phenopacket v2 schema](https://phenopacket-schema.readthedocs.io/en/latest/phenopacket.html)
 
@@ -59,15 +60,15 @@ a Beacon `_visit` could not be carried over.
 ### measurements
 | Source field | Target field | Notes |
 | --- | --- | --- |
-| `measures.assayCode` | `measurements.assay` | Renamed |
-| `measures.measurementValue.quantity` | `measurements.value.quantity` | Numeric quantity arm of the Phenopackets value |
-| `measures.measurementValue` ontology term | `measurements.value.ontologyClass` | Bare Beacon `id`/`label` is wrapped in the Phenopackets value arm |
-| `measures.measurementValue.typedQuantities` | `measurements.complexValue.typedQuantities` | Used for complex values |
-| `measures.measurementValue.typedQuantities.quantityType` | `measurements.complexValue.typedQuantities.type` | Inner key renamed |
-| `measures.observationMoment` | `measurements.timeObserved` | Wrapped back into a Phenopackets time element |
-| `measures.date` | `measurements.timeObserved.timestamp` | Used only when `observationMoment` is absent |
-| `measures.timeObserved` | none | The openEHR mapping supplies this field. The PXF step does not use it as a timestamp. |
-| `measures.procedure` | `measurements.procedure` | Nested procedure is remapped with the same rules |
+| `measurements.assayCode` | `measurements.assay` | Renamed |
+| `measurements.measurementValue` | `measurements.value.quantity` | Numeric quantity arm of the Phenopackets value |
+| `measurements.measurementValue` ontology term | `measurements.value.ontologyClass` | Bare Beacon `id`/`label` is wrapped in the Phenopackets value arm |
+| `measurements.measurementValue.typedQuantities` | `measurements.complexValue.typedQuantities` | Used for complex values |
+| `measurements.measurementValue.typedQuantities.quantityType` | `measurements.complexValue.typedQuantities.type` | Inner key renamed |
+| `measurements.observationMoment` | `measurements.timeObserved` | Wrapped back into a Phenopackets time element |
+| `measurements.date` | `measurements.timeObserved.timestamp` | Used only when `observationMoment` is absent |
+| `measurements.timeObserved.timestamp` | `measurements.timeObserved.timestamp` | Used for openEHR when neither `observationMoment` nor `date` provides a time |
+| `measurements.procedure` | `measurements.procedure` | Nested procedure is remapped with the same rules |
 
 ### biosamples
 | Source field | Target field | Notes |

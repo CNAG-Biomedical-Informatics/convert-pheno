@@ -1835,6 +1835,15 @@
               "required": ["stage", "records", "checks", "counts"],
               "properties": {
                 "stage": {"type": "string", "example": "bff2omop"},
+                "omop": {
+                  "type": "object",
+                  "description": "OMOP layout used by this step. declaredInputVersion is absent when CDM_SOURCE does not identify a version.",
+                  "properties": {
+                    "inputVersion": {"type": "string", "enum": ["5.4", "5.5"]},
+                    "declaredInputVersion": {"type": "string", "example": "5.3.1"},
+                    "outputVersion": {"type": "string", "enum": ["5.4", "5.5"]}
+                  }
+                },
                 "truncated": {
                   "type": "object",
                   "description": "Sources where a processing limit left rows unread, with the limit applied to each. Omitted for complete reads.",
@@ -1954,6 +1963,16 @@
             "type": "object",
             "description": "Allowed keys are route-specific; inspect GET /api/conversions.",
             "properties": {
+              "input_version": {
+                "type": "string",
+                "enum": ["5.4", "5.5"],
+                "description": "OMOP input only. Omit to detect the layout from CDM_SOURCE or table columns, falling back to 5.4."
+              },
+              "output_version": {
+                "type": "string",
+                "enum": ["2.0.0", "2.3.0", "5.4", "5.5"],
+                "description": "Final BFF or OMOP output only. A mapping for the final model sets the version unless omitted. Defaults: BFF 2.3.0, OMOP 5.4. Explicit versions must match the mapping."
+              },
               "conversion_report": {
                 "type": "boolean",
                 "default": false,

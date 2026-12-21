@@ -42,18 +42,18 @@ plus source-derived `datasets` and `cohorts`.
 
 | FHIR source | BFF target | Behavior |
 | --- | --- | --- |
-| `Observation.code` | `measures[].assayCode` | Maps the assay coding or text |
-| `Observation.component[]` | additional `measures[]` | Each component with a usable code and value becomes a separate measure |
-| `valueQuantity` | `measurementValue.quantity` | Numeric value and coded/display unit are retained |
-| `referenceRange[].low/high` | `measurementValue.quantity.referenceRange` | Retained when both bounds are numeric |
+| `Observation.code` | `measurements[].assayCode` | Maps the assay coding or text |
+| `Observation.component[]` | additional `measurements[]` | Each component with a usable code and value becomes a separate measure |
+| `valueQuantity` | `measurementValue` | Numeric value and coded/display unit are retained |
+| `referenceRange[].low/high` | `measurementValue.referenceRange` | Retained when both bounds are numeric |
 | `valueCodeableConcept` | `measurementValue` | Retained as a categorical ontology term |
-| `valueInteger`, `valueDecimal` | `measurementValue.quantity` | Numeric value is retained with a not-available unit fallback when no unit exists |
+| `valueInteger`, `valueDecimal` | `measurementValue` | Numeric value is retained with a not-available unit fallback when no unit exists |
 | `valueBoolean`, `valueString`, `valueCode`, `valueDateTime`, `valueDate` | `measurementValue` | Retained as a source-derived FHIR term |
-| `Observation.effectiveDateTime`, period start, or `issued` | `measures[].date` | Date component is retained |
-| `Observation.method` | `measures[].procedure.procedureCode` | Retained when coded or labeled |
+| `Observation.effectiveDateTime`, period start, or `issued` | `measurements[].date` | Date component is retained |
+| `Observation.method` | `measurements[].procedure.procedureCode` | Retained when coded or labeled |
 
 An Observation with `specimen.reference` is not added to the individual's
-`measures`. It is mapped to the matching biosample's `measurements` instead.
+`measurements`. It is mapped to the matching biosample's `measurements` instead.
 
 ## Procedures And Treatments
 

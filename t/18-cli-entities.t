@@ -123,7 +123,7 @@ is( $cohorts->[0]{cohortType}, 'study-defined', 'cohorts output defaults to stud
 is( $cohorts->[0]{cohortSize}, 1, 'cohorts output records the cohort size' );
 
 {
-    my $mapping = load_mapping_document('t/csv2bff/in/csv_mapping.yaml');
+    my $mapping = load_mapping_document('t/fixtures/csv/in/csv_mapping.yaml');
     $mapping->{beacon}{datasets} = {
         defaults => {
                 id          => 'dataset-from-yaml',
@@ -156,7 +156,7 @@ is( $cohorts->[0]{cohortSize}, 1, 'cohorts output records the cohort size' );
     my @mapping_cmd = (
         $^X,
         $cli,
-        '-icsv', 't/csv2bff/in/csv_data.csv',
+        '-icsv', 't/fixtures/csv/in/csv_data.csv',
         '--mapping-file', $mapping_file,
         '--sep', ',',
         '-obff',
@@ -359,7 +359,7 @@ is( $cohorts->[0]{cohortSize}, 1, 'cohorts output records the cohort size' );
     my @omop_cmd = (
         $^X,
         $cli,
-        '-ibff', 't/bff2omop/in/individuals.json',
+        '-ibff', 't/fixtures/bff/2.0.0/in/roundtrip/individuals.json',
         '-oomop',
         '--out-dir', $omop_out_dir,
         '--out-name', 'PERSON=patients.csv',
@@ -380,7 +380,7 @@ is( $cohorts->[0]{cohortSize}, 1, 'cohorts output records the cohort size' );
     ok( !-f $default_person, 'CLI does not also write the default PERSON.csv when overridden' );
     ok( -f $default_obs, 'CLI keeps default OMOP table names for non-overridden tables' );
     ok(
-        csv_files_match( 't/bff2omop/out/eunomia_PERSON.csv', $renamed_person ),
+        csv_files_match( 't/fixtures/bff/2.0.0/out/omop/5.4/eunomia_PERSON.csv', $renamed_person ),
         'renamed PERSON.csv still matches the reference OMOP content'
     );
 }

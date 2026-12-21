@@ -13,11 +13,11 @@ use Convert::Pheno::FHIR::Profile::MCode qw(has_profile);
 use Convert::Pheno::Source qw(source_adapter);
 use Test::ConvertPheno qw(load_json_file);
 
-my $fixture_file = 't/fhir2bff/in/patient-bundle.json';
+my $fixture_file = 't/fixtures/fhir/r4/in/patient-bundle.json';
 my $fixture      = load_json_file($fixture_file);
 my $patient_id   = '5b24c87b-6223-f5b4-51e9-82051159bd1d';
 my $mcode_fixture_file =
-  't/fhir2bff/in/mcode-patient-bundle-jenny-m.json';
+  't/fixtures/fhir/r4/in/mcode-patient-bundle-jenny-m.json';
 
 ok(
     has_profile(
@@ -91,7 +91,7 @@ ok(
         }
     );
     my $individuals = $convert->fhir2bff;
-    my $expected    = load_json_file('t/fhir2bff/out/individuals.json');
+    my $expected    = load_json_file('t/fixtures/fhir/r4/out/bff/2.3.0/individuals.json');
 
     is_deeply( $individuals, $expected, 'fhir2bff matches the validated fixture' );
     is(
@@ -100,7 +100,7 @@ ok(
         'FHIR Condition maps its coding to a disease CURIE'
     );
     is(
-        $individuals->[0]{measures}[0]{assayCode}{id},
+        $individuals->[0]{measurements}[0]{assayCode}{id},
         'LOINC:5792-7',
         'FHIR Observation maps its assay coding'
     );
@@ -161,7 +161,7 @@ ok(
     );
     ok(
         ( scalar grep { $_->{assayCode}{id} eq 'LOINC:89247-1' }
-              @{ $individual->{measures} } ),
+              @{ $individual->{measurements} } ),
         'mCODE ECOG performance status remains a structured measure'
     );
     ok(
@@ -365,15 +365,15 @@ subtest 'results and vital status stay with their own patient' => sub {
     is_deeply( $person{b}{info}{phenopacket}{vitalStatus},
         {status => 'DECEASED', timeOfDeath => {timestamp => '2020-03-15T12:00:00Z'}},
         'death timestamp is preserved' );
-    my $measures = $person{a}{measures};
-    is_deeply( [map { $_->{assayCode}{label} } @$measures], [qw(Count Detected Comment)],
+    my $measurements = $person{a}{measurements};
+    is_deeply( [map { $_->{assayCode}{label} } @$measurements], [qw(Count Detected Comment)],
         'only components with values become measurements' );
-    is( $measures->[0]{measurementValue}{quantity}{value}, 0, 'a zero count is a result' );
-    is( $measures->[1]{measurementValue}{label}, 'false', 'a negative result is not missing' );
-    is( $measures->[2]{measurementValue}{label}, 'No change', 'retains a text result' );
-    is( $measures->[0]{date}, '2019-10-12', 'components inherit the panel date' );
-    is( $measures->[0]{procedure}{procedureCode}{label}, 'Manual', 'components inherit the method' );
-    ok( !exists $person{b}{measures}, 'neither the panel nor the unlinked result leaks to patient b' );
+    is( $measurements->[0]{measurementValue}{value}, 0, 'a zero count is a result' );
+    is( $measurements->[1]{measurementValue}{label}, 'false', 'a negative result is not missing' );
+    is( $measurements->[2]{measurementValue}{label}, 'No change', 'retains a text result' );
+    is( $measurements->[0]{date}, '2019-10-12', 'components inherit the panel date' );
+    is( $measurements->[0]{procedure}{procedureCode}{label}, 'Manual', 'components inherit the method' );
+    ok( !exists $person{b}{measurements}, 'neither the panel nor the unlinked result leaks to patient b' );
     my $feature = $person{b}{phenotypicFeatures}[0];
     is( $feature->{featureType}{id}, 'HP:0001250', 'HPO in the value identifies a finding' );
     is( $feature->{onset}, '2019-09-10T12:00:00Z', 'keeps the timestamp without a birth date' );
@@ -408,7 +408,7 @@ subtest 'reference ranges, local medication references and event dates' => sub {
         },
     );
     my $person = Convert::Pheno->new({method => 'fhir2bff', data => $data, test => 1})->fhir2bff->[0];
-    my $quantity = $person->{measures}[0]{measurementValue}{quantity};
+    my $quantity = $person->{measurements}[0]{measurementValue};
     is_deeply( $quantity->{referenceRange}, {low => 0, high => 4, unit => $quantity->{unit}},
         'uses the complete range with the original unit and zero lower bound' );
     is( scalar @{$person->{treatments}}, 1, 'a contained medication cannot be resolved outside its owner' );

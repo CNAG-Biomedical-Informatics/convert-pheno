@@ -8,11 +8,21 @@ import type { OptionDefinition } from '../types'
 function Form() {
   const [values, setValues] = useState<Record<string, unknown>>({search: 'exact'})
   const definitions = Object.entries(registry.option_definitions).map(([name, definition]) => ({name, ...definition})) as OptionDefinition[]
+  definitions.push({ ...registry.formats.omop.output_version, name: 'output_version', kind: 'select', default: undefined })
   definitions.find(option => option.name === 'omop_tables')!.values = ['MEASUREMENT', 'SPECIMEN']
   return <><ConversionOptions definitions={definitions} values={values} onChange={setValues} /><output data-testid="values">{JSON.stringify(values)}</output></>
 }
 
 describe('registry-driven conversion settings', () => {
+  it('lets the mapping choose the OMOP version until the user selects one', () => {
+    render(<Form />)
+    const option = screen.getByLabelText('OMOP output version')
+    expect(option).toHaveDisplayValue('Automatic')
+    fireEvent.change(option, {target: {value: '5.5'}})
+    expect(JSON.parse(screen.getByTestId('values').textContent!)).toHaveProperty('output_version', '5.5')
+    fireEvent.change(option, {target: {value: ''}})
+    expect(JSON.parse(screen.getByTestId('values').textContent!)).not.toHaveProperty('output_version')
+  })
   it('shows similarity settings only for mixed and fuzzy without losing edits', () => {
     render(<Form />)
     expect(screen.queryByLabelText('Minimum similarity score')).not.toBeInTheDocument()

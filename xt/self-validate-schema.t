@@ -25,9 +25,9 @@ plan skip_all => 'Requires IO::Socket::SSL for schema self-validation'
 
 my $ok = eval {
     my $convert = build_convert(
-        in_file              => 't/redcap2bff/in/redcap_data.csv',
-        redcap_dictionary    => 't/redcap2bff/in/redcap_dictionary.csv',
-        mapping_file         => 't/redcap2bff/in/redcap_mapping.yaml',
+        in_file              => 't/fixtures/redcap/in/redcap_data.csv',
+        redcap_dictionary    => 't/fixtures/redcap/in/redcap_dictionary.csv',
+        mapping_file         => 't/fixtures/redcap/in/redcap_mapping.yaml',
         schema_file          => 't/schema/malformed.json',
         self_validate_schema => 1,
         method               => 'redcap2bff',

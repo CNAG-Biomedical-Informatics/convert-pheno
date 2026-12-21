@@ -17,6 +17,8 @@ our @EXPORT_OK = qw(
   is_public_conversion
   public_conversions
   registry_metadata
+  version_option
+  validate_versions
 );
 
 my $registry_file =
@@ -98,6 +100,26 @@ sub is_http_conversion {
     my ($conversion) = @_;
     return 0 unless is_public_conversion($conversion);
     return $PUBLIC_CONVERSION{$conversion}{http_enabled} ? 1 : 0;
+}
+
+sub version_option {
+    my ( $format, $option ) = @_;
+    my $definition = $registry->{formats}{$format}{$option};
+    return $definition ? dclone($definition) : undef;
+}
+
+sub validate_versions {
+    my ( $spec, $options ) = @_;
+    for my $name (qw(input_version output_version)) {
+        my $version = $options->{$name};
+        next unless defined $version;
+        my $format = $spec->{ $name eq 'input_version' ? 'source' : 'target' };
+        (my $flag = $name) =~ tr/_/-/;
+        my $option = version_option( $format, $name )
+          or die "--$flag is not supported for <$format>\n";
+        die "Unsupported --$flag for <$format>. Choose " . join(' or ', @{ $option->{values} }) . ".\n"
+          if ref $version || !grep { $_ eq $version } @{ $option->{values} };
+    }
 }
 
 sub http_request_fields {

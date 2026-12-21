@@ -11,7 +11,7 @@ in the sidebar.
 - **Main outputs:** BFF, Phenopackets v2, and OMOP-CDM CSV tables
 - **[Inspection outputs](conversion-recipes#inspection-outputs):** flattened JSON or YAML, CSV, and JSON-LD or YAML-LD from BFF or PXF input
 
-Most routes use BFF as the internal target model. The CLI handles any intermediate BFF conversion automatically.
+Most routes share a [BFF-derived target model](mapping-steps). You don't need an intermediate file.
 
 ## Conversion map
 

@@ -35,11 +35,11 @@ through the optional SDTM terminology mapping described under
 | `AE.AEDECOD`, fallback `AE.AETERM` | `phenotypicFeatures[].featureType` | Adverse events are emitted with `excluded: false` |
 | `AE.AESEV` | `phenotypicFeatures[].severity` | Retained as a source-derived CDISC term |
 | `AE.AESTDTC`, `AE.AEENDTC` | `phenotypicFeatures[].onset`, `.resolution` | Supported values become timestamp time elements |
-| `LB.LBTESTCD`, fallback `LB.LBTEST` | `measures[].assayCode` | `LBTEST` is preferred as the label |
-| `VS.VSTESTCD`, fallback `VS.VSTEST` | `measures[].assayCode` | `VSTEST` is preferred as the label |
-| `LB/VS.STRESN`, `.STRESU` | `measures[].measurementValue.quantity` | Keeps the numeric result, unit and each numeric reference limit (`STNRLO`, `STNRHI`) |
-| `LB/VS.STRESC` | `measures[].measurementValue` | Used as a categorical ontology term when no numeric result is available |
-| `LB.LBDTC`, `VS.VSDTC` | `measures[].date` | Date component is retained |
+| `LB.LBTESTCD`, fallback `LB.LBTEST` | `measurements[].assayCode` | `LBTEST` is preferred as the label |
+| `VS.VSTESTCD`, fallback `VS.VSTEST` | `measurements[].assayCode` | `VSTEST` is preferred as the label |
+| `LB/VS.STRESN`, `.STRESU` | `measurements[].measurementValue` | Keeps the value, unit and reference limits (`STNRLO`, `STNRHI`). A single limit goes in `_referenceRange` |
+| `LB/VS.STRESC` | `measurements[].measurementValue` | Used as a categorical ontology term when no numeric result is available |
+| `LB.LBDTC`, `VS.VSDTC` | `measurements[].date` | Date component is retained |
 | `CM.CMDECOD`, fallback `CM.CMTRT` | `treatments[].treatmentCode` | Reported treatment is preferred as the label |
 | `EX.EXTRT` | `treatments[].treatmentCode` | Exposure treatment is retained as a source-derived term |
 | `CM.CMROUTE`, `EX.EXROUTE` | `treatments[].routeOfAdministration` | Route is retained as a source-derived term |
@@ -79,9 +79,9 @@ terms, match provenance, and fallbacks. See [Terminology Search](terminology-sea
 for the complete contract.
 
 The checked-in references deliberately include both the [baseline fallback
-output](https://github.com/CNAG-Biomedical-Informatics/convert-pheno/blob/main/t/datasetjson2bff/out/individuals.json)
+output](https://github.com/CNAG-Biomedical-Informatics/convert-pheno/blob/main/t/fixtures/dataset-json/1.1/out/bff/2.3.0/individuals.json)
 and an [output using the reviewed terminology
-mapping](https://github.com/CNAG-Biomedical-Informatics/convert-pheno/blob/main/t/datasetjson2bff/out/terminology/individuals.json).
+mapping](https://github.com/CNAG-Biomedical-Informatics/convert-pheno/blob/main/t/fixtures/dataset-json/1.1/out/bff/2.3.0/terminology/individuals.json).
 
 All supplied subject-level rows are copied under `info.datasetJson.domains` by
 default. Domains without a first-class mapping are also named in

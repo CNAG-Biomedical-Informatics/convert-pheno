@@ -14,7 +14,7 @@ use Convert::Pheno::HTTP::Service qw(execute);
 my $jobs;
 local $ENV{CONVERT_PHENO_JOB_LIMIT} = 4;
 END { $jobs->shutdown if $jobs }
-my $source = 't/pxf2bff/in/pxf.json';
+my $source = 't/fixtures/pxf/2.0.0/in/pxf.json';
 my $worker = abs_path('t/lib/concurrent-conversion-worker.pl');
 my $options = {test => JSON::XS::true};
 my $output = {entities => ['individuals', 'biosamples']};

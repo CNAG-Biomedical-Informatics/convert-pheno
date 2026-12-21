@@ -14,6 +14,7 @@ use Test::ConvertPheno qw(
   csv_files_match
   gunzip_file_content
   slurp_file
+  load_data_file
   load_json_file
   write_json_file
   test_ohdsi_db_dir
@@ -27,40 +28,47 @@ plan skip_all => 'Skipping CLI regression tests on ld architectures due to known
 
 my $tmpdir = tempdir( CLEANUP => 1 );
 my $test_ohdsi_db_dir = test_ohdsi_db_dir();
-my @datasetjson_files = sort glob 't/datasetjson2bff/in/*.json';
-my @datasetxml_files = map { "t/datasetxml2bff/in/$_.xml" } qw(dm mh lb ts);
+my @datasetjson_files = sort glob 't/fixtures/dataset-json/1.1/in/*.json';
+my @datasetxml_files = map { "t/fixtures/dataset-xml/1.0/in/$_.xml" } qw(dm mh lb ts);
 
 my @cases = (
     {
+        name     => 'bff2pxf_230',
+        cmd      => [ '-ibff', 't/fixtures/bff/2.3.0/in/individuals.json', '-opxf', '__OUT__' ],
+        expected => 't/fixtures/bff/2.3.0/out/pxf/2.0.0/pxf.json',
+        suffix   => '.json',
+        compare  => 'structured',
+    },
+    {
         name     => 'bff2pxf',
-        cmd      => [ '-ibff', 't/bff2pxf/in/individuals.json', '-opxf', '__OUT__' ],
-        expected => 't/bff2pxf/out/pxf.json',
+        cmd      => [ '-ibff', 't/fixtures/bff/2.0.0/in/individuals.json', '-opxf', '__OUT__' ],
+        expected => 't/fixtures/bff/2.0.0/out/pxf/2.0.0/pxf.json',
         suffix   => '.json',
         compare  => 'structured',
     },
     {
         name     => 'pxf2bff',
-        cmd      => [ '-ipxf', 't/pxf2bff/in/pxf.json', '-obff', '__OUT__' ],
-        expected => 't/pxf2bff/out/individuals.json',
+        cmd      => [ '-ipxf', 't/fixtures/pxf/2.0.0/in/pxf.json', '-obff', '__OUT__' ],
+        expected => 't/fixtures/pxf/2.0.0/out/bff/2.3.0/individuals.json',
         suffix   => '.json',
         compare  => 'structured',
     },
     {
         name     => 'pxf2bff_generic_io',
-        cmd      => [ '-i', 'pxf', 't/pxf2bff/in/pxf.json', '-o', 'bff', '__OUT__' ],
-        expected => 't/pxf2bff/out/individuals.json',
+        cmd      => [ '-i', 'pxf', 't/fixtures/pxf/2.0.0/in/pxf.json', '-o', 'bff', '__OUT__' ],
+        expected => 't/fixtures/pxf/2.0.0/out/bff/2.3.0/individuals.json',
         suffix   => '.json',
         compare  => 'structured',
     },
     {
         name     => 'pxf2bff_biosamples',
         cmd      => [
-            '-ipxf', 't/pxf2bff/in/pxf.json',
+            '-ipxf', 't/fixtures/pxf/2.0.0/in/pxf.json',
             '-obff',
             '--entities', 'biosamples',
             '--out-dir',  $tmpdir,
         ],
-        expected => 't/pxf2bff/out/biosamples.json',
+        expected => 't/fixtures/pxf/2.0.0/out/bff/2.3.0/biosamples.json',
         suffix   => '.json',
         compare  => 'structured',
         entity_output => 'biosamples.json',
@@ -68,31 +76,31 @@ my @cases = (
     {
         name     => 'redcap2bff',
         cmd      => [
-            '-iredcap',            't/redcap2bff/in/redcap_data.csv',
-            '--redcap-dictionary', 't/redcap2bff/in/redcap_dictionary.csv',
-            '--mapping-file',      't/redcap2bff/in/redcap_mapping.yaml',
+            '-iredcap',            't/fixtures/redcap/in/redcap_data.csv',
+            '--redcap-dictionary', 't/fixtures/redcap/in/redcap_dictionary.csv',
+            '--mapping-file',      't/fixtures/redcap/in/redcap_mapping.yaml',
             '-obff',               '__OUT__',
         ],
-        expected => 't/redcap2bff/out/individuals.json',
+        expected => 't/fixtures/redcap/out/bff/2.3.0/individuals.json',
         suffix   => '.json',
         compare  => 'structured',
     },
     {
         name     => 'redcap2pxf',
         cmd      => [
-            '-iredcap',            't/redcap2bff/in/redcap_data.csv',
-            '--redcap-dictionary', 't/redcap2bff/in/redcap_dictionary.csv',
-            '--mapping-file',      't/redcap2bff/in/redcap_mapping.yaml',
+            '-iredcap',            't/fixtures/redcap/in/redcap_data.csv',
+            '--redcap-dictionary', 't/fixtures/redcap/in/redcap_dictionary.csv',
+            '--mapping-file',      't/fixtures/redcap/in/redcap_mapping.yaml',
             '-opxf',               '__OUT__',
         ],
-        expected => 't/redcap2pxf/out/pxf.json',
+        expected => 't/fixtures/redcap/out/pxf/2.0.0/pxf.json',
         suffix   => '.json',
         compare  => 'structured',
     },
     {
         name     => 'omop2bff',
-        cmd      => [ '-iomop', 't/omop2bff/in/omop_cdm_eunomia.sql', '-obff', '__OUT__' ],
-        expected => 't/omop2bff/out/individuals.json',
+        cmd      => [ '-iomop', 't/fixtures/omop/5.4/in/omop_cdm_eunomia.sql', '-obff', '__OUT__' ],
+        expected => 't/fixtures/omop/5.4/out/bff/2.3.0/individuals.json',
         suffix   => '.json',
         compare  => 'structured',
     },
@@ -100,12 +108,12 @@ my @cases = (
         name     => 'omop2bff_csv_plain',
         cmd      => [
             '-iomop',
-            't/omop2bff/in/PERSON.csv',
-            't/omop2bff/in/CONCEPT.csv',
-            't/omop2bff/in/DRUG_EXPOSURE.csv',
+            't/fixtures/omop/5.4/in/PERSON.csv',
+            't/fixtures/omop/5.4/in/CONCEPT.csv',
+            't/fixtures/omop/5.4/in/DRUG_EXPOSURE.csv',
             '-obff', '__OUT__',
         ],
-        expected => 't/omop2bff/out/individuals_csv.json',
+        expected => 't/fixtures/omop/5.4/out/bff/2.3.0/individuals_csv.json',
         suffix   => '.json',
         compare  => 'structured',
     },
@@ -113,58 +121,58 @@ my @cases = (
         name     => 'omop2bff_csv_plain_generic_io',
         cmd      => [
             '-i', 'omop',
-            't/omop2bff/in/PERSON.csv',
-            't/omop2bff/in/CONCEPT.csv',
-            't/omop2bff/in/DRUG_EXPOSURE.csv',
+            't/fixtures/omop/5.4/in/PERSON.csv',
+            't/fixtures/omop/5.4/in/CONCEPT.csv',
+            't/fixtures/omop/5.4/in/DRUG_EXPOSURE.csv',
             '-o', 'bff',
             '__OUT__',
         ],
-        expected => 't/omop2bff/out/individuals_csv.json',
+        expected => 't/fixtures/omop/5.4/out/bff/2.3.0/individuals_csv.json',
         suffix   => '.json',
         compare  => 'structured',
     },
     {
         name     => 'omop2pxf',
-        cmd      => [ '-iomop', 't/omop2bff/in/omop_cdm_eunomia.sql', '-opxf', '__OUT__' ],
-        expected => 't/omop2pxf/out/pxf.json',
+        cmd      => [ '-iomop', 't/fixtures/omop/5.4/in/omop_cdm_eunomia.sql', '-opxf', '__OUT__' ],
+        expected => 't/fixtures/omop/5.4/out/pxf/2.0.0/pxf.json',
         suffix   => '.json',
         compare  => 'structured',
     },
     {
         name     => 'cdiscodm2bff',
         cmd      => [
-            '-icdisc-odm',         't/cdiscodm2bff/in/cdisc_odm_data.xml',
-            '--redcap-dictionary', 't/redcap2bff/in/redcap_dictionary.csv',
-            '--mapping-file',      't/redcap2bff/in/redcap_mapping.yaml',
+            '-icdisc-odm',         't/fixtures/cdisc-odm/1.3/in/cdisc_odm_data.xml',
+            '--redcap-dictionary', 't/fixtures/redcap/in/redcap_dictionary.csv',
+            '--mapping-file',      't/fixtures/redcap/in/redcap_mapping.yaml',
             '-obff',               '__OUT__',
         ],
-        expected => 't/cdiscodm2bff/out/individuals.json',
+        expected => 't/fixtures/cdisc-odm/1.3/out/bff/2.3.0/individuals.json',
         suffix   => '.json',
         compare  => 'structured',
     },
     {
         name     => 'cdiscodm2pxf',
         cmd      => [
-            '-icdisc-odm',         't/cdiscodm2bff/in/cdisc_odm_data.xml',
-            '--redcap-dictionary', 't/redcap2bff/in/redcap_dictionary.csv',
-            '--mapping-file',      't/redcap2bff/in/redcap_mapping.yaml',
+            '-icdisc-odm',         't/fixtures/cdisc-odm/1.3/in/cdisc_odm_data.xml',
+            '--redcap-dictionary', 't/fixtures/redcap/in/redcap_dictionary.csv',
+            '--mapping-file',      't/fixtures/redcap/in/redcap_mapping.yaml',
             '-opxf',               '__OUT__',
         ],
-        expected => 't/cdiscodm2pxf/out/pxf.json',
+        expected => 't/fixtures/cdisc-odm/1.3/out/pxf/2.0.0/pxf.json',
         suffix   => '.json',
         compare  => 'structured',
     },
     {
         name     => 'datasetjson2bff',
         cmd      => [ '-idataset-json', @datasetjson_files, '-obff', '__OUT__' ],
-        expected => 't/datasetjson2bff/out/individuals.json',
+        expected => 't/fixtures/dataset-json/1.1/out/bff/2.3.0/individuals.json',
         suffix   => '.json',
         compare  => 'structured',
     },
     {
         name     => 'datasetjson2bff_generic_io',
         cmd      => [ '-i', 'dataset-json', @datasetjson_files, '-o', 'bff', '__OUT__' ],
-        expected => 't/datasetjson2bff/out/individuals.json',
+        expected => 't/fixtures/dataset-json/1.1/out/bff/2.3.0/individuals.json',
         suffix   => '.json',
         compare  => 'structured',
     },
@@ -172,10 +180,10 @@ my @cases = (
         name => 'datasetjson2bff_terminology',
         cmd  => [
             '-idataset-json', @datasetjson_files,
-            '--mapping-file', 't/datasetjson2bff/in/sdtm_terminology.yaml',
+            '--mapping-file', 't/fixtures/dataset-json/1.1/in/sdtm_terminology.yaml',
             '-obff', '__OUT__',
         ],
-        expected => 't/datasetjson2bff/out/terminology/individuals.json',
+        expected => 't/fixtures/dataset-json/1.1/out/bff/2.3.0/terminology/individuals.json',
         suffix   => '.json',
         compare  => 'structured',
     },
@@ -183,139 +191,139 @@ my @cases = (
         name => 'datasetxml2bff',
         cmd  => [
             '-idataset-xml', @datasetxml_files,
-            '--define-xml', 't/datasetxml2bff/in/define.xml',
+            '--define-xml', 't/fixtures/dataset-xml/1.0/in/define.xml',
             '-obff', '__OUT__',
         ],
-        expected => 't/datasetxml2bff/out/individuals.json',
+        expected => 't/fixtures/dataset-xml/1.0/out/bff/2.3.0/individuals.json',
         suffix   => '.json',
         compare  => 'structured',
     },
     {
         name => 'datasetxml2bff_terminology',
         cmd  => [
-            '-idataset-xml', 't/datasetxml2bff/in/terminology/dm.xml',
-            '--define-xml', 't/datasetxml2bff/in/terminology/define.xml',
+            '-idataset-xml', 't/fixtures/dataset-xml/1.0/in/terminology/dm.xml',
+            '--define-xml', 't/fixtures/dataset-xml/1.0/in/terminology/define.xml',
             '-obff', '__OUT__',
         ],
-        expected => 't/datasetxml2bff/out/terminology/individuals.json',
+        expected => 't/fixtures/dataset-xml/1.0/out/bff/2.3.0/terminology/individuals.json',
         suffix   => '.json',
         compare  => 'structured',
     },
     {
         name     => 'datasetjson2pxf',
         cmd      => [ '-idataset-json', @datasetjson_files, '-opxf', '__OUT__' ],
-        expected => 't/datasetjson2pxf/out/pxf.json',
+        expected => 't/fixtures/dataset-json/1.1/out/pxf/2.0.0/pxf.json',
         suffix   => '.json',
         compare  => 'structured',
     },
     {
         name     => 'fhir2bff',
-        cmd      => [ '-ifhir', 't/fhir2bff/in/patient-bundle.json', '-obff', '__OUT__' ],
-        expected => 't/fhir2bff/out/individuals.json',
+        cmd      => [ '-ifhir', 't/fixtures/fhir/r4/in/patient-bundle.json', '-obff', '__OUT__' ],
+        expected => 't/fixtures/fhir/r4/out/bff/2.3.0/individuals.json',
         suffix   => '.json',
         compare  => 'structured',
     },
     {
         name     => 'fhir2bff_generic_io',
         cmd      => [
-            '-i', 'fhir', 't/fhir2bff/in/patient-bundle.json',
+            '-i', 'fhir', 't/fixtures/fhir/r4/in/patient-bundle.json',
             '-o', 'bff', '__OUT__',
         ],
-        expected => 't/fhir2bff/out/individuals.json',
+        expected => 't/fixtures/fhir/r4/out/bff/2.3.0/individuals.json',
         suffix   => '.json',
         compare  => 'structured',
     },
     {
         name     => 'fhir2pxf',
-        cmd      => [ '-ifhir', 't/fhir2bff/in/patient-bundle.json', '-opxf', '__OUT__' ],
-        expected => 't/fhir2pxf/out/pxf.json',
+        cmd      => [ '-ifhir', 't/fixtures/fhir/r4/in/patient-bundle.json', '-opxf', '__OUT__' ],
+        expected => 't/fixtures/fhir/r4/out/pxf/2.0.0/pxf.json',
         suffix   => '.json',
         compare  => 'structured',
     },
     {
         name     => 'i2b22bff',
-        cmd      => [ '-ii2b2', 't/i2b22bff/in', '-obff', '__OUT__' ],
-        expected => 't/i2b22bff/out/individuals.json',
+        cmd      => [ '-ii2b2', 't/fixtures/i2b2/in', '-obff', '__OUT__' ],
+        expected => 't/fixtures/i2b2/out/bff/2.3.0/individuals.json',
         suffix   => '.json',
         compare  => 'structured',
     },
     {
         name     => 'pcornet2bff',
-        cmd      => [ '-ipcornet', 't/pcornet2bff/in', '-obff', '__OUT__' ],
-        expected => 't/pcornet2bff/out/individuals.json',
+        cmd      => [ '-ipcornet', 't/fixtures/pcornet/7.0/in', '-obff', '__OUT__' ],
+        expected => 't/fixtures/pcornet/7.0/out/bff/2.3.0/individuals.json',
         suffix   => '.json',
         compare  => 'structured',
     },
     {
         name     => 'sentinel2bff',
-        cmd      => [ '-isentinel', 't/sentinel2bff/in', '-obff', '__OUT__' ],
-        expected => 't/sentinel2bff/out/individuals.json',
+        cmd      => [ '-isentinel', 't/fixtures/sentinel/in', '-obff', '__OUT__' ],
+        expected => 't/fixtures/sentinel/out/bff/2.3.0/individuals.json',
         suffix   => '.json',
         compare  => 'structured',
     },
     {
         name     => 'bff2csv',
-        cmd      => [ '-ibff', 't/bff2pxf/in/individuals.json', '-ocsv', '__OUT__' ],
-        expected => 't/bff2csv/out/individuals.csv',
+        cmd      => [ '-ibff', 't/fixtures/bff/2.0.0/in/individuals.json', '-ocsv', '__OUT__' ],
+        expected => 't/fixtures/bff/2.0.0/out/csv/individuals.csv',
         suffix   => '.csv',
         compare  => 'csv',
     },
     {
         name     => 'bff2csv_gzip',
-        cmd      => [ '-ibff', 't/bff2pxf/in/individuals.json', '-ocsv', '__OUT__' ],
-        expected => 't/bff2csv/out/individuals.csv',
+        cmd      => [ '-ibff', 't/fixtures/bff/2.0.0/in/individuals.json', '-ocsv', '__OUT__' ],
+        expected => 't/fixtures/bff/2.0.0/out/csv/individuals.csv',
         suffix   => '.csv.gz',
         compare  => 'gunzip_to_plain',
     },
     {
         name     => 'bff2jsonf',
-        cmd      => [ '-ibff', 't/bff2pxf/in/individuals.json', '-ojsonf', '__OUT__' ],
-        expected => 't/bff2jsonf/out/individuals.fold.json',
+        cmd      => [ '-ibff', 't/fixtures/bff/2.0.0/in/individuals.json', '-ojsonf', '__OUT__' ],
+        expected => 't/fixtures/bff/2.0.0/out/jsonf/individuals.fold.json',
         suffix   => '.json',
         compare  => 'structured',
     },
     {
         name     => 'pxf2csv',
-        cmd      => [ '-ipxf', 't/pxf2bff/in/pxf.json', '-ocsv', '__OUT__' ],
-        expected => 't/pxf2csv/out/pxf.csv',
+        cmd      => [ '-ipxf', 't/fixtures/pxf/2.0.0/in/pxf.json', '-ocsv', '__OUT__' ],
+        expected => 't/fixtures/pxf/2.0.0/out/csv/pxf.csv',
         suffix   => '.csv',
         compare  => 'csv',
     },
     {
         name     => 'pxf2csv_gzip',
-        cmd      => [ '-ipxf', 't/pxf2bff/in/pxf.json', '-ocsv', '__OUT__' ],
-        expected => 't/pxf2csv/out/pxf.csv',
+        cmd      => [ '-ipxf', 't/fixtures/pxf/2.0.0/in/pxf.json', '-ocsv', '__OUT__' ],
+        expected => 't/fixtures/pxf/2.0.0/out/csv/pxf.csv',
         suffix   => '.csv.gz',
         compare  => 'gunzip_to_plain',
     },
     {
         name     => 'pxf2jsonf',
-        cmd      => [ '-ipxf', 't/pxf2bff/in/pxf.json', '-ojsonf', '__OUT__' ],
-        expected => 't/pxf2jsonf/out/pxf.fold.json',
+        cmd      => [ '-ipxf', 't/fixtures/pxf/2.0.0/in/pxf.json', '-ojsonf', '__OUT__' ],
+        expected => 't/fixtures/pxf/2.0.0/out/jsonf/pxf.fold.json',
         suffix   => '.json',
         compare  => 'structured',
     },
     {
         name     => 'csv2bff',
         cmd      => [
-            '-icsv',          't/csv2bff/in/csv_data.csv',
-            '--mapping-file', 't/csv2bff/in/csv_mapping.yaml',
+            '-icsv',          't/fixtures/csv/in/csv_data.csv',
+            '--mapping-file', 't/fixtures/csv/in/csv_mapping.yaml',
             '--sep',          ',',
             '-obff',          '__OUT__',
         ],
-        expected => 't/csv2bff/out/individuals.json',
+        expected => 't/fixtures/csv/out/bff/2.3.0/individuals.json',
         suffix   => '.json',
         compare  => 'structured',
     },
     {
         name     => 'csv2pxf',
         cmd      => [
-            '-icsv',          't/csv2bff/in/csv_data.csv',
-            '--mapping-file', 't/csv2bff/in/csv_mapping.yaml',
+            '-icsv',          't/fixtures/csv/in/csv_data.csv',
+            '--mapping-file', 't/fixtures/csv/in/csv_mapping.yaml',
             '--sep',          ',',
             '-opxf',          '__OUT__',
         ],
-        expected => 't/csv2pxf/out/pxf.json',
+        expected => 't/fixtures/csv/out/pxf/2.0.0/pxf.json',
         suffix   => '.json',
         compare  => 'structured',
     },
@@ -341,7 +349,33 @@ sub run_cli {
     return ( $status, $stdout . $stderr );
 }
 
+# Exercise the old output contract once for every distinct Beacon reference.
+# Older mapping files select the version without needing a command-line flag.
+my %seen_bff;
+my @legacy;
 for my $case (@cases) {
+    my $expected = $case->{expected};
+    next unless $expected =~ s{/out/bff/2\.3\.0/}{/out/bff/2.0.0/};
+    next if $seen_bff{$expected}++;
+    my @cmd = @{ $case->{cmd} };
+    my ($option) = grep { $cmd[$_] eq '--mapping-file' } 0 .. $#cmd;
+    if (defined $option) {
+        my $map = load_data_file($cmd[$option + 1]);
+        $map->{target}{schemaVersion} = '2.0.0';
+        if (my $person = ($map->{beacon} || {})->{individuals}) {
+            $person->{measures} = delete $person->{measurements} if exists $person->{measurements};
+        }
+        my $file = temp_output_file(suffix => '.json', dir => $tmpdir);
+        write_json_file($file, $map);
+        $cmd[$option + 1] = $file;
+    }
+    else {
+        push @cmd, '--output-version', '2.0.0';
+    }
+    push @legacy, { %$case, name => "$case->{name}_200", expected => $expected, cmd => \@cmd };
+}
+
+for my $case (@cases, @legacy) {
     my $tmp_file = temp_output_file( suffix => $case->{suffix}, dir => $tmpdir );
     my @cmd      = map { $_ eq '__OUT__' ? $tmp_file : $_ } @{ $case->{cmd} };
     unshift @cmd, $^X, $cli;
@@ -364,7 +398,7 @@ for my $case (@cases) {
     my $omop_dir = tempdir( CLEANUP => 1 );
     my @cmd = (
         $^X, $cli,
-        '-ifhir', 't/fhir2bff/in/patient-bundle.json',
+        '-ifhir', 't/fixtures/fhir/r4/in/patient-bundle.json',
         '-oomop',
         '--out-dir', $omop_dir,
         '--ohdsi-db',
@@ -386,7 +420,7 @@ for my $case (@cases) {
     )) {
         ok(
             csv_files_match(
-                "t/fhir2omop/out/$table.csv",
+                "t/fixtures/fhir/r4/out/omop/5.4/$table.csv",
                 File::Spec->catfile( $omop_dir, "$table.csv" ),
             ),
             "CLI fhir2omop $table matches reference output",
@@ -401,10 +435,10 @@ for my $case (@cases) {
     my $payload = {
         patient      => { id => 'openehr-patient-2' },
         compositions => [
-            load_json_file('t/openehr2bff/in/gecco_personendaten.json'),
-            load_json_file('t/openehr2bff/in/ips_canonical.json'),
-            load_json_file('t/openehr2bff/in/laboratory_report.json'),
-            load_json_file('t/openehr2bff/in/compo_corona.json'),
+            load_json_file('t/fixtures/openehr/in/gecco_personendaten.json'),
+            load_json_file('t/fixtures/openehr/in/ips_canonical.json'),
+            load_json_file('t/fixtures/openehr/in/laboratory_report.json'),
+            load_json_file('t/fixtures/openehr/in/compo_corona.json'),
         ],
     };
     write_json_file( $input_file, $payload );
@@ -415,7 +449,7 @@ for my $case (@cases) {
     is( $exit, 0, 'CLI openehr2pxf exits successfully' )
       or diag $output;
     ok(
-        structured_files_match( 't/openehr2pxf/out/pxf.json', $tmp_file ),
+        structured_files_match( 't/fixtures/openehr/out/pxf/2.0.0/pxf.json', $tmp_file ),
         'CLI openehr2pxf matches reference output'
     );
 }
@@ -424,7 +458,7 @@ for my $case (@cases) {
     my $tmp_file = temp_output_file( suffix => '.json', dir => $tmpdir );
     my @cmd = (
         $^X, $cli,
-        '-ibff', 't/bff2pxf/in/individuals.json',
+        '-ibff', 't/fixtures/bff/2.0.0/in/individuals.json',
         '-opxf', $tmp_file,
         '--default-vital-status', 'UNKNOWN_STATUS',
         '-O',

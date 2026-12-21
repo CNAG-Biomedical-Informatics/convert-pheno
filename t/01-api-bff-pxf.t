@@ -21,50 +21,50 @@ my @cases = (
     {
         name     => 'bff2pxf',
         method   => 'bff2pxf',
-        in_file  => 't/bff2pxf/in/individuals.json',
-        out_file => 't/bff2pxf/out/pxf.json',
+        in_file  => 't/fixtures/bff/2.0.0/in/individuals.json',
+        out_file => 't/fixtures/bff/2.0.0/out/pxf/2.0.0/pxf.json',
         writer   => 'json',
     },
     {
         name     => 'pxf2bff_json',
         method   => 'pxf2bff',
-        in_file  => 't/pxf2bff/in/pxf.json',
-        out_file => 't/pxf2bff/out/individuals.json',
+        in_file  => 't/fixtures/pxf/2.0.0/in/pxf.json',
+        out_file => 't/fixtures/pxf/2.0.0/out/bff/2.3.0/individuals.json',
         writer   => 'json',
     },
     {
         name     => 'pxf2bff_yaml',
         method   => 'pxf2bff',
-        in_file  => 't/pxf2bff/in/pxf.yaml',
-        out_file => 't/pxf2bff/out/individuals.yaml',
+        in_file  => 't/fixtures/pxf/2.0.0/in/pxf.yaml',
+        out_file => 't/fixtures/pxf/2.0.0/out/bff/2.3.0/individuals.yaml',
         writer   => 'json',
     },
     {
         name     => 'bff2csv',
         method   => 'bff2csv',
-        in_file  => 't/bff2pxf/in/individuals.json',
-        out_file => 't/bff2csv/out/individuals.csv',
+        in_file  => 't/fixtures/bff/2.0.0/in/individuals.json',
+        out_file => 't/fixtures/bff/2.0.0/out/csv/individuals.csv',
         writer   => 'csv',
     },
     {
         name     => 'bff2jsonf',
         method   => 'bff2jsonf',
-        in_file  => 't/bff2pxf/in/individuals.json',
-        out_file => 't/bff2jsonf/out/individuals.fold.json',
+        in_file  => 't/fixtures/bff/2.0.0/in/individuals.json',
+        out_file => 't/fixtures/bff/2.0.0/out/jsonf/individuals.fold.json',
         writer   => 'json',
     },
     {
         name     => 'pxf2csv',
         method   => 'pxf2csv',
-        in_file  => 't/pxf2bff/in/pxf.json',
-        out_file => 't/pxf2csv/out/pxf.csv',
+        in_file  => 't/fixtures/pxf/2.0.0/in/pxf.json',
+        out_file => 't/fixtures/pxf/2.0.0/out/csv/pxf.csv',
         writer   => 'csv',
     },
     {
         name     => 'pxf2jsonf',
         method   => 'pxf2jsonf',
-        in_file  => 't/pxf2bff/in/pxf.json',
-        out_file => 't/pxf2jsonf/out/pxf.fold.json',
+        in_file  => 't/fixtures/pxf/2.0.0/in/pxf.json',
+        out_file => 't/fixtures/pxf/2.0.0/out/jsonf/pxf.fold.json',
         writer   => 'json',
     },
 );
@@ -101,8 +101,8 @@ for my $case (@cases) {
 }
 
 {
-    my $bff = read_first_json_object('t/bff2pxf/in/individuals.json');
-    my $pxf = read_first_json_object('t/bff2pxf/out/pxf.json');
+    my $bff = read_first_json_object('t/fixtures/bff/2.0.0/in/individuals.json');
+    my $pxf = read_first_json_object('t/fixtures/bff/2.0.0/out/pxf/2.0.0/pxf.json');
 
     $pxf->{$_} = undef for qw(id metaData);
 
@@ -119,8 +119,8 @@ for my $case (@cases) {
 }
 
 {
-    my $bff_records = load_json_file('t/pxf2bff/out/individuals.json');
-    my $source_pxf  = load_json_file('t/pxf2bff/in/pxf.json');
+    my $bff_records = load_json_file('t/fixtures/pxf/2.0.0/out/bff/2.0.0/individuals.json');
+    my $source_pxf  = load_json_file('t/fixtures/pxf/2.0.0/in/pxf.json');
     my $before = JSON::XS->new->canonical->encode($bff_records);
 
     my $roundtrip = build_convert(
@@ -167,10 +167,10 @@ for my $case (@cases) {
 }
 
 {
-    my $gender = load_json_file('t/openehr2bff/in/gecco_personendaten.json');
-    my $ips    = load_json_file('t/openehr2bff/in/ips_canonical.json');
-    my $lab    = load_json_file('t/openehr2bff/in/laboratory_report.json');
-    my $corona = load_json_file('t/openehr2bff/in/compo_corona.json');
+    my $gender = load_json_file('t/fixtures/openehr/in/gecco_personendaten.json');
+    my $ips    = load_json_file('t/fixtures/openehr/in/ips_canonical.json');
+    my $lab    = load_json_file('t/fixtures/openehr/in/laboratory_report.json');
+    my $corona = load_json_file('t/fixtures/openehr/in/compo_corona.json');
 
     my $convert = build_convert(
         method      => 'openehr2pxf',
@@ -184,14 +184,14 @@ for my $case (@cases) {
     my $tmp_file = temp_output_file( suffix => '.json' );
     write_json_file( $tmp_file, $convert->openehr2pxf );
     ok(
-        structured_files_match( 't/openehr2pxf/out/pxf.json', $tmp_file ),
+        structured_files_match( 't/fixtures/openehr/out/pxf/2.0.0/pxf.json', $tmp_file ),
         'openehr2pxf module conversion matches fixture'
     );
 }
 
 {
-    my $patient_a = load_json_file('t/openehr2bff/in/gecco_personendaten.json');
-    my $patient_b = load_json_file('t/openehr2bff/in/gecco_personendaten.json');
+    my $patient_a = load_json_file('t/fixtures/openehr/in/gecco_personendaten.json');
+    my $patient_b = load_json_file('t/fixtures/openehr/in/gecco_personendaten.json');
 
     $patient_a->{subject} = {
         _type        => 'PARTY_SELF',
@@ -455,7 +455,7 @@ for my $case (@cases) {
     use Convert::Pheno::CSV qw(do_pxf2csv);
     use Convert::Pheno::IO::FileIO qw(io_yaml_or_json);
 
-    my $pxf = read_first_json_object('t/pxf2bff/in/pxf.json');
+    my $pxf = read_first_json_object('t/fixtures/pxf/2.0.0/in/pxf.json');
     my $row = do_pxf2csv( bless( {}, 'Convert::Pheno' ), $pxf );
     my @ref_keys = grep { ref $row->{$_} } keys %{$row};
 

@@ -91,16 +91,16 @@ NA
 | --- | --- | --- |
 | `subject.karyotypicSex` | `karyotypicSex` | Direct |
 
-### measures
+### measurements {#measures}
 | Source field | Target field | Notes |
 | --- | --- | --- |
-| `measurements.assay` | `measures.assayCode` | Renamed |
-| `measurements.value` | `measures.measurementValue` | Direct value |
-| `measurements.complexValue` | `measures.measurementValue` | Used when `value` is absent |
-| `measurements.complexValue.typedQuantities.type` | `measures.measurementValue.typedQuantities.quantityType` | Inner key renamed |
-| `measurements.timeObserved` | `measures.observationMoment` | Supported Phenopackets time elements are unwrapped |
-| `measurements.procedure` | `measures.procedure` | Nested procedure is remapped with the same rules |
-| missing `measurements.value` and `measurements.complexValue` | `measures.measurementValue` | Defaults to `-1` |
+| `measurements.assay` | `measurements.assayCode` | Renamed |
+| `measurements.value` | `measurements.measurementValue` | Write the quantity or ontology term without its PXF wrapper |
+| `measurements.complexValue` | `measurements.measurementValue` | Used when `value` is absent |
+| `measurements.complexValue.typedQuantities.type` | `measurements.measurementValue.typedQuantities.quantityType` | Inner key renamed |
+| `measurements.timeObserved` | `measurements.observationMoment` | Supported Phenopackets time elements are unwrapped |
+| `measurements.procedure` | `measurements.procedure` | Nested procedure is remapped with the same rules |
+| missing `measurements.value` and `measurements.complexValue` | `measurements.measurementValue` | Defaults to `-1` |
 
 ### pedigrees
 NA
@@ -159,7 +159,7 @@ These rows apply when `PXF` biosamples are emitted as a first-class Beacon `bios
 | `biosamples.phenotypicFeatures.type` | `biosamples.phenotypicFeatures.featureType` | Renamed |
 | `biosamples.phenotypicFeatures.evidence[].reference.description` | `biosamples.phenotypicFeatures.evidence[].reference.notes` | Renamed |
 | `biosamples.measurements.assay` | `biosamples.measurements.assayCode` | Renamed |
-| `biosamples.measurements.value` | `biosamples.measurements.measurementValue` | Direct value |
+| `biosamples.measurements.value` | `biosamples.measurements.measurementValue` | Write the quantity or ontology term without its PXF wrapper |
 | `biosamples.measurements.complexValue` | `biosamples.measurements.measurementValue` | Used when `value` is absent |
 | `biosamples.measurements.timeObserved` | `biosamples.measurements.observationMoment` | Renamed |
 | `biosamples.procedure.code` | `biosamples.obtentionProcedure.procedureCode` | Renamed |

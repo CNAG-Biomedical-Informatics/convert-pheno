@@ -17,7 +17,7 @@ plan skip_all => 'Minion explicitly rejects this Perl fork emulation'
 use Convert::Pheno::HTTP::Service qw(execute);
 my $root = tempdir(CLEANUP => 1);
 my $database = path($root, 'queue.db');
-my $fixture = 't/pxf2bff/in/pxf.json';
+my $fixture = 't/fixtures/pxf/2.0.0/in/pxf.json';
 my $minion = Minion->new(SQLite => "$database");
 diag "Evaluating Minion $Minion::VERSION / SQLite backend $Minion::Backend::SQLite::VERSION on $^O";
 $minion->add_task(convert => sub {

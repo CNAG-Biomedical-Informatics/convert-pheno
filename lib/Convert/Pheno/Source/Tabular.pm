@@ -25,13 +25,7 @@ sub new {
 sub load {
     my ($self) = @_;
     my $converter = $self->{converter};
-    my $mapping = read_mapping_file(
-        {
-            mapping_file         => $converter->{mapping_file},
-            self_validate_schema => $converter->{self_validate_schema},
-            schema_file          => $converter->{schema_file},
-        }
-    );
+    my $mapping = read_mapping_file($converter);
 
     my $data = read_csv(
         {

@@ -9,7 +9,7 @@ use File::Spec::Functions qw(catfile);
 use Convert::Pheno::IO::Atomic qw(write_atomically);
 use Convert::Pheno::IO::CSVHandler qw(get_headers write_csv);
 use Convert::Pheno::IO::FileIO qw(io_yaml_or_json);
-use Convert::Pheno::OMOP::Definitions qw($omop_headers);
+use Convert::Pheno::OMOP::Definitions qw(omop_headers_for);
 use Convert::Pheno::Operations qw(conversion_spec);
 
 our @EXPORT_OK = qw(
@@ -71,6 +71,7 @@ sub write_result {
     }
 
     if ( $spec->{target} eq 'omop' ) {
+        my $omop_headers = omop_headers_for($arg{omop_version});
         for my $table ( sort keys %{$data} ) {
             my $path = resolve_omop_table_output_file( $request, $table );
             $self->{before_write}->($path);

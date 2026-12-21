@@ -30,6 +30,7 @@ sub prepare_terminology_mapping {
     my $compiled = Convert::Pheno::Mapping::Compiler::compile_mapping(
         $mapping, source_profile => 'bff');
     $self->{_omop_terminology} = $compiled->{terminology};
+    return $mapping->{target}{schemaVersion};
 }
 
 my %VOCABULARY_ALIAS = (

@@ -420,6 +420,9 @@ export default function ConversionReport({report, routes, onSave, onReview, deta
       return <section key={stage.stage} className="report-stage" data-stage={stage.stage} aria-label={step ? step + '. ' + name : name}>
         {step && <span className="report-step" aria-hidden="true">{step}</span>}
         <header><RecordFlow rows={stage.records} route={route} name={name}/></header>
+        {stage.omop?.inputVersion && <p>OMOP input: {stage.omop.declaredInputVersion ?? 'version not declared'}
+          {stage.omop.inputVersion !== stage.omop.declaredInputVersion && ' (read as ' + stage.omop.inputVersion + ')'}</p>}
+        {stage.omop?.outputVersion && <p>OMOP output: {stage.omop.outputVersion}</p>}
         {report.stages.length === 1 && stage.stage !== report.conversion && <p>Only this step was checked.</p>}
         {(Object.keys(sections) as Section[]).map(section =>
           (section === 'records' || stage.counts[section]) && <ReportRow key={section} section={section} stage={stage}

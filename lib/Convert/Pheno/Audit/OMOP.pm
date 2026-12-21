@@ -15,7 +15,7 @@ my %TABLE = (
     exposures                 => 'OBSERVATION',
     phenotypicFeatures        => 'OBSERVATION',
     interventionsOrProcedures => 'PROCEDURE_OCCURRENCE',
-    measures                  => 'MEASUREMENT',
+    measurements              => 'MEASUREMENT',
     treatments                => 'DRUG_EXPOSURE',
 );
 
@@ -77,9 +77,9 @@ my %CONCEPT = (
     'phenotypicFeatures.featureType'        => 'OBSERVATION.observation_concept_id',
     'phenotypicFeatures.unit'               => 'OBSERVATION.unit_concept_id',
     'interventionsOrProcedures.procedureCode' => 'PROCEDURE_OCCURRENCE.procedure_concept_id',
-    'measures.assayCode'                   => 'MEASUREMENT.measurement_concept_id',
-    'measures.measurementValue'            => 'MEASUREMENT.value_as_concept_id',
-    'measures.measurementValue.quantity.unit' => 'MEASUREMENT.unit_concept_id',
+    'measurements.assayCode'                   => 'MEASUREMENT.measurement_concept_id',
+    'measurements.measurementValue'            => 'MEASUREMENT.value_as_concept_id',
+    'measurements.measurementValue.quantity.unit' => 'MEASUREMENT.unit_concept_id',
     'treatments.treatmentCode'             => 'DRUG_EXPOSURE.drug_concept_id',
     'treatments.routeOfAdministration'     => 'DRUG_EXPOSURE.route_concept_id',
 );
@@ -104,7 +104,7 @@ my %EVENT_TERMS = (
     exposures                 => [qw(observation_concept_id exposureCode)],
     phenotypicFeatures        => [qw(observation_concept_id featureType)],
     interventionsOrProcedures => [qw(procedure_concept_id procedureCode)],
-    measures                  => [qw(measurement_concept_id assayCode)],
+    measurements              => [qw(measurement_concept_id assayCode)],
     treatments                => [qw(drug_concept_id treatmentCode)],
 );
 
@@ -117,21 +117,22 @@ sub check_beacon_event {
         ? ( 'linked', 'Event belongs to the mapped individual' ) : ( 'mismatch', 'Missing or different person ID' ) );
     my ( $column, $term ) = @{ $EVENT_TERMS{$field} };
     check_beacon_term( $report, "$table.$column", "$field.$term", $row->{$column}, $event->{$term} );
-    if ( $field eq 'measures' ) {
-        $report->copied( 'MEASUREMENT.measurement_date', 'measures.date', $row->{measurement_date}, $event->{date} );
+    if ( $field eq 'measurements' ) {
+        $report->copied( 'MEASUREMENT.measurement_date', 'measurements.date', $row->{measurement_date}, $event->{date} );
         my $value = $event->{measurementValue} || {};
-        if ( $row->{value_as_concept_id} ) {
+        my $value_id = $row->{value_as_concept_id};
+        if ( $value_id && $value_id ne '\N' ) {
             check_beacon_term( $report, 'MEASUREMENT.value_as_concept_id',
-                'measures.measurementValue', $row->{value_as_concept_id}, $value );
+                'measurements.measurementValue', $value_id, $value );
         }
         else {
             my $quantity = $value->{quantity} || {};
-            $report->copied( 'MEASUREMENT.value_as_number', 'measures.measurementValue.quantity.value',
+            $report->copied( 'MEASUREMENT.value_as_number', 'measurements.measurementValue.quantity.value',
                 $row->{value_as_number}, $quantity->{value}, 'Missing numeric measurement' );
-            check_beacon_term( $report, 'MEASUREMENT.unit_concept_id', 'measures.measurementValue.quantity.unit',
+            check_beacon_term( $report, 'MEASUREMENT.unit_concept_id', 'measurements.measurementValue.quantity.unit',
                 $row->{unit_concept_id}, $quantity->{unit} );
         }
-        _source_columns( $report, $row, $event, $field, qw(range_low range_high) );
+        _source_columns( $report, $row, $event, $field, qw(range_low range_high value_as_source_concept_id) );
     }
     elsif ( $field eq 'interventionsOrProcedures' ) {
         $report->copied( 'PROCEDURE_OCCURRENCE.procedure_date', "$field.dateOfProcedure",
@@ -160,6 +161,14 @@ sub check_beacon_event {
         _source_columns( $report, $row, $event, $field, qw(value_as_number value_as_string value_as_concept_id) );
     }
 
+    _source_columns( $report, $row, $event, $field, qw(value_as_date unit_source_concept_id value_as_source_concept_id) )
+      if $table eq 'OBSERVATION';
+    _check_visit($self, $row, $event, $table, $field);
+}
+
+sub _check_visit {
+    my ( $self, $row, $event, $table, $field ) = @_;
+    my $report = $self->{_report};
     my $id = $row->{visit_occurrence_id};
     return unless defined $id && length $id && $id ne '\N' && $id ne '0';
     my $visit = $event->{_visit} || {};
@@ -208,7 +217,8 @@ sub _source_columns {
 }
 
 sub check_specimen {
-    my ( $report, $row, $sample ) = @_;
+    my ( $report, $row, $sample, $self ) = @_;
+    _check_visit($self, $row, $sample, 'SPECIMEN', 'biosamples') if $self;
     $report->copied( 'SPECIMEN.specimen_id', 'biosamples.id', $row->{specimen_id}, $sample->{id} );
     $report->copied( 'SPECIMEN.specimen_date', 'biosamples.collectionDate',
         $row->{specimen_date}, $sample->{collectionDate} );
@@ -304,7 +314,7 @@ sub check_person {
     my $person = $omop->{PERSON};
     $report->records( 'individuals', 'PERSON', 1, $person ? 1 : 0 );
     # Disease and observation mappers count their own exclusions before rows merge.
-    for my $field (qw(interventionsOrProcedures measures treatments)) {
+    for my $field (qw(interventionsOrProcedures measurements treatments)) {
         my $table = $TABLE{$field};
         $report->records( $field, $table, scalar @{ $bff->{$field} || [] },
             scalar @{ $omop->{$table} || [] } );
@@ -338,7 +348,7 @@ sub check_event {
           : ('preserved', 'Visit ID copied') );
     }
 
-    if ( $field eq 'measures' ) {
+    if ( $field eq 'measurements' ) {
         _check_measure( $report, $event, $row );
     }
     elsif ( $field eq 'interventionsOrProcedures' ) {
@@ -357,8 +367,14 @@ sub check_event {
         _check_treatment( $report, $event, $row );
     }
     else {
-        $report->copied( "$field.value", "$table.value_as_number",
-            $event->{value}, $row->{value_as_number}, 'Missing observation value' );
+        if (defined $row->{value_as_date}) {
+            $report->copied( "$field._info.OBSERVATION.OMOP_columns.value_as_date", "$table.value_as_date",
+                $event->{_info}{OBSERVATION}{OMOP_columns}{value_as_date}, $row->{value_as_date} );
+        }
+        else {
+            $report->copied( "$field.value", "$table.value_as_number",
+                $event->{value}, $row->{value_as_number}, 'Missing observation value' );
+        }
         if ( $field eq 'exposures' ) {
             $report->copied( "$field.date", "$table.observation_date", $event->{date}, $row->{observation_date} );
         }
@@ -367,7 +383,7 @@ sub check_event {
 
 sub _check_measure {
     my ( $report, $measure, $row ) = @_;
-    my $source = 'measures.measurementValue';
+    my $source = 'measurements.measurementValue';
     my $value = $measure->{measurementValue};
     if ( ref($value) eq 'HASH' ) {
         my $quantity = $value->{quantity};

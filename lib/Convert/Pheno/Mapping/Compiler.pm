@@ -9,6 +9,8 @@ use IO::Uncompress::Gunzip qw($GunzipError);
 use Path::Tiny qw(path);
 use Storable qw(dclone);
 use YAML::PP;
+use Convert::Pheno::BFF::Schema qw(require_beacon_version);
+use Convert::Pheno::Operations qw(version_option);
 
 our @EXPORT_OK = qw(
   assert_mapping_version
@@ -19,7 +21,6 @@ our @EXPORT_OK = qw(
 );
 
 use constant MAPPING_VERSION       => 2;
-use constant BEACON_SCHEMA_VERSION => '2.0.0';
 
 my %METADATA_PROFILE = map { $_ => 1 } qw(
   fhir
@@ -107,7 +108,7 @@ sub compile_mapping {
     # structural conversion rules. SDTM compiles terminology selectors, while
     # project-specific tabular profiles retain the full authoring mapping.
     my $compiled =
-        $record_profile eq 'bff'         ? dclone($mapping)
+        $record_profile eq 'bff'         ? _compile_bff_mapping($mapping)
       : $record_profile eq 'sdtm'        ? _compile_sdtm_mapping($mapping)
       : is_metadata_profile($record_profile) ? dclone($mapping)
       :                                      _compile_authoring_mapping($mapping);
@@ -125,6 +126,21 @@ sub compile_mapping {
         }
     }
 
+    return $compiled;
+}
+
+# Mapping v2 originally used the Beacon 2.0.0 spelling. Only normalize
+# mapping keys, never column names, alias values or source metadata.
+sub _compile_bff_mapping {
+    my ($mapping) = @_;
+    my $compiled = dclone($mapping);
+    my $rules = $compiled->{terminology} || {};
+    for my $key (keys %$rules) {
+        next unless $key =~ /^measures\.(.+)$/;
+        my $path = "measurements.$1";
+        die "Mapping defines both $key and $path. Keep only one rule.\n" if exists $rules->{$path};
+        $rules->{$path} = delete $rules->{$key};
+    }
     return $compiled;
 }
 
@@ -172,6 +188,11 @@ sub _compile_authoring_mapping {
     my ($mapping) = @_;
     my $compiled = dclone($mapping);
     my $individuals = $compiled->{beacon}{individuals};
+    if (exists $individuals->{measures}) {
+        die "Use only one of measures or measurements in beacon.individuals.\n"
+          if exists $individuals->{measurements};
+        $individuals->{measurements} = delete $individuals->{measures};
+    }
 
     $individuals->{id} = _compile_id_mapping( $individuals->{id} );
 
@@ -197,7 +218,7 @@ sub _compile_authoring_mapping {
         diseases                  => 'disease',
         exposures                 => 'exposure',
         interventionsOrProcedures => 'procedure',
-        measures                  => 'measure',
+        measurements              => 'measure',
         phenotypicFeatures        => 'phenotypicFeature',
         treatments                => 'treatment',
     );
@@ -460,21 +481,21 @@ sub _validate_target {
     my ($mapping) = @_;
     my $target = $mapping->{target};
     if ( ( $mapping->{source}{profile} // q{} ) eq 'bff' ) {
-        die "BFF terminology mappings require <target.model: omop> and <target.schemaVersion: 5.4>.\n"
+        my $versions = version_option('omop', 'output_version')->{values};
+        die "BFF terminology mappings require <target.model: omop> and <target.schemaVersion: "
+          . join(' or ', @$versions) . ">.\n"
           unless ref($target) eq 'HASH'
           && ( $target->{model} // q{} ) eq 'omop'
-          && ( $target->{schemaVersion} // q{} ) eq '5.4';
+          && grep { $_ eq ($target->{schemaVersion} // '') } @$versions;
         return 1;
     }
-    die "The mapping must declare <target.model: beacon> and <target.schemaVersion: 2.0.0>.\n"
+    die "The mapping must declare <target.model: beacon> and <target.schemaVersion>.\n"
       unless ref($target) eq 'HASH';
 
     die "Unsupported mapping target model <$target->{model}>; expected <beacon>.\n"
       unless defined $target->{model} && lc( $target->{model} ) eq 'beacon';
 
-    die "Unsupported Beacon target schema version <$target->{schemaVersion}>; this release supports <2.0.0>.\n"
-      unless defined $target->{schemaVersion}
-      && "$target->{schemaVersion}" eq BEACON_SCHEMA_VERSION;
+    require_beacon_version( $target->{schemaVersion} );
 
     return 1;
 }

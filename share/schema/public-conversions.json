@@ -1,12 +1,19 @@
 {
   "schema_version": 1,
   "formats": {
-    "beacon": { "label": "Beacon v2", "kind": "json", "inputShape": "A Beacon v2 entity object" },
+    "beacon": {
+      "label": "Beacon v2", "kind": "json", "inputShape": "A Beacon v2 entity object",
+      "output_version": { "label": "Beacon output version", "description": "Use the Beacon version in the mapping file, or 2.3.0 without a mapping.", "kind": "select", "values": ["2.0.0", "2.3.0"], "default": "2.3.0" }
+    },
     "pxf": { "label": "Phenopacket v2", "kind": "json", "inputShape": "A Phenopacket v2 object or phenopacket wrapper" },
     "fhir": { "label": "FHIR R4", "kind": "json", "maturity": "experimental", "inputShape": "A self-contained FHIR R4 Bundle" },
     "i2b2": { "label": "i2b2", "kind": "tables", "maturity": "experimental", "inputShape": "An object keyed by i2b2 table name; each value is an array of row objects" },
     "openehr": { "label": "openEHR", "kind": "json", "maturity": "experimental", "inputShape": "A canonical openEHR JSON document" },
-    "omop": { "label": "OMOP-CDM", "kind": "tables", "inputShape": "An object keyed by OMOP table name; each value is an array of row objects" },
+    "omop": {
+      "label": "OMOP-CDM", "kind": "tables", "inputShape": "An object keyed by OMOP table name; each value is an array of row objects",
+      "input_version": { "label": "OMOP input version", "description": "Detect from CDM_SOURCE or the table columns. Otherwise use 5.4.", "kind": "select", "values": ["5.4", "5.5"], "default": "5.4" },
+      "output_version": { "label": "OMOP output version", "description": "Use the OMOP version in the mapping file, or 5.4 if none is specified.", "kind": "select", "values": ["5.4", "5.5"], "default": "5.4" }
+    },
     "pcornet": { "label": "PCORnet CDM", "kind": "tables", "maturity": "experimental", "inputShape": "An object keyed by PCORnet CDM table name; each value is an array of row objects" },
     "sentinel": { "label": "Sentinel CDM", "kind": "tables", "maturity": "experimental", "inputShape": "An object keyed by Sentinel CDM table name; each value is an array of row objects" },
     "csv": { "label": "CSV", "kind": "csv" },
@@ -149,6 +156,8 @@
     "input": ["data"],
     "output": ["derived_entity_overrides", "entities"],
     "options": [
+      "input_version",
+      "output_version",
       "default_vital_status",
       "include_dataset_id",
       "levenshtein_weight",

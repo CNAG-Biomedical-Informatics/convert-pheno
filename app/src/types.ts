@@ -123,6 +123,7 @@ export type MappingCheck = {
   source: string; target: string; status: string; reason: string; count: number
 }
 export type ReportStage = {
+  omop?: { inputVersion?: string; declaredInputVersion?: string; outputVersion?: string }
   truncated?: Record<string, number>
   stage: string
   resolution?: { attempted: number; resolved: number }

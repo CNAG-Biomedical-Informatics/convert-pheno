@@ -1,0 +1,10 @@
+concept_id;concept_name;domain_id;vocabulary_id;concept_class_id;standard_concept;concept_code;valid_start_date;valid_end_date;invalid_reason
+8532;FEMALE;Gender;Gender;Gender;S;F;1970-01-01;2099-12-31;
+9189;Negative;Meas Value;SNOMED;Qualifier Value;S;260385009;2002-01-31;2099-12-31;
+9202;Outpatient Visit;Visit;Visit;Visit;S;OP;1970-01-01;2099-12-31;
+32817;EHR;Type Concept;Type Concept;Type Concept;S;OMOP4976890;2020-08-20;2099-12-31;
+1340204;History of event;Observation;OMOP Extension;Context-dependent;S;OMOP5165859;2022-05-06;2099-12-31;
+3035350;Ketones [Presence] in Urine by Test strip;Measurement;LOINC;Lab Test;S;2514-8;1970-01-01;2099-12-31;
+4001225;Blood specimen;Specimen;SNOMED;Specimen;S;119297000;2002-01-31;2099-12-31;
+45878583;Negative;Meas Value;LOINC;Answer;S;LA6577-6;1970-01-01;2099-12-31;
+902984;OMOP CDM Version 5.5.0;Metadata;CDM;CDM;;CDM v5.5.0;2026-08-25;2099-12-31;

@@ -11,7 +11,7 @@ our @EXPORT_OK = qw(check_phenopacket check_pxf_individual check_pxf_biosample);
 my @events = (
     [qw(phenotypicFeatures phenotypicFeatures featureType type)],
     [qw(diseases diseases diseaseCode term)],
-    [qw(measures measurements assayCode assay)],
+    [qw(measurements measurements assayCode assay)],
     [qw(interventionsOrProcedures medicalActions procedureCode code procedure)],
     [qw(treatments medicalActions treatmentCode agent treatment)],
 );
@@ -52,7 +52,7 @@ sub check_phenopacket {
                 $report->check( 'relationship', "$source._visit", $target, 'unmapped',
                     'Encounter link not carried into Phenopackets' );
             }
-            _measurement( $report, $entry, $item ) if $source eq 'measures';
+            _measurement( $report, $entry, $item ) if $source eq 'measurements';
         }
         $report->records( $source, $target, scalar @$entries, $written, skipped => @$entries - $written );
     }
@@ -110,7 +110,7 @@ sub _pxf_measurement {
     my ( $report, $source, $mapped ) = @_;
     my $out = $mapped->{measurementValue} || {};
     if ( !exists $source->{value} && !exists $source->{complexValue} ) {
-        $report->check( 'field', 'measurements.value', 'measures.measurementValue',
+        $report->check( 'field', 'measurements.value', 'measurements.measurementValue',
             'defaulted', 'Measurement has no value; used the default' );
         return;
     }
@@ -120,23 +120,23 @@ sub _pxf_measurement {
     if ( ref $value->{quantity} eq 'HASH' ) {
         my $q = $value->{quantity};
         my $result = $out->{quantity} || {};
-        $report->copied( 'measurements.value.quantity.value', 'measures.measurementValue.quantity.value',
+        $report->copied( 'measurements.value.quantity.value', 'measurements.measurementValue.quantity.value',
             $q->{value}, $result->{value} );
-        _term( $report, 'measurements.value.quantity.unit', 'measures.measurementValue.quantity.unit',
+        _term( $report, 'measurements.value.quantity.unit', 'measurements.measurementValue.quantity.unit',
             $q->{unit}, $result->{unit} ) if $q->{unit};
     }
     if ( $value->{ontologyClass} ) {
-        _term( $report, 'measurements.value.ontologyClass', 'measures.measurementValue.ontologyClass',
+        _term( $report, 'measurements.value.ontologyClass', 'measurements.measurementValue.ontologyClass',
             $value->{ontologyClass}, $out->{ontologyClass} );
     }
     if ( !exists $source->{value} && $source->{complexValue} ) {
         my $input = $source->{complexValue}{typedQuantities} || [];
         my $written = $out->{typedQuantities} || [];
         $report->records( 'measurements.complexValue.typedQuantities',
-            'measures.measurementValue.typedQuantities', scalar @$input, scalar @$written );
+            'measurements.measurementValue.typedQuantities', scalar @$input, scalar @$written );
         for my $i ( 0 .. $#$input ) {
             _term( $report, 'measurements.complexValue.typedQuantities.type',
-                'measures.measurementValue.typedQuantities.quantityType',
+                'measurements.measurementValue.typedQuantities.quantityType',
                 $input->[$i]{type}, ($written->[$i] || {})->{quantityType} );
         }
     }
@@ -172,13 +172,13 @@ sub _measurement {
     my ( $report, $entry, $item ) = @_;
     my $time = $item->{timeObserved};
     if ( defined $entry->{observationMoment} ) {
-        $report->check( 'field', 'measures.observationMoment', 'measurements.timeObserved',
+        $report->check( 'field', 'measurements.observationMoment', 'measurements.timeObserved',
             defined $time ? ( 'transformed', 'Mapped to a time element' )
               : ( 'lost', 'Observation time absent from output' ) );
     }
     elsif ( defined $entry->{date} ) {
         my $timestamp = ( $time || {} )->{timestamp};
-        $report->pair( 'field', 'measures.date', 'measurements.timeObserved.timestamp', $entry->{date}, $timestamp,
+        $report->pair( 'field', 'measurements.date', 'measurements.timeObserved.timestamp', $entry->{date}, $timestamp,
             !defined $timestamp ? ( 'lost', 'Measurement date absent from output' )
           : substr( $timestamp, 0, 10 ) eq substr( $entry->{date}, 0, 10 )
             ? ( 'transformed', 'Date expressed as a timestamp' )
@@ -187,12 +187,12 @@ sub _measurement {
     elsif ( ref($entry->{timeObserved}) eq 'HASH' && defined $time ) {
         my $input = $entry->{timeObserved}{timestamp};
         my $output = $time->{timestamp};
-        $report->pair( 'field', 'measures.timeObserved.timestamp', 'measurements.timeObserved.timestamp',
+        $report->pair( 'field', 'measurements.timeObserved.timestamp', 'measurements.timeObserved.timestamp',
             $input, $output, $input eq $output ? ( 'preserved', 'Timestamp copied' )
               : ( 'transformed', 'No time zone supplied; only the date was used' ) );
     }
     elsif ( defined $entry->{timeObserved} && !defined $time ) {
-        $report->check( 'field', 'measures.timeObserved', 'measurements.timeObserved',
+        $report->check( 'field', 'measurements.timeObserved', 'measurements.timeObserved',
             'unmapped', 'No usable measurement timestamp' );
     }
     my $value = $entry->{measurementValue};
@@ -200,23 +200,23 @@ sub _measurement {
     my $result = ref $item->{value} eq 'HASH' ? $item->{value} : {};
     if ( ref $value->{quantity} eq 'HASH' ) {
         my $quantity = $result->{quantity} || {};
-        $report->copied( 'measures.measurementValue.quantity.value', 'measurements.value.quantity.value',
+        $report->copied( 'measurements.measurementValue.quantity.value', 'measurements.value.quantity.value',
             $value->{quantity}{value}, $quantity->{value} );
-        _term( $report, 'measures.measurementValue.quantity.unit', 'measurements.value.quantity.unit',
+        _term( $report, 'measurements.measurementValue.quantity.unit', 'measurements.value.quantity.unit',
             $value->{quantity}{unit}, $quantity->{unit} );
     }
     elsif ( exists $value->{id} ) {
-        _term( $report, 'measures.measurementValue', 'measurements.value.ontologyClass',
+        _term( $report, 'measurements.measurementValue', 'measurements.value.ontologyClass',
             $value, $result->{ontologyClass} );
     }
     elsif ( ref $value->{typedQuantities} eq 'ARRAY' ) {
         my $inputs = $value->{typedQuantities};
         my $outputs = ( $item->{complexValue} || {} )->{typedQuantities} || [];
-        $report->records( 'measures.measurementValue.typedQuantities',
+        $report->records( 'measurements.measurementValue.typedQuantities',
             'measurements.complexValue.typedQuantities', scalar @$inputs, scalar @$outputs );
         for my $i ( 0 .. $#$inputs ) {
             next unless ref $inputs->[$i] eq 'HASH' && exists $inputs->[$i]{quantityType};
-            _term( $report, 'measures.measurementValue.typedQuantities.quantityType',
+            _term( $report, 'measurements.measurementValue.typedQuantities.quantityType',
                 'measurements.complexValue.typedQuantities.type',
                 $inputs->[$i]{quantityType}, ( $outputs->[$i] || {} )->{type} );
         }

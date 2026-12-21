@@ -150,15 +150,14 @@ copy( File::Spec->catfile( $root, 'LICENSE' ),
 # Desktop examples remain the same inputs exercised by the test suite.
 # Output fixtures and test programs are deliberately excluded from installers.
 copy_tree(
-    File::Spec->catdir( $root, 't' ),
-    File::Spec->catdir( $destination, 't' ),
+    File::Spec->catdir( $root, 't', 'fixtures' ),
+    File::Spec->catdir( $destination, 't', 'fixtures' ),
     sub {
         my ( $relative, $is_dir ) = @_;
         my @parts = File::Spec->splitdir($relative);
-        return 1 if $is_dir && @parts <= 2;
-        return 1 if grep { $_ eq 'in' } @parts;
-        return 1 if $relative =~ m{^fixtures[\\/]http-omop-request\.json\z};
-        return 0;
+        return $parts[-1] ne 'out' if $is_dir;
+        return 1 if $relative eq 'http-omop-request.json';
+        return scalar grep { $_ eq 'in' } @parts;
     },
 );
 

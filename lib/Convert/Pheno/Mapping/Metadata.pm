@@ -4,8 +4,6 @@ use strict;
 use warnings;
 
 use Exporter 'import';
-use File::ShareDir::ProjectDistDir qw(dist_dir);
-use File::Spec::Functions qw(catfile);
 
 use Convert::Pheno::BFF::DerivedEntities qw(mapping_entity_overrides);
 use Convert::Pheno::IO::CSVHandler qw(read_mapping_file);
@@ -26,15 +24,7 @@ sub load_metadata_mapping {
       unless defined $converter->{mapping_file}
       && length $converter->{mapping_file};
 
-    my $schema_file = $converter->{schema_file}
-      // catfile( dist_dir('Convert-Pheno'), 'schema', 'mapping-v2.json' );
-    my $mapping = read_mapping_file(
-        {
-            mapping_file         => $converter->{mapping_file},
-            self_validate_schema => $converter->{self_validate_schema} || 0,
-            schema_file          => $schema_file,
-        }
-    );
+    my $mapping = read_mapping_file($converter);
     my $compiled = compile_mapping(
         $mapping,
         source_profile => $profile,

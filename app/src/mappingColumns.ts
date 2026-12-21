@@ -143,7 +143,7 @@ export function columnTracks(text: string, columns: string[]) {
 export function uniqueValueQuery(links: Link[], ontology?: string, key?: string, target?: string) {
   const choices = links.flatMap(link => link.lookups
     .filter(query => (!ontology || query.ontology === ontology) && (!target ||
-      query.target.replace(/^individuals\./,'').replace(/^measurements\./,'measures.') === target))
+      query.target.replace(/^individuals\./,'') === target.replace(/^measures\./,'measurements.')))
     .map(query => ({link,query})))
   if (choices.length !== 1) return
   const {link,query} = choices[0]

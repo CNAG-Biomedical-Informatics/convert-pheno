@@ -29,7 +29,7 @@ For example, upload a Phenopacket from the repository:
 ```bash
 curl --fail-with-body \
   -H "Authorization: Bearer $CONVERT_PHENO_API_TOKEN" \
-  -F files=@t/pxf2bff/in/pxf.json \
+  -F files=@t/fixtures/pxf/2.0.0/in/pxf.json \
   http://127.0.0.1:3000/api/inputs
 ```
 

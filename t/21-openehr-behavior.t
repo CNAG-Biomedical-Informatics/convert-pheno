@@ -12,10 +12,10 @@ use Test::ConvertPheno qw(
   structured_files_match
 );
 
-my $gender = load_json_file('t/openehr2bff/in/gecco_personendaten.json');
-my $ips    = load_json_file('t/openehr2bff/in/ips_canonical.json');
-my $lab    = load_json_file('t/openehr2bff/in/laboratory_report.json');
-my $corona = load_json_file('t/openehr2bff/in/compo_corona.json');
+my $gender = load_json_file('t/fixtures/openehr/in/gecco_personendaten.json');
+my $ips    = load_json_file('t/fixtures/openehr/in/ips_canonical.json');
+my $lab    = load_json_file('t/fixtures/openehr/in/laboratory_report.json');
+my $corona = load_json_file('t/fixtures/openehr/in/compo_corona.json');
 
 sub with_subject_id {
     my ( $composition, $id ) = @_;
@@ -98,7 +98,7 @@ subtest 'openehr2bff emits first-class arrays from multiple canonical compositio
     my $individual = $convert->openehr2bff;
 
     is( scalar @{ $individual->{diseases} }, 3, 'maps problem diagnosis entries to diseases' );
-    is( scalar @{ $individual->{measures} }, 2, 'maps multiple observations with values to measures' );
+    is( scalar @{ $individual->{measurements} }, 2, 'maps multiple observations with values to measurements' );
     is( scalar @{ $individual->{phenotypicFeatures} }, 7, 'maps symptom screening observations to phenotypicFeatures' );
     is( scalar @{ $individual->{interventionsOrProcedures} }, 1, 'maps procedure actions to interventionsOrProcedures' );
     is( scalar @{ $individual->{treatments} }, 2, 'maps medication actions to treatments' );
@@ -108,10 +108,10 @@ subtest 'openehr2bff emits first-class arrays from multiple canonical compositio
           && ref( $_->{assayCode} ) eq 'HASH'
           && exists $_->{assayCode}{id}
           && $_->{assayCode}{id} eq 'LOINC:2093-3'
-    } @{ $individual->{measures} };
+    } @{ $individual->{measurements} };
 
-    ok( defined $loinc_measure, 'keeps coded laboratory observations as first-class measures' );
-    is( $loinc_measure->{measurementValue}{quantity}{value}, 203, 'preserves numeric result values for coded lab measures' );
+    ok( defined $loinc_measure, 'keeps coded laboratory observations as first-class measurements' );
+    is( $loinc_measure->{measurementValue}{value}, 203, 'preserves numeric result values for coded lab measurements' );
 
     my ($present_feature) = grep { exists $_->{excluded} && $_->{excluded} == 0 }
       @{ $individual->{phenotypicFeatures} };
@@ -124,7 +124,7 @@ subtest 'openehr2bff emits first-class arrays from multiple canonical compositio
     my $tmp_file = temp_output_file( suffix => '.json', dir => 't' );
     write_json_file( $tmp_file, [$individual] );
     ok(
-        structured_files_match( 't/openehr2bff/out/individuals.json', $tmp_file ),
+        structured_files_match( 't/fixtures/openehr/out/bff/2.3.0/individuals.json', $tmp_file ),
         'matches the openEHR fixture snapshot'
     );
 };
@@ -144,10 +144,10 @@ subtest 'openehr2bff omits raw provenance when source_info is disabled' => sub {
 
     ok( !exists $individual->{info}{openehr}, '--no-source-info omits the source compositions' );
     ok( @{ $individual->{diseases} }, 'mapped diseases remain available' );
-    ok( @{ $individual->{measures} }, 'mapped measures remain available' );
+    ok( @{ $individual->{measurements} }, 'mapped measurements remain available' );
     my @raw_source_items = grep {
         ref( $_->{_info} ) eq 'HASH' && exists $_->{_info}{openEHR}
-    } ( @{ $individual->{diseases} }, @{ $individual->{measures} } );
+    } ( @{ $individual->{diseases} }, @{ $individual->{measurements} } );
     is(
         scalar @raw_source_items,
         0,
@@ -196,7 +196,7 @@ subtest 'openehr2bff accepts openEHR ehr_id and ehr_status patient identifiers' 
 };
 
 subtest 'openehr2bff accepts PARTY_SELF external_ref identifiers inside compositions' => sub {
-    my $gender_with_subject = load_json_file('t/openehr2bff/in/gecco_personendaten.json');
+    my $gender_with_subject = load_json_file('t/fixtures/openehr/in/gecco_personendaten.json');
     $gender_with_subject->{subject} = {
         _type        => 'PARTY_SELF',
         external_ref => {
@@ -312,7 +312,7 @@ subtest 'openehr2bff does not split raw composition arrays by composition-level 
 };
 
 subtest 'openehr2bff accepts administrative gender values beyond male and female' => sub {
-    my $gender_other = load_json_file('t/openehr2bff/in/gecco_personendaten.json');
+    my $gender_other = load_json_file('t/fixtures/openehr/in/gecco_personendaten.json');
     ok(
         rewrite_admin_gender( $gender_other, 'Administrative gender', 'other' ),
         'updated the fixture to an English administrative gender node with code <other>'
@@ -359,16 +359,16 @@ subtest 'laboratory results distinguish zero, missing and one-sided ranges' => s
         method => 'openehr2bff', in_textfile => 0, source_info => 0,
         data => {id => 'lab', compositions => [$gender, $composition]},
     )->openehr2bff;
-    my $measures = $person->{measures};
-    is( scalar @$measures, 2, 'missing result is not a measurement' );
-    is( $measures->[0]{assayCode}{label}, 'Synthetic assay', 'falls back to the observation name' );
-    is( $measures->[0]{timeObserved}{timestamp}, '2025-01-02T10:00:00Z', 'keeps the observation origin' );
-    ok( !exists $measures->[1]{timeObserved}, 'does not reuse a previous timestamp' );
-    my ($first, $second) = map { $_->{measurementValue}{quantity} } @$measures;
+    my $measurements = $person->{measurements};
+    is( scalar @$measurements, 2, 'missing result is not a measurement' );
+    is( $measurements->[0]{assayCode}{label}, 'Synthetic assay', 'falls back to the observation name' );
+    is( $measurements->[0]{timeObserved}{timestamp}, '2025-01-02T10:00:00Z', 'keeps the observation origin' );
+    ok( !exists $measurements->[1]{timeObserved}, 'does not reuse a previous timestamp' );
+    my ($first, $second) = map { $_->{measurementValue} } @$measurements;
     is( $first->{value}, 0, 'zero result is retained' );
-    is_deeply( $first->{referenceRange}, {high => 5, unit => {label => 'mg/L'}},
+    is_deeply( $first->{_referenceRange}, {high => 5, unit => {label => 'mg/L'}},
         'no inferred lower bound' );
-    is_deeply( $second->{referenceRange}, {low => 0, unit => {label => 'mg/L'}},
+    is_deeply( $second->{_referenceRange}, {low => 0, unit => {label => 'mg/L'}},
         'zero lower bound retained without an inferred upper bound' );
 };
 

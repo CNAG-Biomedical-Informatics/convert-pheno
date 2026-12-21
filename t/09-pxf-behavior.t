@@ -155,10 +155,10 @@ is( $got->{treatments}[0]{doseIntervals}[0]{scheduleFrequency}{id}, 'NCIT:C12610
 is( $got->{treatments}[0]{doseIntervals}[0]{quantity}{unit}{id}, 'NCIT:C126101', 'adds default quantity' );
 is( $got->{treatments}[0]{doseIntervals}[1]{quantity}{value}, 5, 'preserves provided dose quantity' );
 
-is( $got->{measures}[0]{assayCode}{id}, 'LOINC:1234-5', 'maps assay to assayCode' );
-is( $got->{measures}[0]{measurementValue}{typedQuantities}[0]{quantityType}{id}, 'NCIT:C25208', 'normalizes complexValue typed quantity type' );
-ok( !exists $got->{measures}[0]{complexValue}, 'removes original complexValue key' );
-is( $got->{measures}[0]{observationMoment}{iso8601duration}, 'P10Y', 'unwraps measurement timeObserved to observationMoment' );
+is( $got->{measurements}[0]{assayCode}{id}, 'LOINC:1234-5', 'maps assay to assayCode' );
+is( $got->{measurements}[0]{measurementValue}{typedQuantities}[0]{quantityType}{id}, 'NCIT:C25208', 'normalizes complexValue typed quantity type' );
+ok( !exists $got->{measurements}[0]{complexValue}, 'removes original complexValue key' );
+is( $got->{measurements}[0]{observationMoment}{iso8601duration}, 'P10Y', 'unwraps measurement timeObserved to observationMoment' );
 
 is( $got->{phenotypicFeatures}[0]{featureType}{id}, 'HP:0000118', 'maps feature type' );
 ok( $got->{phenotypicFeatures}[0]{excluded}, 'maps negated to excluded' );
@@ -177,7 +177,7 @@ my $convert_with_tool_info = build_convert(
 my $got_with_tool_info = $convert_with_tool_info->pxf2bff;
 is(
     $got_with_tool_info->{info}{convertPheno}{beaconSchemaVersion},
-    '2.0.0',
+    '2.3.0',
     'includes Beacon schema version in convertPheno info when not in test mode'
 );
 

@@ -50,9 +50,9 @@ A conversion follows four main steps:
    conversion steps are needed.
 2. **Read the source.** Format-specific readers handle files, tables,
    references, and participant grouping.
-3. **Transform the records.** Most multi-step routes first create BFF and then
-   continue to the requested output, such as PXF or OMOP-CDM. Simpler routes
-   can convert directly.
+3. **Transform the records.** Most routes share a [BFF-derived target model](mapping-steps).
+   It uses `measurements` internally. Only the Beacon 2.0.0 writer renames
+   this field to `measures` in individuals.
 4. **Return or write the result.** The CLI writes the selected files. Module
    calls return data in memory, while the API and desktop application package generated
    files for preview or download.

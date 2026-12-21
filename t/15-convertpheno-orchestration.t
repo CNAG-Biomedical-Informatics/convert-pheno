@@ -176,7 +176,7 @@ local $SIG{__WARN__} = sub {
         {
             method      => 'bff2pxf',
             in_textfile => 1,
-            in_file     => 't/bff2pxf/in/individuals.json',
+            in_file     => 't/fixtures/bff/2.0.0/in/individuals.json',
         }
     );
     my $data = Convert::Pheno::_dispatcher_input_data($convert);
@@ -186,7 +186,7 @@ local $SIG{__WARN__} = sub {
 {
     my $data = Convert::Pheno::io_yaml_or_json(
         {
-            filepath => 't/bff2pxf/in/individuals.json',
+            filepath => 't/fixtures/bff/2.0.0/in/individuals.json',
             mode     => 'read',
         }
     );
@@ -212,7 +212,7 @@ local $SIG{__WARN__} = sub {
 {
     my $data = Convert::Pheno::io_yaml_or_json(
         {
-            filepath => 't/pxf2bff/in/pxf.json',
+            filepath => 't/fixtures/pxf/2.0.0/in/pxf.json',
             mode     => 'read',
         }
     );

@@ -1,17 +1,21 @@
 import { isMap, isScalar, isSeq, parseDocument } from 'yaml'
+import registry from '../../share/schema/public-conversions.json'
 
 export type MappingPath = Array<string | number>
 export type TableSource = 'csv' | 'redcap'
 export type QueryColumn = 'label' | 'id'
 
-export function starterMapping(profile: TableSource, project: string, id: string, sex: string, visit?: string) {
+const beaconVersions = registry.formats.beacon.output_version
+
+export function starterMapping(profile: TableSource, project: string, id: string, sex: string, visit?: string, version = beaconVersions.default) {
+  if (!beaconVersions.values.includes(version)) throw new Error('Choose a supported Beacon version.')
   if (!project.trim() || !id || !sex || new Set([id, sex, visit].filter(Boolean)).size !== (visit ? 3 : 2)) {
     throw new Error('Enter a project ID and choose different columns for each field.')
   }
   return [
     'mappingVersion: 2',
     'source: {profile: ' + profile + '}',
-    "target: {model: beacon, schemaVersion: '2.0.0'}",
+    `target: {model: beacon, schemaVersion: '${version}'}`,
     'project: {id: ' + JSON.stringify(project.trim()) + ', version: "1"}',
     'defaults: {ontology: ncit}',
     visit ? 'records: {visitId: {sourceField: ' + JSON.stringify(visit) + '}}' : 'records: {}',

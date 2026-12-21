@@ -18,9 +18,9 @@ unless ( has_ohdsi_db() ) {
     plan skip_all => "the current share/db bundle must contain ohdsi.db";
 }
 
-my $infile     = 't/bff2omop/in/individuals.json';
-my $refdir     = 't/bff2omop/out';
-my $outdir     = 't/bff2omop/out/tmp';
+my $infile     = 't/fixtures/bff/2.0.0/in/roundtrip/individuals.json';
+my $refdir     = 't/fixtures/bff/2.0.0/out/omop/5.4';
+my $outdir     = 't/fixtures/bff/2.0.0/out/omop/5.4/tmp';
 my $ref_prefix = 'eunomia';
 
 ensure_clean_dir($outdir);
@@ -51,7 +51,7 @@ for my $tbl (@tables) {
 
 remove_dir_if_exists($outdir);
 
-my $gz_outdir      = 't/bff2omop/out/tmp-gz';
+my $gz_outdir      = 't/fixtures/bff/2.0.0/out/omop/5.4/tmp-gz';
 
 ensure_clean_dir($gz_outdir);
 

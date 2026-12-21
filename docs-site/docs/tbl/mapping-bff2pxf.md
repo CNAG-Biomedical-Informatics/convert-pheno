@@ -43,13 +43,13 @@ sidebar_label: BFF to PXF Mapping
 ### measurements
 | Source field | Target field | Notes |
 | --- | --- | --- |
-| `measures.assayCode` | `measurements.assay` | Renamed |
-| `measures.measurementValue` | `measurements.value` | Used for plain values |
-| `measures.measurementValue.typedQuantities` | `measurements.complexValue.typedQuantities` | Used for complex values |
-| `measures.measurementValue.typedQuantities.quantityType` | `measurements.complexValue.typedQuantities.type` | Inner key renamed |
-| `measures.observationMoment` | `measurements.timeObserved` | Wrapped back into a Phenopackets time element |
-| `measures.date` | `measurements.timeObserved.timestamp` | Used only when `observationMoment` is absent |
-| `measures.procedure` | `measurements.procedure` | Nested procedure is remapped with the same rules |
+| `measurements.assayCode` | `measurements.assay` | Renamed |
+| `measurements.measurementValue` | `measurements.value` | Used for plain values |
+| `measurements.measurementValue.typedQuantities` | `measurements.complexValue.typedQuantities` | Used for complex values |
+| `measurements.measurementValue.typedQuantities.quantityType` | `measurements.complexValue.typedQuantities.type` | Inner key renamed |
+| `measurements.observationMoment` | `measurements.timeObserved` | Wrapped back into a Phenopackets time element |
+| `measurements.date` | `measurements.timeObserved.timestamp` | Used only when `observationMoment` is absent |
+| `measurements.procedure` | `measurements.procedure` | Nested procedure is remapped with the same rules |
 
 ### biosamples
 | Source field | Target field | Notes |
