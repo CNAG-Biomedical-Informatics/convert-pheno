@@ -3,19 +3,22 @@ title: OMOP to BFF
 sidebar_label: OMOP to BFF
 ---
 
-**Need to set a dataset ID?** Use an optional mapping file alongside OMOP input.
-See the [YAML and command example](mapping-files#compact-dataset-and-cohort-metadata).
-Add `--include-dataset-id` only if your backend also needs top-level `datasetId`
-on individuals and biosamples.
+import MappingVersions, {BffPath, Omop55} from '@site/src/components/MappingVersions';
 
-:::note[OMOP to BFF - Schemas]
-* The tables show [Beacon 2.3.0 output](bff#bff-as-output). For 2.0.0, use `--output-version 2.0.0`.
-* OMOP CDM tables: [5.4](https://ohdsi.github.io/CommonDataModel/cdm54.html) and [5.5](https://ohdsi.github.io/CommonDataModel/cdm55.html)
-* [Beacon v2 Models - individuals](https://docs.genomebeacons.org/schemas-md/individuals_defaultSchema)
-* [Beacon v2 Models - biosamples](https://docs.genomebeacons.org/schemas-md/biosamples_defaultSchema)
+<span id="version-036" />
 
-:::
-:::info[Required Beacon fields]
+<MappingVersions conversion="omop2bff">
+
+One OMOP person becomes one Beacon individual. A `SPECIMEN` row can also
+produce a linked biosample. See [OMOP input](omop-cdm#omop-as-input) and
+[Beacon output](bff#bff-as-output) for file options.
+
+**Need a dataset ID?** See the [mapping file and command](mapping-files#compact-dataset-and-cohort-metadata).
+Add `--include-dataset-id` only if your backend needs `datasetId` on each record.
+
+<details>
+<summary>Visits, biosamples and source records</summary>
+
 Beacon v2 requires some fields that have no direct OMOP equivalent. The mapping
 tables identify the defaults used in those cases.
 
@@ -33,9 +36,8 @@ With `--stream`, OMOP BFF output is line-delimited JSON. Stream mode supports
 Requesting `biosamples` without a `SPECIMEN` table is an error. An empty
 `SPECIMEN` table produces an empty `biosamples` collection.
 
-:::
 
-::::warning[OMOP output uses person representation]
+::::warning[People and visits]
 
 The OMOP-to-BFF route writes one BFF `individuals` object per OMOP person and
 aggregates that person's longitudinal events within it. Where available,
@@ -52,12 +54,6 @@ See [Mapping steps](mapping-steps) for the full distinction between person and
 snapshot representations.
 
 ::::
-
-#### Version 0.36
-
-**Output model:** BFF
-
-**Entity:** individuals, biosamples
 
 By default, raw OMOP rows are preserved under `OMOP_columns` provenance blocks so
 converted `BFF` can be audited against the source data and source-specific OMOP
@@ -78,13 +74,24 @@ For the evaluated OMOP-CDM to Beacon v2 workflow, see the
 [published study](https://doi.org/10.1186/s12911-026-03649-0) and its
 [tutorial repository](https://github.com/CNAG-Biomedical-Informatics/omop-cdm-2-beacon-v2).
 
+</details>
+
+<details>
+<summary>Schema references</summary>
+
+* OMOP CDM tables: [5.4](https://ohdsi.github.io/CommonDataModel/cdm54.html) and [5.5](https://ohdsi.github.io/CommonDataModel/cdm55.html)
+* [Beacon v2 Models - individuals](https://docs.genomebeacons.org/schemas-md/individuals_defaultSchema)
+* [Beacon v2 Models - biosamples](https://docs.genomebeacons.org/schemas-md/biosamples_defaultSchema)
+
+</details>
+
 ## Terms
 
 ### diseases
 | Source field | Target field | Notes |
 | --- | --- | --- |
 | `CONDITION_OCCURRENCE.condition_concept_id` | `diseases.diseaseCode` | Mapped through OHDSI concepts |
-| `CONDITION_OCCURRENCE.condition_start_date` + `PERSON.birth_datetime` | `diseases.ageOfOnset` | Derived age |
+| `CONDITION_OCCURRENCE.condition_start_date` + `PERSON.birth_datetime` | <BffPath path="diseases.ageOfOnset.iso8601duration" legacy="diseases.ageOfOnset.age.iso8601duration" /> | Derived age |
 | `CONDITION_OCCURRENCE.condition_status_concept_id` | `diseases.stage` | Defaulted when absent |
 | `CONDITION_OCCURRENCE.*` | `diseases._info.CONDITION_OCCURRENCE.OMOP_columns` | Provenance payload |
 | `VISIT_OCCURRENCE` context | `diseases._visit` | Added when visit context is available |
@@ -99,7 +106,7 @@ For the evaluated OMOP-CDM to Beacon v2 workflow, see the
 | Source field | Target field | Notes |
 | --- | --- | --- |
 | `OBSERVATION.observation_concept_id` | `exposures.exposureCode` | Only observations classified as exposures are used |
-| `OBSERVATION.observation_date` + `PERSON.birth_datetime` | `exposures.ageAtExposure` | Derived age |
+| `OBSERVATION.observation_date` + `PERSON.birth_datetime` | <BffPath path="exposures.ageAtExposure.iso8601duration" legacy="exposures.ageAtExposure.age.iso8601duration" /> | Derived age |
 | `OBSERVATION.observation_date` | `exposures.date` | Direct |
 | `OBSERVATION.unit_concept_id` | `exposures.unit` | Defaulted when absent |
 | `OBSERVATION.value_as_number` | `exposures.value` | `\N` is converted to `-1` |
@@ -134,7 +141,7 @@ For the evaluated OMOP-CDM to Beacon v2 workflow, see the
 | Source field | Target field | Notes |
 | --- | --- | --- |
 | `PROCEDURE_OCCURRENCE.procedure_concept_id` | `interventionsOrProcedures.procedureCode` | Mapped through OHDSI concepts |
-| `PROCEDURE_OCCURRENCE.procedure_date` + `PERSON.birth_datetime` | `interventionsOrProcedures.ageAtProcedure` | Derived age |
+| `PROCEDURE_OCCURRENCE.procedure_date` + `PERSON.birth_datetime` | <BffPath path="interventionsOrProcedures.ageAtProcedure.iso8601duration" legacy="interventionsOrProcedures.ageAtProcedure.age.iso8601duration" /> | Derived age |
 | `PROCEDURE_OCCURRENCE.procedure_date` | `interventionsOrProcedures.dateOfProcedure` | Direct |
 | `DEFAULT` | `interventionsOrProcedures.bodySite` | Added for Beacon completeness |
 | `PROCEDURE_OCCURRENCE.*` | `interventionsOrProcedures._info.PROCEDURE_OCCURRENCE.OMOP_columns` | Provenance payload |
@@ -144,27 +151,27 @@ For the evaluated OMOP-CDM to Beacon v2 workflow, see the
 ### karyotypicSex
 NA
 
-### measurements {#measures}
+### Measurements {#measures}
 | Source field | Target field | Notes |
 | --- | --- | --- |
-| `MEASUREMENT.measurement_concept_id` | `measurements.assayCode` | Mapped through OHDSI concepts |
-| `MEASUREMENT.measurement_date` | `measurements.date` | Direct |
-| `MEASUREMENT.value_as_concept_id` | `measurements.measurementValue` | Used for ontology-valued measurements |
-| `MEASUREMENT.value_as_source_concept_id` (5.5) | `measurements._info.MEASUREMENT.OMOP_columns` | Original result code, kept separately from the standard concept |
-| `MEASUREMENT.value_as_number` | `measurements.measurementValue.value` | Used for numeric measurements |
-| `MEASUREMENT.unit_concept_id` | `measurements.measurementValue.unit` | Defaulted when absent |
-| `MEASUREMENT.operator_concept_id` + numeric value + unit | `measurements.measurementValue.referenceRange` | Derived range payload |
-| `MEASUREMENT.measurement_date` + `PERSON.birth_datetime` | `measurements.observationMoment` | Derived age |
-| `MEASUREMENT.measurement_date` + `PERSON.birth_datetime` | `measurements.procedure.ageAtProcedure` | Mirrors `observationMoment` |
-| `MEASUREMENT.measurement_date` | `measurements.procedure.dateOfProcedure` | Direct |
-| `MEASUREMENT.measurement_type_concept_id` | `measurements.procedure.procedureCode` | Mapped through OHDSI concepts |
-| `DEFAULT` | `measurements.procedure.bodySite` | Added for Beacon completeness |
-| `MEASUREMENT.*` | `measurements._info.MEASUREMENT.OMOP_columns` | Provenance payload |
-| `VISIT_OCCURRENCE` context | `measurements._visit` | Added when visit context is available |
-| missing `MEASUREMENT.unit_concept_id` | `measurements.measurementValue.unit` | Defaults to `NCIT:C126101` / `Not Available` |
-| `MEASUREMENT.value_as_number = \N` and no `value_as_concept_id` | `measurements.measurementValue` | Defaults to quantity `-1` with `Not Available` unit and `-1/-1` reference range |
+| `MEASUREMENT.measurement_concept_id` | <BffPath path="measurements.assayCode" /> | Mapped through OHDSI concepts |
+| `MEASUREMENT.measurement_date` | <BffPath path="measurements.date" /> | Direct |
+| `MEASUREMENT.value_as_concept_id` | <BffPath path="measurements.measurementValue" /> | Used for ontology-valued measurements |
+| `MEASUREMENT.value_as_source_concept_id` <Omop55 /> | <BffPath path="measurements._info.MEASUREMENT.OMOP_columns" /> | Original result code, kept separately from the standard concept |
+| `MEASUREMENT.value_as_number` | <BffPath path="measurements.measurementValue.value" /> | Used for numeric measurements |
+| `MEASUREMENT.unit_concept_id` | <BffPath path="measurements.measurementValue.unit" /> | Defaulted when absent |
+| `MEASUREMENT.operator_concept_id` + numeric value + unit | <BffPath path="measurements.measurementValue.referenceRange" /> | Derived range payload |
+| `MEASUREMENT.measurement_date` + `PERSON.birth_datetime` | <BffPath path="measurements.observationMoment.iso8601duration" legacy="measures.observationMoment.age.iso8601duration" /> | Derived age |
+| `MEASUREMENT.measurement_date` + `PERSON.birth_datetime` | <BffPath path="measurements.procedure.ageAtProcedure.iso8601duration" legacy="measures.procedure.ageAtProcedure.age.iso8601duration" /> | Mirrors `observationMoment` |
+| `MEASUREMENT.measurement_date` | <BffPath path="measurements.procedure.dateOfProcedure" /> | Direct |
+| `MEASUREMENT.measurement_type_concept_id` | <BffPath path="measurements.procedure.procedureCode" /> | Mapped through OHDSI concepts |
+| `DEFAULT` | <BffPath path="measurements.procedure.bodySite" /> | Added for Beacon completeness |
+| `MEASUREMENT.*` | <BffPath path="measurements._info.MEASUREMENT.OMOP_columns" /> | Provenance payload |
+| `VISIT_OCCURRENCE` context | <BffPath path="measurements._visit" /> | Added when visit context is available |
+| missing `MEASUREMENT.unit_concept_id` | <BffPath path="measurements.measurementValue.unit" /> | Defaults to `NCIT:C126101` / `Not Available` |
+| `MEASUREMENT.value_as_number = \N` and no `value_as_concept_id` | <BffPath path="measurements.measurementValue" /> | Defaults to quantity `-1` with `Not Available` unit and `-1/-1` reference range |
 | missing `MEASUREMENT.measurement_concept_id` | none | The row is skipped rather than emitting a default measure |
-| `DEFAULT` | `measurements.procedure.bodySite` | Defaults to `NCIT:C126101` / `Not Available` |
+| `DEFAULT` | <BffPath path="measurements.procedure.bodySite" /> | Defaults to `NCIT:C126101` / `Not Available` |
 
 ### pedigrees
 NA
@@ -177,9 +184,9 @@ NA
 | `OBSERVATION.*` | `phenotypicFeatures._info.OBSERVATION.OMOP_columns` | Provenance payload |
 | `VISIT_OCCURRENCE` context | `phenotypicFeatures._visit` | Added when visit context is available |
 
-In 5.5, `value_as_date` is the recorded value, not the observation date.
-It stays in the original observation row alongside `unit_source_concept_id`
-and `value_as_source_concept_id`, for both features and exposures.
+<Omop55 /> For both features and exposures, the original observation row keeps
+`value_as_date`, `unit_source_concept_id` and `value_as_source_concept_id`.
+`value_as_date` is the recorded value, not the date of the observation.
 `--no-source-info` omits this copy.
 
 ### sex
@@ -192,7 +199,7 @@ and `value_as_source_concept_id`, for both features and exposures.
 | Source field | Target field | Notes |
 | --- | --- | --- |
 | `DRUG_EXPOSURE.drug_concept_id` | `treatments.treatmentCode` | Mapped through OHDSI concepts |
-| `DRUG_EXPOSURE.drug_exposure_start_date` + `PERSON.birth_datetime` | `treatments.ageAtOnset` | Derived age |
+| `DRUG_EXPOSURE.drug_exposure_start_date` + `PERSON.birth_datetime` | <BffPath path="treatments.ageAtOnset.iso8601duration" legacy="treatments.ageAtOnset.age.iso8601duration" /> | Derived age |
 | `DEFAULT` | `treatments.routeOfAdministration` | Placeholder |
 | `DEFAULT` | `treatments.doseIntervals` | Initialized as an empty list |
 | `DRUG_EXPOSURE.*` | `treatments._info.DRUG_EXPOSURE.OMOP_columns` | Provenance payload |
@@ -211,12 +218,12 @@ and `value_as_source_concept_id`, for both features and exposures.
 | `SPECIMEN.anatomic_site_concept_id` | `biosamples.sampleOriginDetail` | Mapped through OHDSI concepts when present |
 | `SPECIMEN.specimen_type_concept_id` | `biosamples.obtentionProcedure.procedureCode` | Mapped through OHDSI concepts when present |
 | `SPECIMEN.specimen_date` | `biosamples.collectionDate` | Direct |
-| `SPECIMEN.visit_occurrence_id`, `visit_detail_id` (5.5) | `biosamples._visit.occurrence_id`, `biosamples._visit.detail_id` | Only for a visit in `VISIT_OCCURRENCE` belonging to the same person |
+| `SPECIMEN.visit_occurrence_id`, `visit_detail_id` <Omop55 /> | `biosamples._visit.occurrence_id`, `biosamples._visit.detail_id` | Only for a visit in `VISIT_OCCURRENCE` belonging to the same person |
 | `SPECIMEN.specimen_date` + `PERSON.birth_datetime` | `biosamples.collectionMoment` | Derived age |
 | `SPECIMEN.disease_status_concept_id` | `biosamples.histologicalDiagnosis` | Mapped through OHDSI concepts when present |
-| `SPECIMEN.quantity` | `biosamples.measurements.measurementValue.value` | Emitted as a sample-level measurement when numeric |
-| `SPECIMEN.unit_concept_id` | `biosamples.measurements.measurementValue.unit` | Mapped through OHDSI concepts when present |
-| `SPECIMEN.unit_source_value` | `biosamples.measurements.measurementValue.unit.label` | Used as fallback unit label when no unit concept is available |
+| `SPECIMEN.quantity` | <BffPath path="biosamples.measurements.measurementValue.value" /> | Emitted as a sample-level measurement when numeric |
+| `SPECIMEN.unit_concept_id` | <BffPath path="biosamples.measurements.measurementValue.unit" /> | Mapped through OHDSI concepts when present |
+| `SPECIMEN.unit_source_value` | <BffPath path="biosamples.measurements.measurementValue.unit.label" /> | Used as fallback unit label when no unit concept is available |
 | `OMOP:SPECIMEN.quantity` | `biosamples.measurements.assayCode` | Local valid CURIE identifying the OMOP source field; OMOP `SPECIMEN` has no `measurement_concept_id` equivalent |
 | `SPECIMEN.specimen_source_id` / `SPECIMEN.specimen_source_value` | none | Kept only in provenance; not promoted to Beacon schema fields by default |
 | `DEFAULT` | `biosamples.biosampleStatus` | Defaulted for Beacon completeness |
@@ -240,3 +247,5 @@ such as `Type_Concept:OMOP4976929`.
 :::tip[About `exposures`]
 `exposures` terms are obtained from this [CSV file](https://github.com/CNAG-Biomedical-Informatics/convert-pheno/blob/main/share/db/concepts_candidates_2_exposure.csv). You can use a different csv file with the option `--exposures-file`.
 :::
+
+</MappingVersions>

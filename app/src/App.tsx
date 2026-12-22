@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import * as api from './api'
 import { openExternal, revealRun, selectPaths, connection, confirmAction, saveMappingCopy, installOhdsi, downloadOhdsi, cancelOhdsiDownload, resourceDirectory, chooseResourceDirectory, projectFile, finishQuit, type DownloadProgress } from './desktop'
 import DataView, { type Inspection } from './components/DataView'
@@ -16,6 +16,7 @@ import { Sources, RunFilter, RunsTitle, RunSummary } from './components/Workspac
 import RunActions from './components/RunActions'
 import CopyButton from './components/CopyButton'
 import ConversionPanel from './components/ConversionPanel'
+import { mappingTarget } from './mappingEdits'
 import UserSettings from './components/UserSettings'
 const MappingEditor = lazy(() => import('./components/MappingEditor'))
 import type { Artifact, Conversion, Draft, FileHandle, Job, Preview, Resource, ReviewScope } from './types'
@@ -200,6 +201,13 @@ export default function App() {
   const [ready, setReady] = useState(false)
   useEffect(() => { if (ready && !savedProject) setSavedProject(projectSnapshot) }, [ready, savedProject, projectSnapshot])
   const route = routes.find((item) => item.id === draft.conversion)
+  // Don't reparse a large mapping on every job poll or editor keystroke.
+  const loadedMapping = files.mapping?.length && !mappingDirty ? mapping : ''
+  const target = useMemo(() => mappingTarget(loadedMapping), [loadedMapping])
+  const mappedVersion = target && target.model === route?.target.id ? target.version : undefined
+  const versionConflict = mappedVersion && draft.options.output_version && draft.options.output_version !== mappedVersion
+    ? 'Your mapping specifies ' + mappedVersion + '. Select ' + mappedVersion + ' (mapping) in Advanced options or edit the mapping.'
+    : undefined
   const tableSource = route && ['csv', 'redcap'].includes(route.source.id) ? files.source?.[0] : undefined
   const sampleRoute = tableSource && routes.find(item=>item.source.id===route?.source.id && item.target.id==='beacon')
   const sampleOptions = sampleRoute && Object.fromEntries(sampleRoute.options
@@ -262,7 +270,7 @@ export default function App() {
     : missingSources.length ? 'Locate the missing project files before running.'
     : missing && !(mappingDirty && missing.name==='mapping') ? `Select ${missing.label}${missing.name === 'source' && !hasInput ? ' or load the example' : ''} before running.`
     : route.entities.supported.length && draft.output.entities?.length === 0 ? 'Choose at least one Beacon entity.'
-    : undefined
+    : versionConflict
   const mappingBlock = mappingDirty ? 'Choose Check mapping in the Mapping tab before running.' : undefined
   const runRank = (item: Job) => ['running', 'cancelling'].includes(item.status) ? 0 : item.status === 'queued' ? 1 : 2
   const routeByName = new Map(routes.map(item=>[item.id,item]))
@@ -733,6 +741,7 @@ export default function App() {
               report={browsingRun ? report : undefined} onReport={stage => navigate({tab:'Report',reportStage:stage})}/>}
             {tab === 'Conversion' && route && <ConversionPanel
               routes={routes} route={route} draft={draft} files={files} destination={destination} outputRoot={outputRoot}
+              mappedVersion={mappedVersion} mappingTargetKnown={!!target}
               hasJson={hasJson} mappingDirty={mappingDirty} blocked={blocked || mappingBlock} submitting={submitting}
               loadingExample={loadingExample} exampleLoaded={!!exampleInput}
               reportExamples={reportExamples} onReportExamples={setReportExamples}
@@ -788,7 +797,14 @@ export default function App() {
                 <button className="primary" onClick={()=>{setComparison({reference:job.reviewOf!,selected:job.id});setTab('Compare')}}>
                   <Columns2 aria-hidden="true"/>Compare with original run
                 </button>}
-              {job.status === 'completed' && <div className="result-summary" aria-label="Output summary"><span><strong>{outputs.length}</strong> output {outputs.length === 1 ? 'file' : 'files'}</span><span>{size(outputs.reduce((total, file) => total + file.bytes, 0))}</span>{job.result?.warnings.length ? <button onClick={() => setTab('Warnings')}>{job.result.warnings.length} {job.result.warnings.length === 1 ? 'warning' : 'warnings'}</button> : <span>No warnings recorded</span>}</div>}
+              {job.status === 'completed' && <div className="result-summary" aria-label="Output summary">
+                {job.result?.meta.outputVersion && jobRoute && <span className={'format-label format-' + jobRoute.target.id}>
+                  {jobRoute.target.id === 'beacon' ? 'Beacon' : jobRoute.target.label} {job.result.meta.outputVersion}
+                </span>}
+                <span><strong>{outputs.length}</strong> output {outputs.length === 1 ? 'file' : 'files'}</span>
+                <span>{size(outputs.reduce((total, file) => total + file.bytes, 0))}</span>
+                {job.result?.warnings.length ? <button onClick={() => setTab('Warnings')}>{job.result.warnings.length} {job.result.warnings.length === 1 ? 'warning' : 'warnings'}</button> : <span>No warnings recorded</span>}
+              </div>}
               {(job.directory || job.outputDirectory) && <div className="run-output-location"><strong>{job.status === 'completed' ? 'Saved to' : 'Output destination'}</strong><code>{job.directory || job.outputDirectory}</code></div>}
               <div className="output-workspace"><div className="output-files"><h2>Output files</h2>{outputs.map((file)=><button aria-pressed={selectedOutput===file.id} key={file.id} onClick={()=>void run(()=>inspectOutput(job.id,file.id))}><FileText aria-hidden="true" /><strong>{file.filename}</strong><small><span className={`format-label format-${file.kind}`}>{file.kind.toUpperCase()}</span> {size(file.bytes)}</small></button>)}</div><div className="output-preview">
                 {selectedOutput&&resultPreview?.job===job.id&&resultPreview.id===selectedOutput ? <>

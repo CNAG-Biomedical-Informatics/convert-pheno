@@ -45,6 +45,7 @@ function Measure({metric, side}:{metric: Metric; side: 'a' | 'b'}) {
 function Raw({job}: {job:Job}) {
   return <pre>{JSON.stringify({
     options:job.options, entities:job.output, outputs:job.result?.artifacts.map(file => file.filename),
+    outputVersion:job.result?.meta.outputVersion,
     terminology:job.result?.meta.terminologyAudit?.counts,
   },null,2)}</pre>
 }

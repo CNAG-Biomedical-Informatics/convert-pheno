@@ -175,6 +175,7 @@ sub catalog {
                 id    => $spec->{target},
                 label => $target->{label} || $spec->{target},
                 kind  => $target->{kind} || 'json',
+                ( $target->{output_version} ? ( defaultVersion => $target->{output_version}{default} ) : () ),
             },
             ( defined $maturity ? ( maturity => $maturity ) : () ),
             options     => \@options,
@@ -399,7 +400,7 @@ sub _execute_arguments {
     }
 
     my @warnings;
-    my ( $result, $artifacts, $audit_review, $report );
+    my ( $result, $artifacts, $audit_review, $report, $output_version );
     my %examples;
     $arguments->{collect_report} = 1 if delete $arguments->{conversion_report};
     my $ok = eval {
@@ -460,6 +461,7 @@ sub _execute_arguments {
         }
         $audit_review = $convert->term_audit_review;
         $report = $convert->conversion_report;
+        $output_version = $convert->{_beacon_version} // $convert->{_omop_output_version};
         1;
     };
     unless ($ok) {
@@ -475,6 +477,7 @@ sub _execute_arguments {
     @warnings = map { _display_message( $_, $display_paths ) } @warnings;
 
     my %meta = ( conversion => $conversion );
+    $meta{outputVersion} = "$output_version" if defined $output_version;
     if ($report) {
         $meta{conversionReport} = $report;
         push @$artifacts, _json_artifact( 'conversion-report', 'conversion-report.json',

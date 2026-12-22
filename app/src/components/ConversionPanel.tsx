@@ -9,6 +9,8 @@ type Props = {
   files: Record<string, FileHandle[]>
   hasJson: boolean
   mappingDirty: boolean
+  mappedVersion?: string
+  mappingTargetKnown: boolean
   destination?: FileHandle
   outputRoot: string
   blocked?: string
@@ -30,7 +32,7 @@ type Props = {
 }
 
 export default function ConversionPanel({
-  routes, route, draft, files, hasJson, mappingDirty, destination, outputRoot, blocked,
+  routes, route, draft, files, hasJson, mappingDirty, mappedVersion, mappingTargetKnown, destination, outputRoot, blocked,
   submitting, loadingExample, exampleLoaded, onRoute, onDraft, onBrowse, onPreview, onMapping, onPaste,
   onExample, onLocation, onRun, onResources, reportExamples, onReportExamples,
 }: Props) {
@@ -41,7 +43,12 @@ export default function ConversionPanel({
   const audit = route.options.some(option => option.name === 'term_audit')
   const expected = route.source.kind === 'json' ? route.source.inputShape
     : route.input.files.filter(file => file.required).map(file => file.label).join(' + ')
-  const description = entities.length ? entities.join(', ') : route.target.label
+  const unknownMapping = mappingDirty || (files.mapping?.length && !mappingTargetKnown)
+  const fallback = unknownMapping ? undefined : mappedVersion ?? route.target.defaultVersion
+  const versionHint = fallback && fallback + (mappedVersion ? ' (mapping)' : ' (default)')
+  const version = typeof draft.options.output_version === 'string' ? draft.options.output_version : fallback
+  const target = version ? (route.target.id === 'beacon' ? 'Beacon' : route.target.label) + ' ' + version : route.target.label
+  const description = entities.length ? (version ? target + ' · ' : '') + entities.join(', ') : target
   const choose = (next?: Conversion) => { if (next) onRoute(next) }
 
   return <section className="conversion-editor">
@@ -122,7 +129,8 @@ export default function ConversionPanel({
           <small id="report-examples-help">Values may include IDs. They stay in local run history, not in the JSON report.</small>
         </div>}
         {route.options.some(item => item.name !== 'term_audit') &&
-          <ConversionOptions definitions={route.options} values={draft.options} onChange={options => onDraft({...draft, options})} />}
+          <ConversionOptions definitions={route.options} values={draft.options} versionHint={versionHint}
+            onChange={options => onDraft({...draft, options})} />}
       </section>
     </div>
 

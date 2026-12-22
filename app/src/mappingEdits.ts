@@ -7,6 +7,16 @@ export type QueryColumn = 'label' | 'id'
 
 const beaconVersions = registry.formats.beacon.output_version
 
+// Read just the header for the draft. The engine validates the file at run time.
+export function mappingTarget(text: string) {
+  if (!text) return
+  const document = parseDocument(text)
+  if (document.errors.length) return
+  const model = document.getIn(['target', 'model'])
+  const version = document.getIn(['target', 'schemaVersion'])
+  if (typeof model === 'string' && typeof version === 'string') return {model, version}
+}
+
 export function starterMapping(profile: TableSource, project: string, id: string, sex: string, visit?: string, version = beaconVersions.default) {
   if (!beaconVersions.values.includes(version)) throw new Error('Choose a supported Beacon version.')
   if (!project.trim() || !id || !sex || new Set([id, sex, visit].filter(Boolean)).size !== (visit ? 3 : 2)) {

@@ -1496,6 +1496,10 @@
           },
           "inputShape": {
             "type": "string"
+          },
+          "defaultVersion": {
+            "type": "string",
+            "description": "Output version used when neither the request nor a mapping for the target specifies one. Do not send this as an explicit option."
           }
         }
       },
@@ -1835,6 +1839,14 @@
               "required": ["stage", "records", "checks", "counts"],
               "properties": {
                 "stage": {"type": "string", "example": "bff2omop"},
+                "beacon": {
+                  "type": "object",
+                  "description": "Present only when the conversion writes Beacon output, not for intermediate records.",
+                  "required": ["outputVersion"],
+                  "properties": {
+                    "outputVersion": {"type": "string", "enum": ["2.0.0", "2.3.0"]}
+                  }
+                },
                 "omop": {
                   "type": "object",
                   "description": "OMOP layout used by this step. declaredInputVersion is absent when CDM_SOURCE does not identify a version.",
@@ -2077,6 +2089,10 @@
               "meta": {
                 "type": "object",
                 "properties": {
+                  "outputVersion": {
+                    "type": "string",
+                    "description": "Actual Beacon or OMOP output version, also available when conversion_report is off."
+                  },
                   "conversionReport": {
                     "$ref": "#/components/schemas/ConversionReport"
                   },

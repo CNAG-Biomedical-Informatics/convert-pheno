@@ -17,7 +17,7 @@ describe('registry-driven conversion settings', () => {
   it('lets the mapping choose the OMOP version until the user selects one', () => {
     render(<Form />)
     const option = screen.getByLabelText('OMOP output version')
-    expect(option).toHaveDisplayValue('Automatic')
+    expect(option).toHaveDisplayValue('Use mapping or default')
     fireEvent.change(option, {target: {value: '5.5'}})
     expect(JSON.parse(screen.getByTestId('values').textContent!)).toHaveProperty('output_version', '5.5')
     fireEvent.change(option, {target: {value: ''}})

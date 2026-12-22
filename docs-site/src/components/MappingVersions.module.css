@@ -1,0 +1,208 @@
+.mapping {
+  --path-ink: #125674;
+  --path-bg: #e4f2f8;
+  --flag-ink: #79470b;
+  --flag-bg: #fff1d2;
+  --bar-height: 4.25rem;
+}
+
+[data-theme='dark'] .mapping {
+  --path-ink: #b7e7fa;
+  --path-bg: #1b3d4c;
+  --flag-ink: #ffda97;
+  --flag-bg: #513512;
+}
+
+.controls {
+  position: sticky;
+  top: var(--ifm-navbar-height);
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.6rem 1.5rem;
+  background: var(--ifm-background-surface-color);
+  border-block: 1px solid var(--ifm-color-emphasis-300);
+  padding: 0.65rem 0;
+  margin-bottom: 1rem;
+}
+
+.choice {
+  display: flex;
+  align-items: center;
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+.choice span {
+  margin-right: 0.65rem;
+}
+
+.choice button {
+  cursor: pointer;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  color: var(--ifm-color-emphasis-800);
+  background: var(--ifm-background-surface-color);
+  border: 1px solid var(--ifm-color-emphasis-300);
+  padding: 0.2rem 0.68rem;
+}
+
+.choice button:first-of-type {
+  border-radius: 5px 0 0 5px;
+}
+
+.choice button:last-child {
+  border-radius: 0 5px 5px 0;
+}
+
+.choice button:hover {
+  background: var(--path-bg);
+}
+
+.choice button:focus-visible {
+  outline: 2px solid var(--ifm-color-primary);
+  outline-offset: 3px;
+  z-index: 1;
+}
+
+.guide {
+  color: var(--ifm-color-emphasis-700);
+  font-size: 0.88rem;
+}
+
+.choice button[aria-pressed='true'] {
+  background: var(--ifm-color-primary);
+  border-color: var(--ifm-color-primary);
+  color: var(--ifm-background-surface-color);
+}
+
+.mapping :is(h2, h3, h4) {
+  scroll-margin-top: calc(var(--ifm-navbar-height) + var(--bar-height));
+}
+
+.mapping table {
+  width: 100%;
+  font-size: 0.92rem;
+}
+
+.mapping :is(th, td) {
+  padding: 0.62rem 0.68rem;
+  text-align: left;
+  vertical-align: top;
+  border-color: var(--ifm-color-emphasis-200);
+}
+
+.mapping thead th {
+  background-color: var(--ifm-color-emphasis-100);
+}
+
+.mapping td code {
+  word-break: normal;
+  overflow-wrap: anywhere;
+  border: none;
+  padding: 0.05rem 0.12rem;
+  border-radius: 2px;
+  font-size: 0.88em;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+.mapping td code:not(.path) {
+  background: transparent;
+}
+
+.mapping code.path,
+.since[data-available='true'] {
+  color: var(--path-ink);
+  background: var(--path-bg);
+  border-color: transparent;
+}
+
+.since {
+  display: inline-block;
+  white-space: nowrap;
+  font-weight: 650;
+  font-size: 0.78rem;
+  border-radius: 4px;
+  padding: 0.05rem 0.35rem;
+  color: var(--flag-ink);
+  background: var(--flag-bg);
+}
+
+.mapping tr:has(.since[data-available='false']) {
+  background: color-mix(in srgb, var(--flag-bg) 40%, transparent);
+}
+
+@media (max-width: 760px) {
+  .controls {
+    gap: 0.5rem 1rem;
+  }
+
+  .choice {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    font-size: 0.81rem;
+  }
+
+  .choice span {
+    grid-column: span 2;
+    margin-bottom: 0.2rem;
+  }
+
+  .choice button {
+    padding: 0.25rem 0.45rem;
+  }
+
+  .mapping {
+    --bar-height: 6rem;
+  }
+
+  .mapping table,
+  .mapping tbody,
+  .mapping tr {
+    display: block;
+  }
+
+  .mapping thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .mapping tr {
+    padding: 0.65rem;
+  }
+
+  .mapping td {
+    display: block;
+    position: relative;
+    padding: 0.1rem 0 0.1rem 4rem;
+    border: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .mapping td::before {
+    position: absolute;
+    left: 0;
+    top: 0.1rem;
+    line-height: 1.5rem;
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--ifm-color-emphasis-700);
+  }
+
+  .mapping td:first-child::before {
+    content: 'Source';
+  }
+
+  .mapping td:nth-child(2)::before {
+    content: 'Target';
+  }
+
+  .mapping td:nth-child(3)::before {
+    content: 'Note';
+  }
+}

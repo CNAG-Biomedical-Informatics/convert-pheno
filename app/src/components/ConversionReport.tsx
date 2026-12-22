@@ -147,10 +147,15 @@ function termExample(row: TerminologyAuditRow, conceptId?: number) {
 
 const unmatched = new Set(['unresolved', 'ambiguous', 'ineligible', 'unassigned'])
 const changed = new Set(['lost', 'mismatch', 'duplicate', 'changed'])
+const flagged = new Set([...changed, 'left_blank', 'unmapped', 'missing', 'defaulted'])
 
 function termNeedsReview(check: MappingCheck) {
   return unmatched.has(check.status) ||
     /^(spelling_variant_accepted|similarity_accepted|domain_label_similarity|source_fallback)$/.test(check.reason.replace(/^mapped_/, ''))
+}
+
+function needsReview(check: MappingCheck) {
+  return check.kind === 'terminology' ? termNeedsReview(check) : flagged.has(check.status)
 }
 
 function isVisit(check: MappingCheck) {
@@ -191,15 +196,17 @@ function termGroups(indices: number[], decisions: TerminologyAuditRow[]) {
   return [...groups.values()]
 }
 
-function CheckTable({stage, kind, details, examples, decisions, onReview, canAudit}: StageProps & {kind: MappingCheck['kind']}) {
-  const [status, setStatus] = useState('')
+function CheckTable({stage, kind, details, examples, decisions, onReview, canAudit, review, reviewing}:
+  StageProps & {kind: MappingCheck['kind']; review?: Review; reviewing: boolean}) {
   const [values, setValues] = useState(true)
   const totals = stage.counts[kind] || {}
   const total = Object.values(totals).reduce((a,b) => a+b, 0)
+  const [status, setStatus] = useState(reviewing ? review?.filter ?? '' : '')
   const resolution = stage.resolution
   const terms = kind === 'terminology'
   const rows = stage.checks.flatMap((row, index) => {
-    if (row.kind !== kind || status && row.status !== status) return []
+    if (row.kind !== kind) return []
+    if (status === 'review' ? !needsReview(row) : status && row.status !== status) return []
     const detail = details?.[index]
     const indices = detail?.decisions?.filter(i => decisions?.[i]) || []
     const split = terms && values && unmatched.has(row.status) && indices.length === row.count && indices.length > 1
@@ -217,17 +224,20 @@ function CheckTable({stage, kind, details, examples, decisions, onReview, canAud
   const reason = (row: MappingCheck) => kind === 'terminology' ? decisionReason(row.reason) : row.reason
   return <>
     {kind === 'field' && <p className="report-hint">{totals.defaulted
-      ? 'Select Defaulted to see where a placeholder replaced a missing value.'
+      ? 'Defaulted means a placeholder replaced a missing value.'
       : 'Compare the source and target fields with a few records you know.'}</p>}
     {kind === 'relationship' && <p className="report-hint">{relationshipHint(stage)}</p>}
     {kind === 'terminology' && total > 0 && <p className="report-terms">
-      {resolution ? <><strong>{format.format(resolution.resolved)} of {format.format(resolution.attempted)}</strong> term occurrences resolved ({percent.format(resolution.resolved / resolution.attempted)}).
+      {resolution?.attempted ? <><strong>{format.format(resolution.resolved)} of {format.format(resolution.attempted)}</strong> term occurrences resolved ({percent.format(resolution.resolved / resolution.attempted)}).
         {total > resolution.attempted ? ' Only lookups count towards this rate.' : null}</> :
         stage.stage === 'openehr2bff' ? 'Source codes and local identifiers. No OHDSI lookup in this step.' :
         'No vocabulary lookup in this step.'}
     </p>}
     <div role="group" aria-label="Filter by outcome" className="report-outcomes">
       <button aria-pressed={!status} onClick={() => setStatus('')}>All <b>{format.format(total)}</b></button>
+      {review?.filter === 'review' && <button aria-pressed={status === 'review'} onClick={() => setStatus(status === 'review' ? '' : 'review')}>
+        For review <b>{format.format(review.count)}</b>
+      </button>}
       {Object.keys(totals).sort().map(key => <button key={key} aria-pressed={status === key}
         data-status={key} onClick={() => setStatus(status === key ? '' : key)}>
         {outcome(key)} <b>{format.format(totals[key])}</b>
@@ -275,6 +285,7 @@ function CheckTable({stage, kind, details, examples, decisions, onReview, canAud
   </>
 }
 
+type Review = {label: string; count: number; filter?: string}
 type Finding = { text: string; action?: string; discrepancy?: boolean }
 
 function summary(stage: ReportStage, section: Section): Finding {
@@ -295,7 +306,7 @@ function summary(stage: ReportStage, section: Section): Finding {
   if (section === 'terminology') {
     const {resolution} = stage
     const findings = [
-      resolution && format.format(resolution.resolved) + ' of ' + count(resolution.attempted, 'lookup') + ' matched',
+      resolution?.attempted && format.format(resolution.resolved) + ' of ' + count(resolution.attempted, 'lookup') + ' matched',
       totals.unassigned && format.format(totals.unassigned) + ' without an assignment',
       !resolution && totals.derived_id && count(totals.derived_id, 'local ID'),
       !resolution && totals.source_code && count(totals.source_code, 'source code'),
@@ -310,7 +321,7 @@ function summary(stage: ReportStage, section: Section): Finding {
     }
   }
 
-  const issues = [...changed, 'left_blank', 'unmapped', 'missing', 'defaulted'].filter(key => totals[key] > 0)
+  const issues = [...flagged].filter(key => totals[key] > 0)
   const total = Object.values(totals).reduce((a,b) => a + b, 0)
   const discrepancy = issues.some(key => changed.has(key))
   const text = issues.map(key => format.format(totals[key]) + ' ' + outcome(key).toLowerCase()).join(' · ')
@@ -351,22 +362,63 @@ function summary(stage: ReportStage, section: Section): Finding {
   }
 }
 
-function ReportRow({section, stage, ...props}: StageProps & {section: Section}) {
-  const [open, setOpen] = useState(false)
-  const row = useRef<HTMLDivElement>(null)
+// Count occurrences within one step, never distinct patients or terms.
+function reviewFor(stage: ReportStage, section: Section): Review {
+  if (section === 'records') {
+    const skipped = stage.records.reduce((n, row) => n + row.skipped, 0)
+    return {count:skipped, label:skipped ? count(skipped, 'skipped entry', 'skipped entries') : 'Events omitted in streaming'}
+  }
+  const rows = stage.checks.filter(row => row.kind === section && needsReview(row))
+  const n = rows.reduce((sum, row) => sum + row.count, 0)
+  const totals = stage.counts[section] || {}
+  const total = Object.values(totals).reduce((a,b) => a+b, 0)
+  // A suggested match can have the same status as an exact match.
+  const status = rows[0]?.status
+  const single = status && rows.every(row => row.status === status)
+  const filter = single && totals[status] === n ? status : n && n < total ? 'review' : undefined
+  let unit = {field:'field value', terminology:'term occurrence', relationship:'ID check'}[section]
+  if (section === 'terminology') {
+    if (rows.every(row => row.status === 'unresolved')) unit = 'unmatched lookup'
+    else if (rows.every(row => !unmatched.has(row.status))) unit = 'suggested match'
+  } else if (single && section === 'field') {
+    unit = status === 'left_blank' ? 'blank value' : outcome(status).toLowerCase() + ' value'
+  } else if (single && status === 'missing') unit = 'missing ID'
+  const label = unit === 'suggested match' ? count(n, unit, 'suggested matches') : count(n, unit)
+  return {count:n, label:n ? label : sectionLabel(stage, section), filter}
+}
+
+function stageRows(stage: ReportStage) {
+  return (Object.keys(sections) as Section[]).filter(section => section === 'records' || stage.counts[section])
+    .map(section => {
+      const finding = summary(stage, section)
+      const id = stage.stage + ':' + section
+      const review = finding.action ? reviewFor(stage, section) : undefined
+      return {id, section, finding, review}
+    })
+}
+
+type Expansion = {review: boolean; key: number}
+
+function ReportRow({item, stage, expanded, onToggle, ...props}: StageProps & {
+  item: ReturnType<typeof stageRows>[number]; expanded?: Expansion; onToggle: () => void
+}) {
+  const {section, finding, review} = item
+  const toggle = useRef<HTMLButtonElement>(null)
   const id = useId()
   const label = sectionLabel(stage, section)
   const Icon = sections[section].icon
-  const finding = summary(stage, section)
   const rate = section === 'terminology' && stage.resolution?.attempted
     ? stage.resolution.resolved / stage.resolution.attempted : undefined
   useLayoutEffect(() => {
-    if (open) row.current?.scrollIntoView?.({block:'nearest'})
-  }, [open])
-  return <div className="report-row" ref={row}>
-    <button className="report-toggle" aria-expanded={open} aria-label={label}
+    if (expanded?.review) {
+      toggle.current?.focus({preventScroll:true})
+      toggle.current?.scrollIntoView?.({block:'start'})
+    } else if (expanded) toggle.current?.parentElement?.scrollIntoView?.({block:'nearest'})
+  }, [expanded])
+  return <div className="report-row">
+    <button ref={toggle} className="report-toggle" aria-expanded={!!expanded} aria-label={label}
       aria-describedby={[id + '-priority', id, finding.action && id + '-action'].filter(Boolean).join(' ')}
-      onClick={() => setOpen(!open)}>
+      onClick={onToggle}>
       <span className="report-category"><Icon aria-hidden="true"/>{label}</span>
       <span id={id + '-priority'} className="report-priority"
         data-level={finding.discrepancy ? 'discrepancy' : finding.action ? 'review' : 'info'}>
@@ -374,16 +426,16 @@ function ReportRow({section, stage, ...props}: StageProps & {section: Section}) 
       </span>
       <span className="report-finding">
         <span id={id}>{finding.text}</span>
-        {rate !== undefined && <span className="report-rate" aria-hidden="true" title={percent.format(rate) + ' matched'}>
-          <span style={{width:rate * 100 + '%'}}/>
+        {rate !== undefined && <span className="report-rate" aria-hidden="true">
+          <span><span style={{width:rate * 100 + '%'}}/></span>{percent.format(rate)}
         </span>}
       </span>
       {finding.action && <span id={id + '-action'} className="report-action">{finding.action}</span>}
       <ChevronDown aria-hidden="true"/>
     </button>
-    {open && <div className="report-detail">
+    {expanded && <div key={expanded.key} className="report-detail">
       {section === 'records' ? <RecordTable rows={stage.records}/> :
-        <CheckTable stage={stage} kind={section} {...props}/>}
+        <CheckTable stage={stage} kind={section} review={review} reviewing={expanded.review} {...props}/>}
     </div>}
   </div>
 }
@@ -391,6 +443,11 @@ function ReportRow({section, stage, ...props}: StageProps & {section: Section}) 
 export default function ConversionReport({report, routes, onSave, onReview, details, decisions, examplesFor}: Props) {
   const [examples, setExamples] = useState<ReportExamples>()
   const [exampleError, setExampleError] = useState(false)
+  const [expanded, setExpanded] = useState<Record<string, Expansion | undefined>>({})
+  function expand(id: string, review: boolean) {
+    // Reopening a shortcut resets any table filters left from the previous visit.
+    setExpanded(prev => ({...prev, [id]:!review && prev[id] ? undefined : {review, key:(prev[id]?.key ?? 0) + 1}}))
+  }
   useEffect(() => {
     if (!examplesFor) return
     let active = true
@@ -400,6 +457,13 @@ export default function ConversionReport({report, routes, onSave, onReview, deta
     return () => { active = false }
   }, [examplesFor])
   const limits = report.stages.flatMap(item => Object.entries(item.truncated || {}))
+  const steps = report.stages.map((stage, index) => ({
+    stage, step:report.stages.length > 1 ? index + 1 : undefined, rows:stageRows(stage),
+  }))
+  const shortcuts = steps.flatMap(({step, rows}) => rows.filter(row => row.review).map(row =>
+    <button key={row.id} type="button" onClick={() => expand(row.id, true)}>
+      {step && <span>Step {step}:</span>} {row.review?.label} <ArrowRight aria-hidden="true"/>
+    </button>))
   // Only the last step that wrote terminology decisions owns the audit file.
   const auditStage = report.stages.find(item => Object.values(details?.[item.stage] || {}).some(row => row.decisions?.length))
     ?? report.stages.filter(item => item.counts.terminology).at(-1)
@@ -413,19 +477,25 @@ export default function ConversionReport({report, routes, onSave, onReview, deta
         .map(([source, limit]) => source + ' (' + format.format(limit) + ')').join(', ')}.
     </p>}
     {exampleError && <p role="alert">Could not load field examples. The counts are still available.</p>}
-    {report.stages.map((stage, index) => {
+    {shortcuts.length > 0 && <div role="group" aria-label="Review first" className="report-shortcuts">
+      <strong><ListChecks aria-hidden="true"/>Review first</strong>{shortcuts}
+    </div>}
+    {steps.map(({stage, step, rows}) => {
       const route = routes?.get(stage.stage)
-      const step = report.stages.length > 1 ? index + 1 : undefined
       const name = route?.label || stage.stage
       return <section key={stage.stage} className="report-stage" data-stage={stage.stage} aria-label={step ? step + '. ' + name : name}>
         {step && <span className="report-step" aria-hidden="true">{step}</span>}
-        <header><RecordFlow rows={stage.records} route={route} name={name}/></header>
-        {stage.omop?.inputVersion && <p>OMOP input: {stage.omop.declaredInputVersion ?? 'version not declared'}
-          {stage.omop.inputVersion !== stage.omop.declaredInputVersion && ' (read as ' + stage.omop.inputVersion + ')'}</p>}
-        {stage.omop?.outputVersion && <p>OMOP output: {stage.omop.outputVersion}</p>}
+        <header data-step={step}><RecordFlow rows={stage.records} route={route} name={name}/></header>
+        {(stage.omop?.inputVersion || stage.omop?.outputVersion || stage.beacon?.outputVersion) &&
+          <p className="report-versions">
+            {stage.omop?.inputVersion && <span>OMOP input: {stage.omop.declaredInputVersion ?? 'version not declared'}
+              {stage.omop.inputVersion !== stage.omop.declaredInputVersion && ' (read as ' + stage.omop.inputVersion + ')'}</span>}
+            {stage.omop?.outputVersion && <span>OMOP output: {stage.omop.outputVersion}</span>}
+            {stage.beacon?.outputVersion && <span>Beacon output: {stage.beacon.outputVersion}</span>}
+          </p>}
         {report.stages.length === 1 && stage.stage !== report.conversion && <p>Only this step was checked.</p>}
-        {(Object.keys(sections) as Section[]).map(section =>
-          (section === 'records' || stage.counts[section]) && <ReportRow key={section} section={section} stage={stage}
+        {rows.map(item =>
+          <ReportRow key={item.id} item={item} stage={stage} expanded={expanded[item.id]} onToggle={() => expand(item.id, false)}
             details={details?.[stage.stage]} examples={examples?.[stage.stage]} decisions={decisions}
             canAudit={stage === auditStage && routes?.get(report.conversion)?.options.some(o => o.name === 'term_audit')}
             onReview={stage === auditStage ? onReview : undefined}/>)}

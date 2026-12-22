@@ -29,7 +29,7 @@ export type Conversion = {
   omopConceptFields?: string[]
   unavailableReason?: string
   source: { id: string; label: string; kind: string; inputShape: string }
-  target: { id: string; label: string; kind: string }
+  target: { id: string; label: string; kind: string; defaultVersion?: string }
   entities: { default: string[]; supported: string[] }
   options: OptionDefinition[]
   resources: string[]
@@ -123,6 +123,7 @@ export type MappingCheck = {
   source: string; target: string; status: string; reason: string; count: number
 }
 export type ReportStage = {
+  beacon?: { outputVersion: string }
   omop?: { inputVersion?: string; declaredInputVersion?: string; outputVersion?: string }
   truncated?: Record<string, number>
   stage: string
@@ -139,6 +140,7 @@ export type ReportExample = { input: string | null; output: string | null; input
 export type ReportExamples = Record<string, Record<number, ReportExample>>
 export type ReviewScope = { check: MappingCheck; decisions: number[] }
 type ResultMetadata = {
+  outputVersion?: string
   terminologyAudit?: TerminologyAudit
   conversionReport?: ConversionReport
   reportDetails?: ReportDetails

@@ -158,6 +158,8 @@ subtest 'HTTP and Desktop use the selected layout and the final mapping' => sub 
     is_deeply($routes{omop2bff}{output_version}{values}, [qw(2.0.0 2.3.0)]);
     ok(!exists $routes{bff2omop}{output_version}{default}, 'Desktop does not override the mapping');
     my $response = execute('bff2omop', {input => {data => $people}, options => {output_version => '5.5'}});
+    is(JSON::XS::encode_json([$response->{meta}{outputVersion}]), '["5.5"]',
+        'OMOP output version is a string even without a report');
     my ($csv) = grep { $_->{id} eq 'observation' } @{$response->{artifacts}};
     like($csv->{content}, qr/value_as_concept_id;value_as_date;/, 'HTTP serializes the 5.5 header');
     eval { execute('bff2omop', {input => {data => $people}, options => {output_version => '2.0.0'}}) };
@@ -169,10 +171,11 @@ subtest 'HTTP and Desktop use the selected layout and the final mapping' => sub 
     write_json_file("$tmp/map.json", $mapping);
     write_json_file("$tmp/individuals.json", $people);
     my $dir = tempdir(CLEANUP => 1);
-    execute_files('bff2omop', {options => {}}, {
+    my $job = execute_files('bff2omop', {options => {}}, {
         source => [{path => "$tmp/individuals.json", filename => 'individuals.json'}],
         mapping => [{path => "$tmp/map.json", filename => 'map.json'}],
     }, {workspace => $dir, native => 1, directory => $dir});
+    is($job->{meta}{outputVersion}, '5.5', 'Desktop receives the layout selected by the mapping');
     is(load_csv_table("$dir/OBSERVATION.csv")->[0]{value_as_date}, '2021-01-01', 'mapping chooses 5.5');
     eval { to_omop($people, mapping_file => "$tmp/map.json", output_version => '5.4') };
     like($@, qr/conflicts with mapping/);

@@ -18,8 +18,14 @@ my $source = 't/fixtures/pxf/2.0.0/in/pxf.json';
 my $worker = abs_path('t/lib/concurrent-conversion-worker.pl');
 my $options = {test => JSON::XS::true};
 my $output = {entities => ['individuals', 'biosamples']};
-my $expected = execute('pxf2bff', {input => {data => decode_json(path($source)->slurp_raw)},
-    options => $options, output => $output});
+my @versions = qw(2.0.0 2.3.0);
+my %expected;
+for my $version (@versions) {
+    $expected{$version} = execute('pxf2bff', {
+        input => {data => decode_json(path($source)->slurp_raw)}, output => $output,
+        options => {%$options, output_version => $version, conversion_report => JSON::XS::true},
+    });
+}
 
 sub until_ready {
     my ($condition) = @_;
@@ -40,9 +46,11 @@ for my $limit (1..4) {
         $jobs->update_settings({maxConcurrentJobs => $limit});
         my $input = $jobs->register_file($source);
         my $target = $jobs->register_file($destination);
+        # Alternate layouts in the same queue, including the job waiting for a slot.
         my @runs = map {$jobs->submit({conversion => 'pxf2bff',
             input => {files => {source => [$input->{id}]}}, destination => $target->{id},
-            options => $options, output => $output})} 1..($limit + 1);
+            options => {%$options, output_version => $versions[$_ % 2], conversion_report => JSON::XS::true},
+            output => $output})} 0..$limit;
         until_ready(sub { !grep { !-f path($root, $_->{id}, 'worker-ready') } @runs[0..$limit-1] });
         my %pids = map {path($root, $_->{id}, 'worker-ready')->slurp_raw => 1} @runs[0..$limit-1];
         is(scalar keys %pids, $limit, 'distinct live worker processes overlap');
@@ -55,14 +63,19 @@ for my $limit (1..4) {
         path($root, $runs[-1]{id}, 'release')->touch;
         until_ready(sub { !keys %{$jobs->{active}} });
         my %folders;
-        for my $run (@runs) {
+        for my $i (0..$#runs) {
+            my $run = $runs[$i];
+            my $version = $versions[$i % 2];
             my $status = $jobs->status($run->{id});
             is($status->{status}, 'completed', 'real fixture conversion completes') or diag explain $status;
             $folders{$status->{directory}}++;
-            for my $artifact (@{$expected->{artifacts}}) {
+            my $meta = $status->{result}{meta};
+            is($meta->{outputVersion}, $version, "run $i used Beacon $version");
+            is($meta->{conversionReport}{stages}[0]{beacon}{outputVersion}, $version, 'same version in report');
+            for my $artifact (@{$expected{$version}{artifacts}}) {
                 my ($file) = $jobs->artifact($run->{id}, $artifact->{id});
                 is_deeply(decode_json(path($file)->slurp_raw), decode_json($artifact->{content}),
-                    "$artifact->{id} matches the existing synchronous conversion");
+                    "$artifact->{id} matches the synchronous $version conversion");
             }
             ok(!-f path($root, $run->{id}, 'publication.json'), 'publication journal is cleared');
         }

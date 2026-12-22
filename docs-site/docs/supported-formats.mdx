@@ -3,90 +3,32 @@ title: Supported Formats
 sidebar_label: Supported Formats
 ---
 
-The summary below shows what `Convert-Pheno` can read and write. File
-requirements and format-specific options are covered by the **Format Guides**
-in the sidebar.
+import ConversionTable, {VersionTable} from '@site/src/components/ConversionTable';
 
-- **Inputs:** [BFF](bff), [Phenopackets v2](pxf), [OMOP-CDM](omop-cdm), [REDCap](redcap), [cBioPortal clinical studies](cbioportal), [CDISC-ODM](cdisc-odm), [OpenClinica ODM exports](openclinica), [CDISC Dataset-JSON](dataset-json), [CDISC Dataset-XML](dataset-xml), [FHIR R4 and mCODE Bundles](fhir), [i2b2](i2b2), [PCORnet CDM](pcornet), [Sentinel CDM](sentinel), [CSV](csv), and [openEHR canonical compositions](openehr)
-- **Main outputs:** BFF, Phenopackets v2, and OMOP-CDM CSV tables
-- **[Inspection outputs](conversion-recipes#inspection-outputs):** flattened JSON or YAML, CSV, and JSON-LD or YAML-LD from BFF or PXF input
+## Model versions {#versions}
 
-Most routes share a [BFF-derived target model](mapping-steps). You don't need an intermediate file.
+Convert-Pheno can **read and write both versions** of Beacon and OMOP-CDM
+listed below. For example, OMOP-CDM 5.5 can produce either Beacon 2.0.0 or 2.3.0.
 
-## Conversion map
+<VersionTable />
 
-```mermaid
-%%{init:{'theme':'neutral'}}%%
-graph TB
-  subgraph "Source files"
-    direction LR
-    C[REDCap]
-    E[CDISC-ODM]
-    K[cBioPortal]
-    H[Dataset-JSON]
-    X[Dataset-XML]
-    F[CSV]
-    G[openEHR]
-    J[FHIR R4]
-    R["i2b2 · PCORnet · Sentinel"]
-  end
+Older [OMOP 5.3 exports](omop-cdm#omop-as-input) are read using the 5.4 layout.
+Convert-Pheno does not write 5.3 tables.
 
-  A["BFF<br/>Beacon v2 Models"]
+Choose the output version in **Advanced options** in [Desktop](graphical-interface)
+or use `--output-version` in the [CLI](use-as-a-command-line-interface).
+If a mapping specifies the output version, your choice must match it.
 
-  C -->|redcap2bff| A
-  E -->|cdiscodm2bff| A
-  K -->|cbioportal2bff| A
-  H -->|datasetjson2bff| A
-  X -->|datasetxml2bff| A
-  F -->|csv2bff| A
-  G -->|openehr2bff| A
-  J -->|fhir2bff| A
-  R -->|table adapters| A
-  B[Phenopackets v2] -->|pxf2bff| A
-  A -->|bff2pxf| B
-  D[OMOP-CDM] -->|omop2bff| A
-  A -->|bff2omop| D
+## Conversions {#conversion-map}
 
-  style A fill:#6495ED,stroke:#6495ED
-  style B fill:#FF7F50,stroke:#FF7F50
-  style C fill:#FF6965,stroke:#FF6965
-  style D fill:#3CB371,stroke:#3CB371
-  style E fill:#DDA0DD,stroke:#DDA0DD
-  style K fill:#D7E8F2,stroke:#507F9D,stroke-width:2px,stroke-dasharray:5 4
-  style H fill:#F3E7B3,stroke:#A58A28,stroke-width:2px,stroke-dasharray:5 4
-  style X fill:#F6EED0,stroke:#A58A28,stroke-width:2px,stroke-dasharray:5 4
-  style F fill:#FFFF00,stroke:#FFFF00
-  style G fill:#B8E0D2,stroke:#5B8F7B,stroke-width:2px,stroke-dasharray:5 4
-  style J fill:#F9D7D9,stroke:#B74A55,stroke-width:2px,stroke-dasharray:5 4
-  style R fill:#DCE8E2,stroke:#507865,stroke-width:2px,stroke-dasharray:5 4
-```
+Select an input to see which files you need. Each conversion takes one run,
+even when it goes through [BFF](mapping-steps) internally.
 
-<figcaption>Direct mapping steps around BFF, which can be the requested output or an internal intermediate. Any connected path through BFF runs as one CLI command: for example, Dataset-JSON to PXF performs Dataset-JSON to BFF and then BFF to PXF in memory. Dashed source borders mark implemented profiles with limited independent dataset coverage.</figcaption>
+<ConversionTable />
 
-<details className="convertRouteDetails">
-<summary>Additional outputs from BFF and PXF</summary>
+<small>\* These inputs have been tested with fewer independent datasets.</small>
 
-For inspection and downstream processing, BFF and PXF input can also be written as flattened JSON or YAML, CSV, and JSON-LD or YAML-LD.
+For [inspection](conversion-recipes#inspection-outputs), BFF and PXF can also
+be exported as CSV, flattened JSON or YAML, and JSON-LD or YAML-LD.
 
-```mermaid
-%%{init: {'theme':'neutral'}}%%
-graph LR
-
-  A[BFF] -->|bff2jsonf| C[Flattened JSON]
-  A -->|bff2csv| D[CSV]
-  A -->|bff2jsonld| E[JSON-LD]
-
-  B[PXF] -->|pxf2jsonf| C
-  B -->|pxf2csv| D
-  B -->|pxf2jsonld| E
-
-  style A fill:#6495ED,stroke:#6495ED
-  style B fill:#FF7F50,stroke:#FF7F50
-  style C fill:#FFFF00,stroke:#FFFF00
-  style D fill:#E0E0E0,stroke:#E0E0E0
-  style E fill:#9999FF,stroke:#9999FF
-```
-
-</details>
-
-For runnable commands, continue to [Choose a Conversion](conversion-recipes).
+See [CLI conversion commands](conversion-recipes) for examples by input format.

@@ -819,6 +819,8 @@ sub _with_prepared_data_cleanup {
     die $error unless $ok;
     if ($self->{_report}) {
         my $stage = $self->{_report}->summary;
+        $stage->{beacon} = { outputVersion => $self->{_beacon_version} }
+          if defined $self->{_beacon_version};
         $stage->{omop} = $self->{_omop_input} if $self->{_omop_input};
         $stage->{omop} = { outputVersion => "$self->{_omop_output_version}" }
           if $self->{_omop_output_version};

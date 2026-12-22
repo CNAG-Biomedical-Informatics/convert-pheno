@@ -5,9 +5,10 @@ import ConversionReport from './ConversionReport'
 
 it('distinguishes the declared OMOP version from the reader layout', () => {
   const stage: ReportStage = {stage: 'omop2bff', records: [], counts: {}, checks: [],
-    omop: {inputVersion: '5.4', declaredInputVersion: '5.3.1'}}
+    omop: {inputVersion: '5.4', declaredInputVersion: '5.3.1'}, beacon:{outputVersion:'2.0.0'}}
   render(<ConversionReport report={{schemaVersion: 1, conversion: stage.stage, stages: [stage]}} />)
   expect(screen.getByText('OMOP input: 5.3.1 (read as 5.4)')).toBeInTheDocument()
+  expect(screen.getByText('Beacon output: 2.0.0')).toBeInTheDocument()
 })
 
 function showTerms(stage: ReportStage) {
@@ -72,6 +73,34 @@ it('shows both steps without a table and keeps each row tied to the correct step
   expect(screen.getByRole('button',{name:'Review terms'})).toBeVisible()
 })
 
+it('opens only the selected step and resets its filters to the flagged occurrences', () => {
+  const first: ReportStage = {stage:'csv2bff', records:[], counts:{terminology:{unresolved:2}},
+    resolution:{attempted:2,resolved:0}, checks:[{...assignment,status:'unresolved',count:2}]}
+  const last: ReportStage = {stage:'bff2omop', records:[], counts:{terminology:{resolved:4,ineligible:2}},
+    resolution:{attempted:6,resolved:4}, checks:[
+      {...assignment, status:'resolved', reason:'domain_exact', source:'Exact', count:3},
+      {...assignment, status:'resolved', reason:'domain_label_similarity', source:'Suggested', count:1},
+      {...assignment, status:'ineligible', reason:'inactive_concept', source:'Inactive', count:2},
+    ]}
+  render(<ConversionReport report={{schemaVersion:1,conversion:'csv2omop',stages:[first,last]}}/>)
+  const shortcuts = within(screen.getByRole('group',{name:'Review first'}))
+  expect(shortcuts.getByRole('button',{name:'Step 1: 2 unmatched lookups'})).toBeVisible()
+  const jump = shortcuts.getByRole('button',{name:'Step 2: 3 term occurrences'})
+  fireEvent.click(jump)
+  const [before, after] = screen.getAllByRole('button',{name:'Terminology'})
+  expect(before).toHaveAttribute('aria-expanded','false')
+  expect(after).toHaveFocus()
+  expect(screen.getByRole('button',{name:'For review 3'})).toHaveAttribute('aria-pressed','true')
+  const table = () => within(screen.getByRole('table',{name:'Terminology checked'}))
+  expect(table().getByText('Suggested')).toBeVisible()
+  expect(table().getByText('Inactive')).toBeVisible()
+  expect(table().queryByText('Exact')).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button',{name:'All 6'}))
+  expect(table().getByText('Exact')).toBeVisible()
+  fireEvent.click(jump)
+  expect(table().queryByText('Exact')).not.toBeInTheDocument()
+})
+
 it('keeps skipped entries separate from exclusions and grouped records', () => {
   const stage: ReportStage = {stage:'openehr2bff', counts:{}, checks:[], records:[
     {source:'COMPOSITION',target:'individuals',input:4,written:1,skipped:0,excluded:0},
@@ -82,7 +111,8 @@ it('keeps skipped entries separate from exclusions and grouped records', () => {
   expect(screen.getByText(/4 compositions/)).toHaveTextContent('1 individual')
   const records = screen.getByRole('button',{name:'Records'})
   expect(records).toHaveAccessibleDescription('Review 1 skipped · 2 excluded by mapping rules Check skipped entries')
-  fireEvent.click(records)
+  fireEvent.click(screen.getByRole('button',{name:'1 skipped entry'}))
+  expect(records).toHaveFocus()
   const filters = within(screen.getByRole('group',{name:'Filter records'}))
   expect(filters.getByRole('button',{name:'Skipped entries'})).toHaveAttribute('aria-pressed','true')
   expect(filters.getByRole('button',{name:'Skipped entries'})).toHaveAccessibleDescription(/could not write the entry/)
@@ -127,12 +157,20 @@ it('distinguishes missing people and defaults from values kept in source fields'
   const stage: ReportStage = {stage:'omop2bff', records:[], counts:{relationship:{missing:1}, field:{source_only:2}},
     checks:[{kind:'relationship',source:'DRUG_EXPOSURE.person_id',target:'individuals.id',
       status:'missing',reason:'Missing or empty person ID',count:1}]}
-  const next: ReportStage = {stage:'bff2pxf', records:[], counts:{field:{defaulted:2}}, checks:[]}
+  const next: ReportStage = {stage:'bff2pxf', records:[], counts:{field:{defaulted:2,preserved:1}}, checks:[
+    {kind:'field',source:'sample',target:'id',status:'preserved',reason:'Copied',count:1},
+    {kind:'field',source:'date',target:'timestamp',status:'defaulted',reason:'Missing date',count:2},
+  ]}
   render(<ConversionReport report={{schemaVersion:1,conversion:'omop2pxf',stages:[stage,next]}}/>)
   expect(screen.getByRole('button',{name:'Person IDs'})).toHaveAccessibleDescription('Review 1 missing Check IDs against PERSON')
   const [kept, defaults] = screen.getAllByRole('button',{name:'Fields'})
   expect(kept).toHaveAccessibleDescription('Info 2 kept in source fields only')
   expect(defaults).toHaveAccessibleDescription('Review 2 defaulted Check default values')
+  expect(screen.getByRole('button',{name:'Step 1: 1 missing ID'})).toBeVisible()
+  fireEvent.click(screen.getByRole('button',{name:'Step 2: 2 defaulted values'}))
+  expect(screen.getByRole('button',{name:'Defaulted 2'})).toHaveAttribute('aria-pressed','true')
+  expect(screen.queryByRole('button',{name:'For review 2'})).not.toBeInTheDocument()
+  expect(screen.queryByText('Copied')).not.toBeInTheDocument()
 })
 
 it('reports only omitted visit links for Phenopackets, not invented person checks', () => {
@@ -142,6 +180,7 @@ it('reports only omitted visit links for Phenopackets, not invented person check
   const {rerender} = render(<ConversionReport report={{schemaVersion:1,conversion:stage.stage,stages:[stage]}}/>)
   const visits = screen.getByRole('button',{name:'Visit information'})
   expect(visits).toHaveAccessibleDescription('Info 3 visit links not retained in Phenopackets')
+  expect(screen.queryByRole('group',{name:'Review first'})).not.toBeInTheDocument()
   fireEvent.click(visits)
   expect(screen.getByText(/not distinct visits/)).toBeVisible()
   rerender(<ConversionReport report={{schemaVersion:1,conversion:stage.stage,stages:[{...stage,checks:[],counts:{}}]}}/>)
@@ -208,6 +247,7 @@ it('does not present a percentage for an assignment-only mapping', () => {
   showTerms({stage:'csv2bff', records:[], counts:{terminology:{assigned:3}}, checks:[assignment]})
   expect(screen.getByText('No vocabulary lookup in this step.')).toBeVisible()
   expect(screen.queryByText(/%/)).not.toBeInTheDocument()
+  expect(screen.queryByRole('group',{name:'Review first'})).not.toBeInTheDocument()
 })
 
 it('distinguishes an embedded FHIR biosample from the person’s other events', () => {

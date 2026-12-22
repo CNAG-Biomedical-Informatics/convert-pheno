@@ -3,6 +3,10 @@ title: Dataset-XML to BFF
 sidebar_label: Dataset-XML to BFF
 ---
 
+import MappingVersions, {BffPath} from '@site/src/components/MappingVersions';
+
+<MappingVersions conversion="datasetxml2bff">
+
 :::warning[Mapping status]
 Dataset-XML v1.0 with Define-XML v2.x support was added for **v0.34**. The
 fixtures cover the parser and documented mappings, but not every study or XML
@@ -49,8 +53,8 @@ Targets are relative to one BFF individual. Dataset-JSON uses the same mapper.
 | `MH.MHDECOD`, fallback `MH.MHTERM` | `diseases[].diseaseCode` | Reported `MHTERM` is preferred for the source label |
 | `AE.AEDECOD`, fallback `AE.AETERM` | `phenotypicFeatures[].featureType` | Reported `AETERM` is preferred for the source label; `excluded` is `false` |
 | `AE.AESEV` | `phenotypicFeatures[].severity` | Included when supplied |
-| `AE.AESTDTC` | `phenotypicFeatures[].onset.timestamp` | Supported date or timestamp |
-| `AE.AEENDTC` | `phenotypicFeatures[].resolution.timestamp` | Supported date or timestamp |
+| `AE.AESTDTC` | <BffPath path="phenotypicFeatures[].onset" legacy="phenotypicFeatures[].onset.timestamp" /> | Supported date or timestamp |
+| `AE.AEENDTC` | <BffPath path="phenotypicFeatures[].resolution" legacy="phenotypicFeatures[].resolution.timestamp" /> | Supported date or timestamp |
 
 ## Measurements
 
@@ -58,13 +62,13 @@ Each usable laboratory or vital-sign row becomes a measure.
 
 | SDTM source | BFF target | Notes |
 | --- | --- | --- |
-| `LB.LBTESTCD`, fallback `LB.LBTEST` | `measurements[].assayCode` | `LBTEST` supplies the preferred source label |
-| `VS.VSTESTCD`, fallback `VS.VSTEST` | `measurements[].assayCode` | `VSTEST` supplies the preferred source label |
-| `LB.LBSTRESN` or `VS.VSSTRESN` | `measurements[].measurementValue.value` | Used when numeric |
-| `LB.LBSTRESU` or `VS.VSSTRESU` | `measurements[].measurementValue.unit` | Missing units default to `NCIT:C126101` / `Not Available` |
-| `LB.LBSTNRLO/LBSTNRHI` or `VS.VSSTNRLO/VSSTNRHI` | `measurements[].measurementValue.referenceRange` | Keeps both numeric limits and the unit. A single limit goes in `_referenceRange` |
-| `LB.LBSTRESC` or `VS.VSSTRESC` | `measurements[].measurementValue` | Categorical term when no numeric result is available; rows without either result are skipped |
-| `LB.LBDTC` or `VS.VSDTC` | `measurements[].date` | Date component only |
+| `LB.LBTESTCD`, fallback `LB.LBTEST` | <BffPath path="measurements[].assayCode" /> | `LBTEST` supplies the preferred source label |
+| `VS.VSTESTCD`, fallback `VS.VSTEST` | <BffPath path="measurements[].assayCode" /> | `VSTEST` supplies the preferred source label |
+| `LB.LBSTRESN` or `VS.VSSTRESN` | <BffPath path="measurements[].measurementValue.value" /> | Used when numeric |
+| `LB.LBSTRESU` or `VS.VSSTRESU` | <BffPath path="measurements[].measurementValue.unit" /> | Missing units default to `NCIT:C126101` / `Not Available` |
+| `LB.LBSTNRLO/LBSTNRHI` or `VS.VSSTNRLO/VSSTNRHI` | <BffPath path="measurements[].measurementValue.referenceRange" /> | Keeps both numeric limits and the unit. For a single limit, see [reference ranges](bff#bff-as-output) |
+| `LB.LBSTRESC` or `VS.VSSTRESC` | <BffPath path="measurements[].measurementValue" /> | Categorical term when no numeric result is available; rows without either result are skipped |
+| `LB.LBDTC` or `VS.VSDTC` | <BffPath path="measurements[].date" /> | Date component only |
 
 ## Treatments And Procedures
 
@@ -115,3 +119,5 @@ references show that these outcomes are separate, tested code paths.
 
 See the [Dataset-XML guide](dataset-xml) for commands, required files, and
 memory behavior.
+
+</MappingVersions>

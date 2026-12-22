@@ -1,8 +1,9 @@
 import type { OptionDefinition } from '../types'
 
-export default function ConversionOptions({ definitions, values, onChange }: {
+export default function ConversionOptions({ definitions, values, versionHint, onChange }: {
   definitions: OptionDefinition[]
   values: Record<string, unknown>
+  versionHint?: string
   onChange: (values: Record<string, unknown>) => void
 }) {
   const update = (name: string, value: unknown) => {
@@ -33,7 +34,8 @@ export default function ConversionOptions({ definitions, values, onChange }: {
             {value && ![';', ',', '\t', '|'].includes(String(value)) ? <option value={String(value)}>Custom ({String(value)})</option> : null}
           </select> : option.kind === 'boolean' ? <input id={id} aria-describedby={description} type="checkbox" checked={Boolean(value)} onChange={event => update(option.name, event.target.checked)} />
             : option.values ? <select id={id} aria-describedby={description} value={String(value ?? '')} onChange={event => update(option.name, event.target.value)}>
-              {option.name.endsWith('_version') && <option value="">Automatic</option>}
+              {option.name === 'input_version' && <option value="">Auto-detect</option>}
+              {option.name === 'output_version' && <option value="">{versionHint || 'Use mapping or default'}</option>}
               {option.values.map(item => <option key={item}>{item}</option>)}
             </select>
               : <input id={id} aria-describedby={description} type={['integer', 'number'].includes(option.kind) ? 'number' : 'text'}

@@ -47,6 +47,20 @@ it('compares the nearest previous completed run of this route, not a different c
   expect(choose).toHaveBeenCalledWith(other.id,b.id)
 })
 
+it('compares the versions used even when neither run set an explicit option', () => {
+  const first = run('first', 1, 98)
+  const next = run('next', 2, 98)
+  first.result!.meta.outputVersion = '2.0.0'
+  next.result!.meta.outputVersion = '2.3.0'
+  const {container} = render(<RunComparison jobs={[first,next]} current={next} routes={new Map()} onChoose={vi.fn()}/>)
+  const cells = within(screen.getByRole('row',{name:/Output version used/})).getAllByRole('cell')
+  expect(cells[0]).toHaveTextContent('2.0.0')
+  expect(cells[1]).toHaveTextContent('2.3.0')
+  fireEvent.click(screen.getByRole('button',{name:'Raw'}))
+  const versions = Array.from(container.querySelectorAll('pre'), item => JSON.parse(item.textContent!).outputVersion)
+  expect(versions).toEqual(['2.0.0','2.3.0'])
+})
+
 it('keeps JSON summaries in Raw, without exposing participant examples', () => {
   const source = run('source',1,98)
   source.result!.meta.reportExamples = {csv2bff:{0:{input:'private-example',output:'never shown'}}}

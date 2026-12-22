@@ -2,6 +2,7 @@ Revision history for Perl distribution Convert-Pheno
 
 Unreleased
 
+ - Added support for multiple data model versions, starting with Beacon and OMOP CDM
  - Made Beacon 2.3.0 the default for BFF output and kept support for 2.0.0
  - Added conversion reports for BFF, PXF and OMOP output, with counts and mapping checks for each step
  - Fixed excluded diagnoses being written to OMOP CONDITION_OCCURRENCE

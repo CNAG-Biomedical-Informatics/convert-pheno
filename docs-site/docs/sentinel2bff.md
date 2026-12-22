@@ -3,6 +3,10 @@ title: Sentinel CDM to BFF
 sidebar_label: Sentinel to BFF
 ---
 
+import MappingVersions, {BffPath} from '@site/src/components/MappingVersions';
+
+<MappingVersions conversion="sentinel2bff">
+
 :::warning[Mapping status]
 Tests cover the Sentinel CDM table profile with synthetic fixtures.
 Data-partner extensions may require additional mapping review.
@@ -34,12 +38,12 @@ creates one BFF `individuals` record per patient.
 
 | Sentinel source | BFF target | Behavior |
 | --- | --- | --- |
-| `LAB_RESULT.LAB_LOINC` | `measurements[].assayCode` | Uses `LOINC:`; laboratory name fields supply the label |
-| laboratory name or test code without LOINC | `measurements[].assayCode` | Retained as a source-derived Sentinel laboratory term |
-| numeric result and unit | `measurementValue` | Keeps the value, unit and reference range. A single limit goes in `_referenceRange` |
-| qualitative or text result | categorical `measurementValue` | Used when no numeric result is available |
-| `VITAL_SIGNS` height, weight, BMI, systolic, diastolic | `measurements[]` | Uses built-in LOINC assay codes and retains supplied values and units |
-| result, specimen, laboratory, or order date | `measurements[].date` | First supported date is retained |
+| `LAB_RESULT.LAB_LOINC` | <BffPath path="measurements[].assayCode" /> | Uses `LOINC:`; laboratory name fields supply the label |
+| laboratory name or test code without LOINC | <BffPath path="measurements[].assayCode" /> | Retained as a source-derived Sentinel laboratory term |
+| numeric result and unit | <BffPath path="measurements[].measurementValue" legacy="measures[].measurementValue.quantity" /> | Keeps the value, unit and reference range. For a single limit, see [reference ranges](bff#bff-as-output) |
+| qualitative or text result | categorical <BffPath path="measurements[].measurementValue" /> | Used when no numeric result is available |
+| `VITAL_SIGNS` height, weight, BMI, systolic, diastolic | <BffPath path="measurements[]" /> | Uses built-in LOINC assay codes and retains supplied values and units |
+| result, specimen, laboratory, or order date | <BffPath path="measurements[].date" /> | First supported date is retained |
 
 ## Treatments
 
@@ -71,3 +75,5 @@ supported terms against Athena-OHDSI; use `--term-audit` to inspect the result.
 
 See the [Sentinel CDM format guide](sentinel) for accepted packages, commands,
 and memory behavior.
+
+</MappingVersions>

@@ -3,6 +3,10 @@ title: cBioPortal to BFF
 sidebar_label: cBioPortal to BFF
 ---
 
+import MappingVersions from '@site/src/components/MappingVersions';
+
+<MappingVersions conversion="cbioportal2bff">
+
 The tables describe the built-in mapping. Target paths are relative to one
 record in the named BFF collection. An optional mapping file can add or replace
 mapped fields as described below.
@@ -93,3 +97,5 @@ links cannot be changed. Dataset defaults can override dataset metadata; cohort
 `id`, `name`, and `cohortSize` remain derived from the case list.
 
 See the [cBioPortal format guide](cbioportal) for commands and input scope.
+
+</MappingVersions>

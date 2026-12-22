@@ -13,20 +13,26 @@ would reverse the meaning of a finding without changing the record count.
 
 ## Validation Methods
 
-When a reference file fails a structural check, we fix the conversion code,
-regenerate the file and test it again.
+We check reference files against the schema version used to write them.
 
 | Output | Structural check |
 | --- | --- |
 | Beacon (BFF) | `bff-tools validate` from [beacon2-cbi-tools](https://github.com/CNAG-Biomedical-Informatics/beacon2-cbi-tools) checks each entity against its JSON schema. |
 | Phenopackets (PXF) | We use `pxf-tools` during development. The extended test `xt/protobuff.t` separately parses the JSON into the Phenopackets protobuf model. |
-| OMOP-CDM | [omop-csv-validator](https://github.com/CNAG-Biomedical-Informatics/omop-csv-validator) checks CSV tables against the OMOP table definitions. |
+| OMOP-CDM | [omop-csv-validator](https://github.com/CNAG-Biomedical-Informatics/omop-csv-validator) checks CSV tables against the PostgreSQL table definitions (DDL) for the selected version, 5.4 or 5.5. |
 
 :::note[BFF collections]
 `bff-tools validate` expects a JSON array and reads the entity type from the
 filename, for example `individuals.json` or `biosamples.json`. If a
 single-patient conversion returned one object, wrap it in an array for this check.
+
+Use the version shown in **Outputs**, for example
+`bff-tools validate --schema-version 2.3.0 -i individuals.json`.
 :::
+
+The extended test `xt/beacon-versions.t` checks both Beacon versions. Some
+2.0.0 fixtures retain known schema errors for compatibility. The test checks
+those errors separately and fails on new ones.
 
 ## Reviewing a mapping
 

@@ -67,7 +67,11 @@ subtest 'report coverage follows the whole pipeline' => sub {
         $engine->{_report_examples} = {};
         my $written = $engine->$method;
         ok( $json->encode($written) eq $baseline, "$method preserves JSON types and values" );
-        my $s = $stages{$input} = $engine->conversion_report->{stages}[0];
+        my $s = $engine->conversion_report->{stages}[0];
+        is_deeply( $s->{beacon}, {outputVersion => '2.3.0'}, "$method reports the exported schema" );
+        # A pipeline runs the same checks but does not export its intermediate records.
+        $stages{$input} = {%$s};
+        delete $stages{$input}{beacon};
         is( $s->{stage}, $method, "$method stage" );
         is( $s->{records}[0]{written}, scalar @$written, "$method person count first" );
         ok( $s->{counts}{field}{preserved} && keys %{ $engine->{_report_examples} }, "$method includes field checks and local examples" );
@@ -250,7 +254,7 @@ subtest 'reports for chained routes cover both conversions' => sub {
             is_deeply( \@warnings, \@expected, "$method warnings unchanged" );
             my $steps = $engine->conversion_report->{stages};
             is_deeply( [map { $_->{stage} } @$steps], $spec->{pipeline}, "$method stage order" );
-            is_deeply( $steps->[0], $stages{$input}, "$method starts with the same report as direct BFF output" );
+            is_deeply( $steps->[0], $stages{$input}, "$method keeps all BFF checks without an export version" );
             ok( @{ $steps->[1]{records} } && @{ $steps->[1]{checks} }, "$method includes final output checks" );
         }
     }
@@ -270,6 +274,7 @@ subtest 'Desktop links the CDISC check to the corresponding audit decisions' => 
         { source => [map { $upload->($_) } @{ $source{datasetjson}{in_files} }], mapping => [$upload->($mapping)] },
         { native => 1, workspace => $dir, directory => $output, report_examples => 1 } );
     my $meta = $result->{meta};
+    ok( !exists $meta->{outputVersion}, 'PXF does not inherit the mapping\'s Beacon output version' );
     my $steps = $meta->{conversionReport}{stages};
     is_deeply( [ map { $_->{stage} } @$steps ], [qw(datasetjson2bff bff2pxf)], 'Desktop returns both steps' );
     is_deeply( $steps->[0], $stages{datasetjson}, 'enabling the audit does not change mapping counts' );

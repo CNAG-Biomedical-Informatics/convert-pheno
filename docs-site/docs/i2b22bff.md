@@ -3,6 +3,10 @@ title: i2b2 to BFF
 sidebar_label: i2b2 to BFF
 ---
 
+import MappingVersions, {BffPath} from '@site/src/components/MappingVersions';
+
+<MappingVersions conversion="i2b22bff">
+
 :::warning[Mapping status]
 Tests cover the i2b2 star-schema profile with synthetic fixtures. Local
 ontologies and dimension conventions may differ between installations.
@@ -24,7 +28,7 @@ tables by `PATIENT_NUM`. It creates one BFF `individuals` record per patient.
 
 | i2b2 source rule | BFF target | Behavior |
 | --- | --- | --- |
-| numeric `VALTYPE_CD=N` or a `LOINC:` concept | `measurements[]` | `CONCEPT_CD` becomes `assayCode`; numeric or text result becomes `measurementValue` |
+| numeric `VALTYPE_CD=N` or a `LOINC:` concept | <BffPath path="measurements[]" /> | `CONCEPT_CD` becomes `assayCode`; numeric or text result becomes `measurementValue` |
 | ICD-9, ICD-10, ICD-11, SNOMED, or `DX` prefix | `diseases[].diseaseCode` | Prefix matching is case-insensitive and punctuation-normalized |
 | CPT, HCPCS, ICD procedure, `PROC`, or `PX` prefix | `interventionsOrProcedures[].procedureCode` | `START_DATE` or `OBS_DATE` also becomes `dateOfProcedure` |
 | RxNorm, NDC, `MED`, `MEDICATION`, or `DRUG` prefix | `treatments[].treatmentCode` | The coded observation becomes a treatment |
@@ -39,10 +43,10 @@ the code is also used as its label.
 
 | i2b2 source | BFF target | Behavior |
 | --- | --- | --- |
-| `NVAL_NUM`, fallback `NUMERIC_VALUE` | `measurementValue.value` | Retained as a JSON number |
-| `UNITS_CD`, fallback `UNIT` | `measurementValue.unit` | Retained as an `i2b2:Unit.*` source term |
-| `TVAL_CHAR`, fallback `TEXT_VALUE` | categorical `measurementValue` | Used when no numeric result is available |
-| `START_DATE`, fallback `OBS_DATE` | `measurements[].date` | Supported date component is retained |
+| `NVAL_NUM`, fallback `NUMERIC_VALUE` | <BffPath path="measurements[].measurementValue.value" /> | Retained as a JSON number |
+| `UNITS_CD`, fallback `UNIT` | <BffPath path="measurements[].measurementValue.unit" /> | Retained as an `i2b2:Unit.*` source term |
+| `TVAL_CHAR`, fallback `TEXT_VALUE` | categorical <BffPath path="measurements[].measurementValue" /> | Used when no numeric result is available |
+| `START_DATE`, fallback `OBS_DATE` | <BffPath path="measurements[].date" /> | Supported date component is retained |
 
 ## Visit Context
 
@@ -66,3 +70,5 @@ vocabulary; use `--term-audit` to review each resolution and fallback.
 
 See the [i2b2 format guide](i2b2) for accepted packages, commands, and memory
 behavior.
+
+</MappingVersions>

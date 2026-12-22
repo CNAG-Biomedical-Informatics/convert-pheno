@@ -3,6 +3,10 @@ title: Dataset-JSON to BFF
 sidebar_label: Dataset-JSON to BFF
 ---
 
+import MappingVersions, {BffPath} from '@site/src/components/MappingVersions';
+
+<MappingVersions conversion="datasetjson2bff">
+
 :::warning[Mapping status]
 Dataset-JSON v1.1 SDTM support was added in **v0.33**. Current coverage is
 limited to the domains and fixtures described below.
@@ -34,12 +38,13 @@ through the optional SDTM terminology mapping described under
 | `MH.MHDECOD`, fallback `MH.MHTERM` | `diseases[].diseaseCode` | Reported term is preferred as the label |
 | `AE.AEDECOD`, fallback `AE.AETERM` | `phenotypicFeatures[].featureType` | Adverse events are emitted with `excluded: false` |
 | `AE.AESEV` | `phenotypicFeatures[].severity` | Retained as a source-derived CDISC term |
-| `AE.AESTDTC`, `AE.AEENDTC` | `phenotypicFeatures[].onset`, `.resolution` | Supported values become timestamp time elements |
-| `LB.LBTESTCD`, fallback `LB.LBTEST` | `measurements[].assayCode` | `LBTEST` is preferred as the label |
-| `VS.VSTESTCD`, fallback `VS.VSTEST` | `measurements[].assayCode` | `VSTEST` is preferred as the label |
-| `LB/VS.STRESN`, `.STRESU` | `measurements[].measurementValue` | Keeps the value, unit and reference limits (`STNRLO`, `STNRHI`). A single limit goes in `_referenceRange` |
-| `LB/VS.STRESC` | `measurements[].measurementValue` | Used as a categorical ontology term when no numeric result is available |
-| `LB.LBDTC`, `VS.VSDTC` | `measurements[].date` | Date component is retained |
+| `AE.AESTDTC` | <BffPath path="phenotypicFeatures[].onset" legacy="phenotypicFeatures[].onset.timestamp" /> | Start of the adverse event |
+| `AE.AEENDTC` | <BffPath path="phenotypicFeatures[].resolution" legacy="phenotypicFeatures[].resolution.timestamp" /> | End of the adverse event |
+| `LB.LBTESTCD`, fallback `LB.LBTEST` | <BffPath path="measurements[].assayCode" /> | `LBTEST` is preferred as the label |
+| `VS.VSTESTCD`, fallback `VS.VSTEST` | <BffPath path="measurements[].assayCode" /> | `VSTEST` is preferred as the label |
+| `LB/VS.STRESN`, `.STRESU` | <BffPath path="measurements[].measurementValue" legacy="measures[].measurementValue.quantity" /> | Keeps the value, unit and reference limits (`STNRLO`, `STNRHI`). For a single limit, see [reference ranges](bff#bff-as-output) |
+| `LB/VS.STRESC` | <BffPath path="measurements[].measurementValue" /> | Used as a categorical ontology term when no numeric result is available |
+| `LB.LBDTC`, `VS.VSDTC` | <BffPath path="measurements[].date" /> | Date component is retained |
 | `CM.CMDECOD`, fallback `CM.CMTRT` | `treatments[].treatmentCode` | Reported treatment is preferred as the label |
 | `EX.EXTRT` | `treatments[].treatmentCode` | Exposure treatment is retained as a source-derived term |
 | `CM.CMROUTE`, `EX.EXROUTE` | `treatments[].routeOfAdministration` | Route is retained as a source-derived term |
@@ -91,3 +96,5 @@ not the mapped fields.
 The current first-class domain set is `DM`, `MH`, `AE`, `LB`, `VS`, `CM`, `EX`,
 and `PR`. See the [Dataset-JSON guide](dataset-json) for input constraints,
 commands, and memory behavior.
+
+</MappingVersions>

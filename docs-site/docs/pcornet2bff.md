@@ -3,6 +3,10 @@ title: PCORnet CDM to BFF
 sidebar_label: PCORnet to BFF
 ---
 
+import MappingVersions, {BffPath} from '@site/src/components/MappingVersions';
+
+<MappingVersions conversion="pcornet2bff">
+
 :::warning[Mapping status]
 Tests cover the PCORnet CDM table profile with synthetic fixtures.
 Network-specific extensions may require additional mapping review.
@@ -36,12 +40,12 @@ creates one BFF `individuals` record per patient.
 
 | PCORnet source | BFF target | Behavior |
 | --- | --- | --- |
-| `LAB_RESULT_CM.LAB_LOINC` | `measurements[].assayCode` | Uses `LOINC:`; laboratory name fields supply the label |
-| laboratory name or test code without LOINC | `measurements[].assayCode` | Retained as a source-derived PCORnet laboratory term |
-| numeric result and unit | `measurementValue` | Keeps the value, unit and reference range. A single limit goes in `_referenceRange` |
-| qualitative or text result | categorical `measurementValue` | Used when no numeric result is available |
-| `VITAL` height, weight, BMI, systolic, diastolic | `measurements[]` | Uses built-in LOINC assay codes and retains supplied values and units |
-| `OBS_CLIN` code and result | `measurements[]` | Numeric or categorical clinical observation is retained |
+| `LAB_RESULT_CM.LAB_LOINC` | <BffPath path="measurements[].assayCode" /> | Uses `LOINC:`; laboratory name fields supply the label |
+| laboratory name or test code without LOINC | <BffPath path="measurements[].assayCode" /> | Retained as a source-derived PCORnet laboratory term |
+| numeric result and unit | <BffPath path="measurements[].measurementValue" legacy="measures[].measurementValue.quantity" /> | Keeps the value, unit and reference range. For a single limit, see [reference ranges](bff#bff-as-output) |
+| qualitative or text result | categorical <BffPath path="measurements[].measurementValue" /> | Used when no numeric result is available |
+| `VITAL` height, weight, BMI, systolic, diastolic | <BffPath path="measurements[]" /> | Uses built-in LOINC assay codes and retains supplied values and units |
+| `OBS_CLIN` code and result | <BffPath path="measurements[]" /> | Numeric or categorical clinical observation is retained |
 | `OBS_GEN` code | `phenotypicFeatures[].featureType` | Type and label fields are retained when supplied |
 
 ## Treatments
@@ -76,3 +80,5 @@ supported terms against Athena-OHDSI; use `--term-audit` to inspect the result.
 
 See the [PCORnet CDM format guide](pcornet) for accepted packages, commands,
 and memory behavior.
+
+</MappingVersions>

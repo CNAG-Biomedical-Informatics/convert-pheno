@@ -67,10 +67,11 @@ Opening or closing a project prompts you to save or discard changes.
 Open **Advanced options** under **Configure output**. Only settings relevant
 to your route appear.
 
-For **OMOP to Beacon**, leave both versions on **Automatic** unless you need
-a specific schema. Desktop checks the [OMOP export](omop-cdm#omop-as-input)
-and uses the [Beacon version](bff#bff-as-output) in your mapping, or 2.3.0
-without a mapping.
+For **OMOP to Beacon**, leave **OMOP input version** on **Auto-detect** to
+read the [export](omop-cdm#omop-as-input). **Beacon output version** shows
+**2.3.0 (default)** or the version in your mapping, for example **2.0.0 (mapping)**.
+If you [choose a version](bff#bff-as-output) yourself, it must match the mapping.
+After the run, **Outputs** shows the version used even if you turned off the report.
 
 **Converting OMOP to Beacon with a dataset ID?** Load the
 [small metadata mapping](mapping-files#compact-dataset-and-cohort-metadata) under
@@ -193,9 +194,12 @@ For steps with a report, **View report** takes you to the corresponding checks.
 ## Conversion report
 
 Open **Report** after converting to Beacon, Phenopackets or OMOP-CDM.
-If the conversion goes through Beacon, you'll see both steps.
-Start with **Review** rows. They flag skipped entries, default values or terms
-to check. **Info** explains what the conversion did. Try **openEHR to OMOP-CDM**:
+If the conversion goes through Beacon, you'll see both steps. The report
+shows the schema version for Beacon or OMOP files written to disk.
+
+Select a count under **Review first** to see just the entries to check in
+that step. Select **All** to see the rest. **Info** rows explain what the
+conversion did. Try **openEHR to OMOP-CDM**:
 
 1. **openEHR to Beacon** groups four compositions into one individual.
    Open **Records → Skipped entries** to see which entries lacked a required

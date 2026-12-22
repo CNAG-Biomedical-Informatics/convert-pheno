@@ -680,6 +680,7 @@ describe('native desktop workspace', () => {
   it('submits the selected OMOP input and Beacon output versions independently', async () => {
     const omop: Conversion = {
       ...csv, id: 'omop2bff', label: 'OMOP to Beacon', source: { ...csv.source, id: 'omop', label: 'OMOP' },
+      target: {...csv.target, defaultVersion:registry.formats.beacon.output_version.default},
       input: { transports: ['multipart'], files: [{ ...csv.input.files[0], label: 'OMOP tables', multiple: true }] },
       options: [
         { ...registry.formats.omop.input_version, name: 'input_version', kind: 'select', default: undefined },
@@ -690,10 +691,12 @@ describe('native desktop workspace', () => {
     await start()
     const input = screen.getByLabelText('OMOP input version')
     const output = screen.getByLabelText('Beacon output version')
-    expect(input).toHaveDisplayValue('Automatic')
-    expect(output).toHaveDisplayValue('Automatic')
+    expect(input).toHaveDisplayValue('Auto-detect')
+    expect(output).toHaveDisplayValue('2.3.0 (default)')
+    expect(screen.getByLabelText('Review and convert')).toHaveTextContent('Beacon 2.3.0')
     fireEvent.change(input, { target: { value: '5.5' } })
     fireEvent.change(output, { target: { value: '2.0.0' } })
+    expect(screen.getByLabelText('Review and convert')).toHaveTextContent('Beacon 2.0.0')
     vi.mocked(selectPaths).mockResolvedValueOnce([{ id: 'tables', filename: 'omop-tables', directory: true, bytes: 0 }])
     fireEvent.click(screen.getByRole('button', { name: 'Folder...' }))
     await screen.findByText('omop-tables', { selector: '.file-selection small' })
@@ -701,6 +704,29 @@ describe('native desktop workspace', () => {
     await waitFor(() => expect(api.submitJob).toHaveBeenCalledWith(expect.objectContaining({
       conversion: 'omop2bff', options: { input_version: '5.5', output_version: '2.0.0' },
     })))
+  })
+  it('shows the saved mapping version without overriding it, and catches conflicting selections', async () => {
+    vi.mocked(api.getConversions).mockResolvedValue([{...csv,
+      target:{...csv.target,defaultVersion:'2.3.0'},
+      options:[{...registry.formats.beacon.output_version,name:'output_version',kind:'select',default:undefined}],
+    }])
+    vi.mocked(projectFile).mockResolvedValueOnce({file:{id:'saved',filename:'example.cpheno'},
+      settings:{conversion:'csv2bff',options:{},output:{entities:['individuals']}},
+      files:{mapping:[{id:'m',filename:'m.yaml'}],source:[{id:'s',filename:'s.csv'}]},
+      mapping:starterMapping('csv','example','id','sex',undefined,'2.0.0'),runs:[],missing:[]})
+    vi.mocked(api.submitJob).mockResolvedValue({...completed,conversion:'csv2bff',
+      result:{...completed.result!,meta:{outputVersion:'2.0.0'}}})
+    await start()
+    menu('open')
+    const select = screen.getByLabelText('Beacon output version')
+    await waitFor(() => expect(select).toHaveDisplayValue('2.0.0 (mapping)'))
+    fireEvent.change(select,{target:{value:'2.3.0'}})
+    expect(screen.getByLabelText('Review and convert')).toHaveTextContent('Your mapping specifies 2.0.0')
+    expect(screen.getByRole('button',{name:'Run conversion'})).toBeDisabled()
+    fireEvent.change(select,{target:{value:''}})
+    menu('run')
+    expect(await screen.findByLabelText('Output summary')).toHaveTextContent('Beacon 2.0.0')
+    expect(api.submitJob).toHaveBeenCalledWith(expect.objectContaining({options:{}}))
   })
   it('sends a literal tab separator for OMOP table files', async () => {
     const omop: Conversion = { ...csv, id: 'omop2bff', label: 'OMOP to Beacon', source: { ...csv.source, id: 'omop', label: 'OMOP' },

@@ -3,6 +3,10 @@ title: FHIR to BFF
 sidebar_label: FHIR to BFF
 ---
 
+import MappingVersions, {BffPath} from '@site/src/components/MappingVersions';
+
+<MappingVersions conversion="fhir2bff">
+
 :::warning[Mapping status]
 FHIR R4 Bundle support was added in **v0.33** and mCODE 4.0 handling in
 **v0.34**. Current coverage is based on the attributed generic and official
@@ -30,30 +34,30 @@ plus source-derived `datasets` and `cohorts`.
 | FHIR source | BFF target | Behavior |
 | --- | --- | --- |
 | `Condition.code` | `diseases[].diseaseCode` | First usable coding is retained as an ontology term; text is the fallback |
-| `Condition.onsetDateTime` | `diseases[].ageOfOnset` | Becomes age when `Patient.birthDate` is available, otherwise a timestamp |
+| `Condition.onsetDateTime` and `Patient.birthDate` | <BffPath path="diseases[].ageOfOnset.iso8601duration" legacy="diseases[].ageOfOnset.age.iso8601duration" /> | Without a usable birth date, `ageOfOnset` holds the timestamp instead |
 | `Condition.abatementDateTime` | `diseases[].resolution` | Becomes age when possible, otherwise a timestamp |
 | refuted or entered-in-error `Condition.verificationStatus` | `diseases[].excluded` | Sets `true` |
 | mCODE primary cancer `Condition.stage[].summary` | `diseases[].stage` | Uses the coded summary; a resolvable stage-assessment Observation is the fallback |
 | HPO coding in `Observation.code` or `Observation.valueCodeableConcept` | `phenotypicFeatures[].featureType` | Recognized by the `HP:` CURIE prefix |
 | `Observation.valueBoolean=false` for an HPO feature | `phenotypicFeatures[].excluded` | Sets `true`; other cases set `false` |
-| HPO Observation effective date | `phenotypicFeatures[].onset` | Becomes age when possible, otherwise a timestamp |
+| HPO Observation effective date and `Patient.birthDate` | <BffPath path="phenotypicFeatures[].onset.iso8601duration" legacy="phenotypicFeatures[].onset.age.iso8601duration" /> | Without a usable birth date, `onset` holds the timestamp instead |
 
 ## Measurements
 
 | FHIR source | BFF target | Behavior |
 | --- | --- | --- |
-| `Observation.code` | `measurements[].assayCode` | Maps the assay coding or text |
-| `Observation.component[]` | additional `measurements[]` | Each component with a usable code and value becomes a separate measure |
-| `valueQuantity` | `measurementValue` | Numeric value and coded/display unit are retained |
-| `referenceRange[].low/high` | `measurementValue.referenceRange` | Retained when both bounds are numeric |
-| `valueCodeableConcept` | `measurementValue` | Retained as a categorical ontology term |
-| `valueInteger`, `valueDecimal` | `measurementValue` | Numeric value is retained with a not-available unit fallback when no unit exists |
-| `valueBoolean`, `valueString`, `valueCode`, `valueDateTime`, `valueDate` | `measurementValue` | Retained as a source-derived FHIR term |
-| `Observation.effectiveDateTime`, period start, or `issued` | `measurements[].date` | Date component is retained |
-| `Observation.method` | `measurements[].procedure.procedureCode` | Retained when coded or labeled |
+| `Observation.code` | <BffPath path="measurements[].assayCode" /> | Maps the assay coding or text |
+| `Observation.component[]` | additional <BffPath path="measurements[]" /> | Each component with a usable code and value becomes a separate measure |
+| `valueQuantity` | <BffPath path="measurements[].measurementValue" legacy="measures[].measurementValue.quantity" /> | Numeric value and coded/display unit are retained |
+| `referenceRange[].low/high` | <BffPath path="measurements[].measurementValue.referenceRange" /> | Retained when both bounds are numeric |
+| `valueCodeableConcept` | <BffPath path="measurements[].measurementValue" /> | Retained as a categorical ontology term |
+| `valueInteger`, `valueDecimal` | <BffPath path="measurements[].measurementValue" legacy="measures[].measurementValue.quantity" /> | Numeric value is retained with a not-available unit fallback when no unit exists |
+| `valueBoolean`, `valueString`, `valueCode`, `valueDateTime`, `valueDate` | <BffPath path="measurements[].measurementValue" /> | Retained as a source-derived FHIR term |
+| `Observation.effectiveDateTime`, period start, or `issued` | <BffPath path="measurements[].date" /> | Date component is retained |
+| `Observation.method` | <BffPath path="measurements[].procedure.procedureCode" /> | Retained when coded or labeled |
 
-An Observation with `specimen.reference` is not added to the individual's
-`measurements`. It is mapped to the matching biosample's `measurements` instead.
+An Observation with `specimen.reference` goes to the matching biosample,
+not the individual.
 
 ## Procedures And Treatments
 
@@ -78,7 +82,8 @@ An Observation with `specimen.reference` is not added to the individual's
 | `Specimen.collection.bodySite` | `sampleOriginDetail` | Coding or text is retained |
 | `Specimen.collection.method` | `obtentionProcedure.procedureCode` | Coding or text is retained |
 | `Specimen.note[].text` | `notes` | Multiple notes are joined with newlines |
-| linked `Observation` resources | `measurements[]` | Uses the same measurement mapping and requires a resolvable `Observation.specimen` reference |
+| linked `Observation` resources | `measurements[]` | Both versions use this name for biosamples |
+| linked `Observation.valueQuantity` | <BffPath path="measurements[].measurementValue" legacy="measurements[].measurementValue.quantity" /> | Numeric result and unit |
 
 :::note[FHIR specimen status]
 `Specimen.status` comes from the required FHIR R4 `SpecimenStatus` value set.
@@ -138,3 +143,5 @@ expansion are outside the current mapper.
 
 See the [FHIR R4 guide](fhir) for input constraints, commands, interface
 availability, and memory behavior.
+
+</MappingVersions>

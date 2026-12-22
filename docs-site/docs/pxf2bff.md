@@ -3,6 +3,12 @@ title: PXF to BFF
 sidebar_label: PXF to BFF
 ---
 
+import MappingVersions, {BffPath} from '@site/src/components/MappingVersions';
+
+<span id="version-036" />
+
+<MappingVersions conversion="pxf2bff">
+
 :::note[PXF to BFF - Schemas]
 * [Phenopacket v2 schema](https://phenopacket-schema.readthedocs.io/en/latest/phenopacket.html)
 * [Beacon v2 Models - individuals](https://docs.genomebeacons.org/schemas-md/individuals_defaultSchema)
@@ -13,8 +19,6 @@ Beacon v2 requires some fields that may be absent from a Phenopacket. The
 mapping tables identify the documented defaults used in those cases.
 
 :::
-#### Version 0.36
-
 **Output model:** BFF
 
 **Entities:** individuals, biosamples
@@ -91,16 +95,17 @@ NA
 | --- | --- | --- |
 | `subject.karyotypicSex` | `karyotypicSex` | Direct |
 
-### measurements {#measures}
+### Measurements {#measures}
 | Source field | Target field | Notes |
 | --- | --- | --- |
-| `measurements.assay` | `measurements.assayCode` | Renamed |
-| `measurements.value` | `measurements.measurementValue` | Write the quantity or ontology term without its PXF wrapper |
-| `measurements.complexValue` | `measurements.measurementValue` | Used when `value` is absent |
-| `measurements.complexValue.typedQuantities.type` | `measurements.measurementValue.typedQuantities.quantityType` | Inner key renamed |
-| `measurements.timeObserved` | `measurements.observationMoment` | Supported Phenopackets time elements are unwrapped |
-| `measurements.procedure` | `measurements.procedure` | Nested procedure is remapped with the same rules |
-| missing `measurements.value` and `measurements.complexValue` | `measurements.measurementValue` | Defaults to `-1` |
+| `measurements.assay` | <BffPath path="measurements.assayCode" /> | Renamed |
+| `measurements.value.quantity` | <BffPath path="measurements.measurementValue" legacy="measures.measurementValue.quantity" /> | Numeric result with its unit |
+| `measurements.value.ontologyClass` | <BffPath path="measurements.measurementValue.ontologyClass" /> | Categorical result |
+| `measurements.complexValue` | <BffPath path="measurements.measurementValue" /> | Used when `value` is absent |
+| `measurements.complexValue.typedQuantities.type` | <BffPath path="measurements.measurementValue.typedQuantities.quantityType" /> | Inner key renamed |
+| `measurements.timeObserved` | <BffPath path="measurements.observationMoment" /> | Supported Phenopackets time elements are unwrapped |
+| `measurements.procedure` | <BffPath path="measurements.procedure" /> | Nested procedure is remapped with the same rules |
+| missing `measurements.value` and `measurements.complexValue` | <BffPath path="measurements.measurementValue" /> | Defaults to `-1` |
 
 ### pedigrees
 NA
@@ -159,7 +164,8 @@ These rows apply when `PXF` biosamples are emitted as a first-class Beacon `bios
 | `biosamples.phenotypicFeatures.type` | `biosamples.phenotypicFeatures.featureType` | Renamed |
 | `biosamples.phenotypicFeatures.evidence[].reference.description` | `biosamples.phenotypicFeatures.evidence[].reference.notes` | Renamed |
 | `biosamples.measurements.assay` | `biosamples.measurements.assayCode` | Renamed |
-| `biosamples.measurements.value` | `biosamples.measurements.measurementValue` | Write the quantity or ontology term without its PXF wrapper |
+| `biosamples.measurements.value.quantity` | <BffPath path="biosamples.measurements.measurementValue" legacy="biosamples.measurements.measurementValue.quantity" /> | Numeric result with its unit |
+| `biosamples.measurements.value.ontologyClass` | `biosamples.measurements.measurementValue.ontologyClass` | Categorical result |
 | `biosamples.measurements.complexValue` | `biosamples.measurements.measurementValue` | Used when `value` is absent |
 | `biosamples.measurements.timeObserved` | `biosamples.measurements.observationMoment` | Renamed |
 | `biosamples.procedure.code` | `biosamples.obtentionProcedure.procedureCode` | Renamed |
@@ -171,3 +177,5 @@ These rows apply when `PXF` biosamples are emitted as a first-class Beacon `bios
 | `biosamples.timeOfCollection` | `biosamples.info.phenopacket.timeOfCollection` | Raw source payload is preserved |
 | `biosamples.procedure` | `biosamples.info.phenopacket.procedure` | Raw source payload is preserved |
 | `biosamples.measurements` | `biosamples.info.phenopacket.measurements` | Raw source payload is preserved |
+
+</MappingVersions>

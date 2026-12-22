@@ -76,8 +76,46 @@
   width: min(360px, 100%);
 }
 
-.markdown details.convertRouteDetails {
-  margin-top: 3.5rem;
+.markdown .conversionTable {
+  display: table;
+  width: 100%;
+  margin-bottom: 0.35rem;
+  font-size: 0.92rem;
+  line-height: 1.4;
+}
+
+.conversionTable :is(th, td) {
+  padding: 0.5rem 0.6rem;
+  border: 0;
+  border-bottom: 1px solid var(--ifm-color-emphasis-200);
+  text-align: center;
+}
+
+.conversionTable thead th {
+  background: rgba(15, 111, 143, 0.1);
+}
+
+.conversionTable th:first-child,
+.conversionTable :is(th, td):nth-child(2):last-child {
+  text-align: left;
+}
+
+.conversionTable tbody th {
+  font-weight: 500;
+}
+
+.conversionTable tr:hover {
+  background-color: rgba(15, 111, 143, 0.075);
+}
+
+@media (max-width: 600px) {
+  .markdown .conversionTable {
+    font-size: 0.81rem;
+  }
+
+  .conversionTable :is(th, td) {
+    padding: 0.5rem 0.25rem;
+  }
 }
 
 .convertDiagramFrame {

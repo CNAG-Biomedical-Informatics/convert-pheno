@@ -111,7 +111,8 @@ CSV/TSV streaming is not capped by this option.
 :::
 
 For BFF, PXF or OMOP output, `--conversion-report report.json` saves counts
-and checks for each step, without patient values. For example, PCORnet to PXF
+and checks for each step, without patient values. For BFF and OMOP files,
+it also records the output schema version. For example, PCORnet to PXF
 reports PCORnet to BFF first, then BFF to PXF.
 Use `--term-audit` to inspect individual queries and matches. You can request both.
 Start with `--search exact` (the default) and check the matches before trying

@@ -66,6 +66,9 @@ export function comparisonGroups(a: Job, b: Job, routes: ReadonlyMap<string, Con
     {label:'Output files', a:left?.artifacts.length, b:right?.artifacts.length},
     {label:'Warnings', a:left?.warnings.length, b:right?.warnings.length},
   ]
+  if (left?.meta.outputVersion || right?.meta.outputVersion) {
+    overview.unshift({label:'Output version used', a:left?.meta.outputVersion, b:right?.meta.outputVersion})
+  }
   if (auditA || auditB) overview.push({label:'Decisions to review', a:toReview(auditA), b:toReview(auditB)})
   if (left || right) groups.push({title:'Results', rows:overview})
   if (actions.length) groups.push({title:'Terminology review', rows:actions.map(({action,label}) => ({
