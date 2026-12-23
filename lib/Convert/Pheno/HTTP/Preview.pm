@@ -6,6 +6,7 @@ use Encode qw(decode FB_DEFAULT);
 use Exporter 'import';
 use IO::Uncompress::Gunzip ();
 use JSON::XS;
+use Scalar::Util qw(refaddr);
 use Text::CSV_XS;
 use Convert::Pheno::HTTP::Service qw(execute_files);
 use Convert::Pheno::IO::CSVHandler ();
@@ -125,17 +126,46 @@ sub mapping_preview {
     $out->mkpath({mode=>0700});
     # Mapping targets Beacon individuals, even on routes that subsequently
     # produce PXF or OMOP. Reuse normal validation, conversion and audit logic.
+    my @rows;
+    my $delivery = {directory=>"$out", workspace=>"$out", native=>1};
+    $delivery->{preview_rows} = \@rows if $request->{reportExamples};
     my $result = execute_files($profile.'2bff',
         {options=>{%options, separator=>$separator, term_audit=>'tsv'}, output=>{entities=>['individuals']}},
-        \%files, {directory=>"$out", workspace=>"$out", native=>1});
+        \%files, $delivery);
     my $records = file_preview($out->child('individuals.json'), 'json');
     return {
         inputRows => $count,
+        ($request->{reportExamples} ? (rowPreviews => _row_previews(\@rows)) : ()),
         individuals => $records->{data} || [],
         truncated => $records->{truncated},
         audit => $result->{meta}{terminologyAudit},
         warnings => $result->{warnings},
     };
+}
+
+sub _row_previews {
+    my ($rows) = @_;
+    my $next = 0;
+    my @previews;
+    for my $item (@$rows) {
+        my $stage = $item->{report}->summary;
+        my $examples = $item->{examples};
+        my @checks;
+        for my $check (@{$stage->{checks}}) {
+            last if @checks >= 200;
+            my $example = $examples->{refaddr($check)};
+            push @checks, { %$check, ($example ? (example => $example) : ()) };
+        }
+        my @skips = grep { $_->{excluded} || $_->{skipped} } @{$stage->{records}};
+        my $partial = @checks < @{$stage->{checks}} || @skips > 200;
+        splice @skips, 200 if @skips > 200;
+        push @previews, {
+            row => $item->{row}, checks => \@checks, omissions => \@skips,
+            ($item->{written} ? (individualIndex => $next++) : ()),
+            truncated => $partial ? JSON::XS::true : JSON::XS::false,
+        };
+    }
+    return \@previews;
 }
 
 1;

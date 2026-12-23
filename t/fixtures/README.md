@@ -2,7 +2,8 @@
 
 Start with the input format. For example, [OMOP 5.4](omop/5.4/) has:
 
-- [`in/`](omop/5.4/in/): the files used by the tests and Desktop examples.
+- [`in/`](omop/5.4/in/): regression inputs, including the full SQL dump.
+- [`in/linked_visits/`](omop/5.4/in/linked_visits/): Desktop example with matching visits.
 - [`out/bff/2.3.0/`](omop/5.4/out/bff/2.3.0/): default Beacon output.
 - [`out/bff/2.0.0/`](omop/5.4/out/bff/2.0.0/): output with `--output-version 2.0.0`.
 - [`out/pxf/2.0.0/`](omop/5.4/out/pxf/2.0.0/): expected Phenopackets output.

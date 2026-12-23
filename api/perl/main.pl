@@ -137,8 +137,8 @@ my %EXAMPLE_FILE_FIXTURE = (
     },
     omop => {
         options => { separator => ';' },
-        files => [ map { +{ role => 'source', file => catfile( $FIXTURES, 'omop', '5.4', 'in', $_ ) } }
-            qw(CONCEPT.csv DRUG_EXPOSURE.csv PERSON.csv SPECIMEN.csv) ],
+        files => [ map { +{ role => 'source', file => catfile( $FIXTURES, 'omop', '5.4', 'in', 'linked_visits', $_ ) } }
+            qw(CONCEPT.csv DRUG_EXPOSURE.csv PERSON.csv SPECIMEN.csv VISIT_OCCURRENCE.csv) ],
     },
     openehr => {
         json_default => 1,

@@ -2,13 +2,14 @@ use semver::Version;
 use std::time::Duration;
 
 fn version(tag: &str) -> Result<Version, String> {
-    let tag = tag.trim_start_matches('v');
-    let normalized = if tag.split('.').count() == 2 {
-        format!("{tag}.0")
-    } else {
-        tag.to_owned()
-    };
-    Version::parse(&normalized)
+    let tag = tag.strip_prefix('v').unwrap_or(tag);
+    // Two-part release tags follow the CPAN spelling: 1.00, 1.01, ...
+    if let Some((major, minor)) = tag.split_once('.') {
+        if let (Ok(major), Ok(minor)) = (major.parse(), minor.parse()) {
+            return Ok(Version::new(major, minor, 0));
+        }
+    }
+    Version::parse(tag)
         .map_err(|_| "The release version could not be compared safely.".to_string())
 }
 
@@ -63,6 +64,18 @@ pub fn check(current: &str) -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn compares_zero_padded_release_tags_with_desktop_versions() {
+        assert_eq!(version("1.00"), version("1.0.0"));
+        assert_eq!(version("v1.01"), version("1.1.0"));
+        assert!(summary("0.36.0", "1.00").unwrap().contains("newer release"));
+        assert!(summary("1.0.0", "1.00").unwrap().contains("No newer"));
+        let tags = serde_json::json!([
+            {"name":"0.36"}, {"name":"1.00"}, {"name":"1.01_1"}, {"name":"desktop-v1.1.0-test.2"}
+        ]);
+        assert_eq!(latest_tag(&tags).unwrap(), "1.00");
+    }
+
     #[test]
     fn compares_published_and_development_versions() {
         assert!(summary("0.35.0-dev", "v0.34")

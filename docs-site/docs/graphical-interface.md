@@ -118,8 +118,8 @@ Beacon field. You can start with your own file or explore the built-in example.
 
 ### Follow a field from input to output
 
-In Desktop 0.36 or later, choose **CSV → Beacon v2** and **Load example**.
-This loads both the CSV and its mapping. Open **Mapping → Columns** to see
+Choose **CSV → Beacon v2** and **Load example**.
+This loads both the CSV and its mapping. Open **Mapping** to see
 which Beacon fields use each CSV column.
 
 ![Source columns, mapping actions and Beacon destinations](../static/img/desktop-mapping.png)
@@ -129,23 +129,23 @@ Select **PatientId** and open **Rule details**. This example combines
 
 ![PatientId and EventName mapped to individuals.id](../static/img/desktop-mapping-rules.png)
 
-**Columns**, **Rule details** and **YAML** edit the same draft. Use YAML for
-shared rules and settings not shown in the form. Undo and redo work across views.
+**Advanced editor** opens **Rule details** and **YAML**. Select **Back to columns**
+to return to the same draft. Undo and redo work across views.
 
 ### Check a draft before a full run
 
-- **Check mapping** checks the rules and available column names. It does not convert records or verify terminology matches.
-- **Test sample** converts up to five rows to Beacon individuals, including terminology lookups. Select a database in the results to investigate a match.
+- **Preview conversion** checks the rules and column names, then converts up to five CSV or REDCap rows to Beacon individuals. Select a database in the results to investigate a match.
+- **Validate mapping** checks the rules and available column names without converting rows.
 
 For a terminology rule, set **Match by** to **Label** or **Exact ID**.
 
 When a value belongs to one editable rule, **Use label** or **Use ID**
 changes the lookup for that value. **Save term** keeps both the ID and
-label without searching next time. Select **Apply to draft** and test again.
+label without searching next time. Select **Apply to draft** and preview again.
 See [Mapping Files](mapping-files#from-search-to-a-reviewed-mapping) for examples.
 
-Select **Check mapping** after editing. The next conversion uses the checked
-draft. **Save as...** writes a separate mapping file for reuse.
+After either action succeeds, the next conversion uses the checked draft.
+**Save as...** writes a separate mapping file for reuse.
 
 ## Output folders and run history
 
@@ -170,9 +170,13 @@ These actions never delete original inputs.
 
 ## Inspecting output
 
-Switch between **Table** and **Text / JSON**. Select **View details** for nested
-values; copy icons copy displayed text. OMOP concept-ID cells offer a read-only
-lookup in the installed OHDSI database.
+In **Input** or **Outputs**, choose **Records** to browse JSON fields or
+**Diagram** to follow a branch, such as a disease and its code. Use the expand
+icon for a larger diagram. **Text / JSON** shows the original preview text.
+
+In **Table**, select **View details** to inspect a nested value. Drag the
+inspector's left edge to resize it. Select an OMOP concept ID to look it up
+in the installed OHDSI database.
 
 **Compare** shows run settings, output filenames, and audit counts, not
 record-by-record differences. Resize or collapse the left navigation as needed;

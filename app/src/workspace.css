@@ -1,4 +1,22 @@
 .workspace-tree { container-type:inline-size; gap:0; padding:6px 0; }
+.workspace-tree .new-conversion {
+  flex: none;
+  align-self: flex-start;
+  margin: 4px 8px 0;
+  padding: 5px 8px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  color: var(--desk-ink);
+  font-size: 13px;
+  font-weight: 600;
+  border-radius: 5px;
+}
+.workspace-tree .new-conversion svg { width:15px; height:15px; color:var(--desk-accent); }
+.workspace-tree .new-conversion:hover:not(:disabled) { background:var(--desk-code); }
 .workspace-tree-scroll { padding:8px 6px 16px 12px; }
 .workspace-tree .tree-group-title { margin:0; font-size:13px; font-weight:650; color:var(--desk-ink); }
 .tree-group-title .tree-disclosure { gap:6px; min-height:32px; }
@@ -71,6 +89,13 @@
 .profile-scroll tbody th button { background: transparent; border: 0; font-weight: 600; white-space: normal; text-align: left; min-width: 120px; max-width: 280px; overflow-wrap: anywhere; }
 .profile-scroll th button:hover { color: var(--desk-accent); }
 .profile-scroll tbody button .lucide { margin-right: 7px; color: var(--desk-accent); }
+.profile-scroll button.profile-table-link {
+  display: inline-flex; align-items: center; padding: 3px 0; border: 0;
+  background: transparent; color: var(--desk-accent); box-shadow: none;
+  text-decoration: underline; text-underline-offset: 3px; white-space: nowrap;
+}
+.data-scroll table .selected-column { background: var(--desk-accent-bg); }
+.data-scroll table th.selected-column { box-shadow: inset 0 -2px var(--desk-accent); }
 .table-viewport { overflow:auto; }
 .conversion-report {
   --stage-inset:20px; --stage-gap:20px; --flow-height:76px;

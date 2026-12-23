@@ -357,7 +357,8 @@ jobs:
             fi
             exit 0
           fi
-          tag="desktop-v${version}.0-test.${GITHUB_RUN_NUMBER}"
+          desktop_version="$(jq -er '.version' app/package.json)"
+          tag="desktop-v${desktop_version}-test.${GITHUB_RUN_NUMBER}"
           gh release create "$tag" "${assets[@]}" \
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \

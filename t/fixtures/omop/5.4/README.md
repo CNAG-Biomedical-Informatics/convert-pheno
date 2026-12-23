@@ -7,8 +7,14 @@ The 2,694 people, clinical values and row order are unchanged.
 
 ## Desktop example
 
-Desktop loads the four semicolon-separated CSV files in [`in/`](in/).
-To reproduce the sample:
+Desktop loads the five CSVs in [`in/linked_visits/`](in/linked_visits/).
+The [selection procedure](in/linked_visits/README.md) keeps 165 treatments
+linked to 150 visits. With streaming off, expect 151 individuals and 2 biosamples.
+
+## Regression example without visits
+
+The four CSVs directly under [`in/`](in/) test conversion without a visit table.
+To reproduce them:
 
 1. For `DRUG_EXPOSURE.csv`, take the first 500 drug exposures in the
    Eunomia dump (`omop_cdm_eunomia.sql`).

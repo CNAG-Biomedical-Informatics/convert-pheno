@@ -220,11 +220,11 @@ git tag -a "$VERSION" -m "Tagging version $VERSION"
 git push origin "$VERSION"
 ```
 
-Pushing the tag automatically launches the **Docker build (multi-arch)** GitHub
-workflow. The workflow builds the tagged checkout and records its Git SHA and
-Convert-Pheno version in the image labels. It refuses lightweight tags, tags
-that do not point to the checked-out commit, and tags that do not match
-`VERSION`.
+Pushing the tag builds Desktop installers only. In GitHub Actions, run
+**Docker build (native multi-arch)** manually with the same tag. Leave
+**Publish tested images to Docker Hub** unchecked for a test build.
+For publication, enable it to publish both architectures under the version
+tag and `latest`.
 
 </details>
 

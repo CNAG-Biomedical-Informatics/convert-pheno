@@ -1,11 +1,74 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { useState } from 'react'
-import { it, expect, vi } from 'vitest'
+import { beforeEach, it, expect, vi } from 'vitest'
 import { EditorView } from '@codemirror/view'
 import MappingEditor, { errorLine } from './MappingEditor'
+import {post} from '../api'
+
+vi.mock('../api', () => ({post:vi.fn()}))
+beforeEach(()=>{ vi.mocked(post).mockReset() })
+
+it('matches rows with returned individuals only by their engine index and invalidates a stale preview', async()=>{
+  const props={value:'mappingVersion: 2\nbeacon:\n  individuals:\n    sex: {sourceField: sex}\n',
+    dirty:false,source:'csv',sourceHandle:'uploaded',preview:{kind:'csv',text:'id,sex\n001,\n002,F\n',truncated:false},
+    onChange:vi.fn(),onSave:vi.fn(),onValidate:vi.fn().mockResolvedValue(vi.fn())}
+  const {rerender}=render(<MappingEditor {...props}/>)
+  await screen.findByRole('button',{name:'Inspect column sex'})
+  fireEvent.click(screen.getByRole('button',{name:'Advanced editor'}))
+  vi.mocked(post).mockResolvedValueOnce({inputRows:2,warnings:[],individuals:[{id:'002',sex:{label:'Female',id:'NCIT:C16576'}}],
+    rowPreviews:[
+      {row:1,checks:[],omissions:[{source:'sex',target:'individuals',skipped:1,note:'Required value missing'}]},
+      {row:2,individualIndex:0,omissions:[],checks:[{kind:'terminology',status:'assigned',source:'sex',target:'sex',
+        reason:'direct_mapping',example:{input:'F',output:'NCIT:C16576',outputNote:'Female'}}]},
+    ]})
+  fireEvent.click(screen.getByRole('button',{name:'Preview'}))
+  expect(await screen.findByText('No individual written')).toBeVisible()
+  expect(post).toHaveBeenCalledWith('/api/mappings/preview',expect.objectContaining({reportExamples:true}))
+  expect(screen.queryByText('Female')).toBeNull()
+  fireEvent.click(screen.getByRole('button',{name:'Next input row'}))
+  expect(screen.getByText('Individual 002')).toBeVisible()
+  expect(screen.getByText('NCIT:C16576',{selector:'.preview-route small'})).toBeVisible()
+  fireEvent.change(screen.getByLabelText('Show checks'),{target:{value:'field'}})
+  expect(screen.queryByText('NCIT:C16576',{selector:'.preview-route small'})).toBeNull()
+  rerender(<MappingEditor {...props} value={props.value+'# edit\n'}/>)
+  expect(screen.queryByText('Individual 002')).toBeNull()
+})
+
+it('starts with columns and only applies a draft after validation and a successful sample', async () => {
+  const apply = vi.fn()
+  const check = vi.fn().mockRejectedValueOnce(new Error('Missing input column')).mockResolvedValue(apply)
+  const value = 'mappingVersion: 2\nbeacon:\n  individuals:\n    sex: {sourceField: sex}\n'
+  render(<MappingEditor value={value} dirty source="csv" sourceHandle="uploaded"
+    preview={{kind:'csv',text:'id,sex\n001,F\n',truncated:false}}
+    onChange={vi.fn()} onSave={vi.fn()} onValidate={check}/>)
+  expect(await screen.findByRole('button',{name:'Inspect column sex'})).toBeVisible()
+  expect(screen.queryByRole('tab',{name:'YAML'})).toBeNull()
+  fireEvent.click(screen.getByRole('button',{name:'Advanced editor'}))
+  fireEvent.click(screen.getByRole('tab',{name:'YAML'}))
+  expect(screen.getByRole('textbox',{name:'Mapping editor'})).toHaveTextContent('sourceField: sex')
+  fireEvent.click(screen.getByRole('button',{name:'Back to columns'}))
+  const test = screen.getByRole('button',{name:'Preview conversion'})
+  fireEvent.click(test)
+  expect(await screen.findByRole('alert')).toHaveTextContent('Missing input column')
+  expect(check).toHaveBeenCalledWith(value,['id','sex'])
+  expect(post).not.toHaveBeenCalled()
+  vi.mocked(post).mockRejectedValueOnce(new Error('Sample failed'))
+  fireEvent.click(test)
+  expect(await screen.findByRole('alert')).toHaveTextContent('Sample failed')
+  expect(apply).not.toHaveBeenCalled()
+  vi.mocked(post).mockResolvedValueOnce({inputRows:1,individuals:[{}],warnings:[],audit:{
+    totalDecisions:1, counts:{keep:1}, rows:[{source_field:'sex', source_value:'F',
+      converted_term_label:'Female', converted_term_id:'NCIT:C16576', review_action:'keep'}]
+  }})
+  fireEvent.click(test)
+  await screen.findByRole('dialog')
+  expect(apply).toHaveBeenCalledTimes(1)
+  fireEvent.click(screen.getByRole('button',{name:'sex'}))
+  expect(screen.getByLabelText('Sample conversion')).toHaveTextContent('Female NCIT:C16576')
+})
 
 it('renders YAML with line numbers, edits and sends exact text for validation and save', async () => {
-  const onChange=vi.fn(), onValidate=vi.fn().mockResolvedValue(undefined), onSave=vi.fn().mockResolvedValue('/synthetic/reviewed.yaml')
+  const onChange=vi.fn(), onValidate=vi.fn().mockResolvedValue(vi.fn()), onSave=vi.fn().mockResolvedValue('/synthetic/reviewed.yaml')
   const props={value:'mappingVersion: 2\n',dirty:false,onChange,onValidate,onSave}
   const {rerender}=render(<MappingEditor {...props}/>)
   expect(document.querySelector('.cm-lineNumbers')).toBeInTheDocument()
@@ -13,7 +76,7 @@ it('renders YAML with line numbers, edits and sends exact text for validation an
   act(() => editor.dispatch({changes:{from:0,to:editor.state.doc.length,insert:'mappingVersion: 2\n# reviewed\n'}}))
   expect(onChange).toHaveBeenCalledWith('mappingVersion: 2\n# reviewed\n')
   rerender(<MappingEditor {...props} value={'mappingVersion: 2\n# reviewed\n'} dirty/>)
-  fireEvent.click(screen.getByRole('button',{name:'Check mapping'}))
+  fireEvent.click(screen.getByRole('button',{name:'Validate mapping'}))
   expect(await screen.findByRole('status')).toHaveTextContent('Mapping is valid')
   expect(onSave).not.toHaveBeenCalled()
   expect(onValidate).toHaveBeenCalledWith('mappingVersion: 2\n# reviewed\n')
@@ -23,7 +86,7 @@ it('renders YAML with line numbers, edits and sends exact text for validation an
 })
 it('shows engine diagnostics and navigates to a reported YAML line', async () => {
   render(<MappingEditor value={'mappingVersion: 2\ninvalid: [\n'} dirty onChange={vi.fn()} onSave={vi.fn()} onValidate={vi.fn().mockRejectedValue(new Error('YAML parse error at line 2, column 10'))}/>)
-  fireEvent.click(screen.getByRole('button',{name:'Check mapping'}))
+  fireEvent.click(screen.getByRole('button',{name:'Validate mapping'}))
   expect(await screen.findByRole('alert')).toHaveTextContent('YAML parse error')
   fireEvent.click(screen.getByRole('button',{name:'Go to line 2'}))
   const editor=EditorView.findFromDOM(screen.getByRole('textbox', {name:'Mapping editor'}))!

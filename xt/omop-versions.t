@@ -39,6 +39,9 @@ for my $version (@{version_option('omop', 'output_version')->{values}}) {
                 "$table columns match the DDL in order");
         }
         my @files = map { path($_) } glob "t/fixtures/{*,*/*}/out/omop/$version/*.csv";
+        if ($version eq '5.4') {
+            push @files, map { path($_) } glob 't/fixtures/omop/5.4/in/linked_visits/*.csv';
+        }
         if ($version eq '5.5') {
             push @files, map { path($_) } glob 't/fixtures/omop/5.5/in/*.csv';
             push @files, map { $tmp->child("$_.csv") } qw(PERSON OBSERVATION MEASUREMENT);

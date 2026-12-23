@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ArrowRight, Braces, Database, ListFilter, Search } from 'lucide-react'
+import { ArrowRight, Braces, Database, ListFilter, Search, X } from 'lucide-react'
 import type { QueryColumn } from '../mappingEdits'
 import type { Field } from './MappingFields'
 import type { Sample } from '../sample'
@@ -12,9 +12,10 @@ type Props = {
   onEdit: (field: Field, next: string) => void; onYaml: () => void
   onColumn: (path: string, column: QueryColumn) => void
   onSearch?: (request: TermSearchRequest)=>void
+  onClose?: ()=>void
 }
 
-export default function RuleForm({rule, section, editable, defaults, sample, disabled, onEdit, onColumn, onYaml, onSearch}: Props) {
+export default function RuleForm({rule, section, editable, defaults, sample, disabled, onEdit, onColumn, onYaml, onSearch, onClose}: Props) {
   const [problem,setProblem] = useState('')
   const sources = editable.filter(field => field.parts.at(-1) === 'sourceField' && field.parts.at(-2) !== 'aliases')
   const target = section.target.replace('[]','')
@@ -32,12 +33,18 @@ export default function RuleForm({rule, section, editable, defaults, sample, dis
     return <input {...props} onChange={event => onEdit(field,event.target.value)}/>
   }
   return <aside className="mapping-rule-panel" aria-label="Selected mapping rule">
-    <header className="mapping-details-title"><span>Write to Beacon</span><h2>{target}</h2></header>
+    <header className="mapping-details-title">
+      {onClose && <button aria-label="Close rule details" onClick={onClose}><X/></button>}
+      <span>Write to Beacon</span><h2>{target}</h2>
+    </header>
     {sources.map(field => {
       const part = field.parts.slice(rule.path.split('.').length,-1).join('.')
       return <label className="rule-control" key={field.path}><span>{part ? 'Column for ' + part : 'Read from column'}</span>{control(field)}</label>
     })}
     {rule.condition && <p className="rule-condition"><ListFilter/>Only include {rule.sources[0]} when {rule.condition}.</p>}
+    {[...rule.connections,...rule.inherited].filter(item=>item.kind==='Reviewed term').map(item=>
+      <p className="reviewed-value" key={item.target}><strong>{item.target.split('.').at(-1)}</strong>
+        {rule.inherited.includes(item) && ' · Shared'}<br/>{item.detail}</p>)}
     {target === 'individuals.id' && <p>{rule.sources.length > 1 ? 'Combine these columns in order: ' + rule.sources.join(' + ') + '.' : 'Use this column as the individual ID.'}</p>}
     {lookups.map(item => {
       const shared = rule.inherited.includes(item)

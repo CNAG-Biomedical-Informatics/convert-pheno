@@ -2,6 +2,8 @@ import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState }
 import * as api from './api'
 import { openExternal, revealRun, selectPaths, connection, confirmAction, saveMappingCopy, installOhdsi, downloadOhdsi, cancelOhdsiDownload, resourceDirectory, chooseResourceDirectory, projectFile, finishQuit, type DownloadProgress } from './desktop'
 import DataView, { type Inspection } from './components/DataView'
+import { InspectedObject } from './components/RecordView'
+import PaneDivider, { InspectorPane } from './components/PaneDivider'
 import { fileSize as size } from './downloads'
 import ConversionReport from './components/ConversionReport'
 import RunComparison from './components/RunComparison'
@@ -27,7 +29,7 @@ import { auditDestinations } from './terminology'
 import { isTauri } from '@tauri-apps/api/core'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { listen } from '@tauri-apps/api/event'
-import { FolderOpen, FileText, Save, Square, Database, Search, Settings as SettingsIcon, BookOpen, GitFork, Columns2, ArrowRightLeft, PanelLeftClose, PanelLeftOpen, Trash2, RotateCcw, LoaderCircle, X, Pencil, ClipboardPaste, Eye, GitBranch, TriangleAlert, ListChecks, Files, ChartColumn } from 'lucide-react'
+import { Plus, FolderOpen, FileText, Save, Square, Database, Search, Settings as SettingsIcon, BookOpen, GitFork, Columns2, ArrowRightLeft, PanelLeftClose, PanelLeftOpen, Trash2, RotateCcw, LoaderCircle, X, Pencil, ClipboardPaste, Eye, GitBranch, TriangleAlert, ListChecks, Files, ChartColumn } from 'lucide-react'
 
 type Tab = 'Data flow' | 'Input' | 'Conversion' | 'Mapping' | 'Outputs' | 'Report' | 'Terminology Review' | 'Warnings' | 'Compare'
 const tabIcons = { 'Data flow': GitFork, Input: FileText, Conversion: ArrowRightLeft, Mapping: GitBranch, Outputs: Files, Report: ChartColumn, 'Terminology Review': ListChecks, Warnings: TriangleAlert, Compare: Columns2 }
@@ -45,8 +47,6 @@ export default function App() {
   const [files, setFiles] = useState<Record<string, FileHandle[]>>({})
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({})
   const [navigationWidth, setNavigationWidth] = useState(225)
-  const navigationDrag = useRef<{ pointer: number; x: number; width: number } | null>(null)
-  const resizeNavigation = (width: number) => setNavigationWidth(Math.max(170, Math.min(350, width)))
   const toggleGroup = (name: string) => setCollapsedGroups((current) => ({ ...current, [name]: !current[name] }))
   const [destination, setDestination] = useState<FileHandle>()
   const [outputRoot, setOutputRoot] = useState('')
@@ -225,6 +225,16 @@ export default function App() {
     setMapping(text); setMappingDirty(!restore); setReportExamples(false)
   })
   const outputs = job?.result?.artifacts || []
+  const reportFiles = outputs.filter(file => file.id === 'conversion-report' || file.id.startsWith('term-audit'))
+  const dataFiles = outputs.filter(file => !reportFiles.includes(file))
+    .sort((a,b) => Number(b.id === 'individuals') - Number(a.id === 'individuals'))
+  function outputButton(file: typeof outputs[number]) {
+    return <button aria-pressed={selectedOutput === file.id} key={file.id}
+      onClick={() => job && void run(() => inspectOutput(job.id, file.id))}>
+      <FileText aria-hidden="true" /><strong>{file.filename}</strong>
+      <small><span className={`format-label format-${file.kind}`}>{file.kind.toUpperCase()}</span> {size(file.bytes)}</small>
+    </button>
+  }
   const report = job?.result?.meta.conversionReport
   const audit = job?.result?.meta.terminologyAudit
   useLayoutEffect(() => {
@@ -242,13 +252,12 @@ export default function App() {
   const flowRequest = browsingRun && job ? job : draft
   const tabs: Tab[] = ['Conversion', 'Data flow', 'Input']
   if (route?.input.files.some((file) => file.name === 'mapping')) tabs.push('Mapping')
-  tabs.push('Outputs')
-  if (report?.stages.length) tabs.push('Report')
   if (job?.result?.meta.terminologyAudit) tabs.push('Terminology Review')
+  if (report?.stages.length) tabs.push('Report')
   if (job?.result?.warnings.length) tabs.push('Warnings')
+  tabs.push('Outputs')
   if (job && jobs.length > 1) tabs.push('Compare')
-  const firstPreview = outputs.find((file) => ['json', 'jsonld', 'csv', 'tsv'].includes(file.kind) &&
-    !file.id.startsWith('term-audit') && file !== reportFile)
+  const firstPreview = dataFiles.find(file => ['json', 'jsonld', 'csv', 'tsv'].includes(file.kind))
   useEffect(() => {
     if (!tabs.includes(tab)) setTab(['Mapping', 'Input', 'Conversion'].includes(tab) ? 'Conversion' : 'Outputs')
   }, [tab, tabs.join('|')])
@@ -271,7 +280,7 @@ export default function App() {
     : missing && !(mappingDirty && missing.name==='mapping') ? `Select ${missing.label}${missing.name === 'source' && !hasInput ? ' or load the example' : ''} before running.`
     : route.entities.supported.length && draft.output.entities?.length === 0 ? 'Choose at least one Beacon entity.'
     : versionConflict
-  const mappingBlock = mappingDirty ? 'Choose Check mapping in the Mapping tab before running.' : undefined
+  const mappingBlock = mappingDirty ? 'Choose Validate mapping in the Mapping tab before running.' : undefined
   const runRank = (item: Job) => ['running', 'cancelling'].includes(item.status) ? 0 : item.status === 'queued' ? 1 : 2
   const routeByName = new Map(routes.map(item=>[item.id,item]))
   const visibleJobs = jobs.filter(item => [item.conversion, routeByName.get(item.conversion)?.label, item.id, item.status, ...item.sources]
@@ -360,10 +369,15 @@ export default function App() {
     return {...file,filename:'Edited mapping'}
   }
   async function validateMapping(text: string, headers?: string[]) {
+    const epoch = mappingEpoch.current
     const file = await checkedMapping(text,headers)
-    if (!review?.changes.length) mappingEpoch.current++
-    setFiles((current) => ({...current, mapping:[file]})); setMappingDirty(false)
-    setMissingSources(current => current.filter(item=>item.role!=='mapping'))
+    // A sample may fail or the user may switch inputs while its worker runs.
+    return () => {
+      if (epoch !== mappingEpoch.current) throw new Error('The input or mapping changed. Check the current mapping again.')
+      if (!review?.changes.length) mappingEpoch.current++
+      setFiles((current) => ({...current, mapping:[file]})); setMappingDirty(false)
+      setMissingSources(current => current.filter(item=>item.role!=='mapping'))
+    }
   }
   async function submit(reviewOf?: string) {
     if (!route || submitting) return
@@ -647,6 +661,10 @@ export default function App() {
     </header>
     <div className="desktop-body">
       {settings.explorer && <><aside id="workspace-navigation" className="workspace-tree" aria-label="Workspace explorer" style={{ width: navigationWidth, flexBasis: navigationWidth }}>
+        <button className="new-conversion" disabled={!ready || submitting || projectBusy}
+          onClick={() => void run(() => guardProject(newProject))}>
+          <Plus aria-hidden="true" />New conversion
+        </button>
         <div className="workspace-tree-scroll">
         <Sources route={route} files={files} hasJson={hasJson} collapsed={collapsedGroups} toggle={toggleGroup} dirty={mappingDirty}
           active={section !== 'workspace' ? undefined : tab==='Input' ? (sourcePreview?.file.id || (hasJson?'json':undefined))
@@ -689,31 +707,10 @@ export default function App() {
           <a href="https://cnag-biomedical-informatics.github.io/convert-pheno/" onClick={(event)=>{event.preventDefault();void openExternal(event.currentTarget.href)}}><BookOpen aria-hidden="true" />Documentation</a>
           <a href="https://github.com/CNAG-Biomedical-Informatics/convert-pheno" onClick={(event)=>{event.preventDefault();void openExternal(event.currentTarget.href)}}><GitFork aria-hidden="true" />GitHub</a>
         </nav>
-      </aside><div className="navigation-divider" role="separator" aria-label="Resize left navigation" aria-orientation="vertical" aria-controls="workspace-navigation" aria-valuemin={170} aria-valuemax={350} aria-valuenow={navigationWidth} tabIndex={0}
-        title="Drag to resize; double-click to reset"
-        onPointerDown={(event) => {
-          if (event.button !== 0) return
-          event.preventDefault()
-          event.currentTarget.focus()
-          event.currentTarget.setPointerCapture(event.pointerId)
-          navigationDrag.current = { pointer: event.pointerId, x: event.clientX, width: navigationWidth }
-        }}
-        onPointerMove={(event) => {
-          const drag = navigationDrag.current
-          if (drag && drag.pointer === event.pointerId) resizeNavigation(drag.width + event.clientX - drag.x)
-        }}
-        onPointerUp={(event) => {
-          if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId)
-          navigationDrag.current = null
-        }}
-        onPointerCancel={() => { navigationDrag.current = null }}
-        onLostPointerCapture={() => { navigationDrag.current = null }}
-        onDoubleClick={() => setNavigationWidth(225)}
-        onKeyDown={(event) => {
-          const width = { ArrowLeft: navigationWidth - 10, ArrowRight: navigationWidth + 10, Home: 170, End: 350, Enter: 225 }[event.key]
-          if (width !== undefined) { event.preventDefault(); resizeNavigation(width) }
-        }}
-      /></>}
+      </aside>
+        <PaneDivider label="Resize left navigation" controls="workspace-navigation" side="left"
+          width={navigationWidth} min={170} max={350} initial={225} onResize={setNavigationWidth}/>
+      </>}
       <main className="desktop-content">
         {error && <div className="desktop-alert" role="alert">{error}<button aria-label="Dismiss error" title="Dismiss error" onClick={()=>setError('')}><X aria-hidden="true" /></button></div>}
         {message && <div className="desktop-message" role="status">{message}<button aria-label="Dismiss message" title="Dismiss message" onClick={()=>setMessage('')}><X aria-hidden="true" /></button></div>}
@@ -801,12 +798,19 @@ export default function App() {
                 {job.result?.meta.outputVersion && jobRoute && <span className={'format-label format-' + jobRoute.target.id}>
                   {jobRoute.target.id === 'beacon' ? 'Beacon' : jobRoute.target.label} {job.result.meta.outputVersion}
                 </span>}
-                <span><strong>{outputs.length}</strong> output {outputs.length === 1 ? 'file' : 'files'}</span>
+                {dataFiles.length > 0 && <span><strong>{dataFiles.length}</strong> output {dataFiles.length === 1 ? 'file' : 'files'}</span>}
+                {reportFiles.length > 0 && <span>{reportFiles.length} {reportFiles.length === 1 ? 'report' : 'reports'}</span>}
                 <span>{size(outputs.reduce((total, file) => total + file.bytes, 0))}</span>
                 {job.result?.warnings.length ? <button onClick={() => setTab('Warnings')}>{job.result.warnings.length} {job.result.warnings.length === 1 ? 'warning' : 'warnings'}</button> : <span>No warnings recorded</span>}
               </div>}
               {(job.directory || job.outputDirectory) && <div className="run-output-location"><strong>{job.status === 'completed' ? 'Saved to' : 'Output destination'}</strong><code>{job.directory || job.outputDirectory}</code></div>}
-              <div className="output-workspace"><div className="output-files"><h2>Output files</h2>{outputs.map((file)=><button aria-pressed={selectedOutput===file.id} key={file.id} onClick={()=>void run(()=>inspectOutput(job.id,file.id))}><FileText aria-hidden="true" /><strong>{file.filename}</strong><small><span className={`format-label format-${file.kind}`}>{file.kind.toUpperCase()}</span> {size(file.bytes)}</small></button>)}</div><div className="output-preview">
+              <div className="output-workspace"><div className="output-files">
+                {dataFiles.length > 0 && <><h2>Converted data</h2>{dataFiles.map(outputButton)}</>}
+                {reportFiles.length > 0 && <details key={job.id} open={!dataFiles.length}>
+                  <summary>Reports ({reportFiles.length})</summary>
+                  {reportFiles.map(outputButton)}
+                </details>}
+              </div><div className="output-preview">
                 {selectedOutput&&resultPreview?.job===job.id&&resultPreview.id===selectedOutput ? <>
                   <div className="output-preview-heading"><strong>{outputs.find((file)=>file.id===selectedOutput)?.filename}</strong><button onClick={()=>void run(()=>api.downloadOutput(job.id,selectedOutput,outputs.find((file)=>file.id===selectedOutput)!.filename))}><Save aria-hidden="true" />Save a copy...</button></div>
                   {resultPreview.data ? <DataView key={`${job.id}:${selectedOutput}`} preview={resultPreview.data} onInspect={inspect} source={outputs.find((file)=>file.id===selectedOutput)?.filename} conceptFields={jobRoute?.target.id === 'omop' ? jobRoute.omopConceptFields : []}/>
@@ -849,7 +853,8 @@ export default function App() {
           </div>
         </div>
       </main>
-      {settings.inspector && section === 'workspace' && (tab === 'Input' || tab === 'Outputs') && <aside className="record-inspector" aria-label="Record inspector">
+      <InspectorPane navigation={settings.explorer ? navigationWidth : 0}>
+      {settings.inspector && section === 'workspace' && (tab === 'Input' || tab === 'Outputs') && <>
         <div className="pane-heading">
           <h2>Inspector</h2>
           {inspection && <CopyButton text={inspectionText} label="Copy inspected value" />}
@@ -859,11 +864,14 @@ export default function App() {
           <h3>{inspection.name}</h3>
           {inspection.source && <p className="inspection-source">{inspection.source} · row {inspection.row}</p>}
           {inspection.conceptId === undefined && <InspectorSearch value={inspection.value} onSearch={searchFromWorkspace}/>}
-          <pre>{inspectionText}</pre>
+          {inspection.value && typeof inspection.value === 'object'
+            ? <InspectedObject key={JSON.stringify([inspection.source,inspection.row,inspection.name])} name={inspection.name} value={inspection.value} text={inspectionText}/>
+            : <pre>{inspectionText}</pre>}
           {inspection.conceptId !== undefined && <ConceptDetails id={inspection.conceptId} onSearch={searchFromWorkspace}/>}
         </> : <p>Select a cell to inspect its value.</p>}
         {job && <details><summary>Run provenance</summary><pre>{JSON.stringify({engine:job.engineVersion,sources:job.fingerprints},null,2)}</pre></details>}
-      </aside>}
+      </>}
+      </InspectorPane>
     </div>
     {taskPanel && active.length>0 && <section className="task-panel" aria-label="Tasks"><strong>Tasks</strong>{active.map((item)=><span key={item.id}>{item.conversion}: {item.status}</span>)}<button onClick={()=>setTaskPanel(false)}>Hide</button></section>}
     <footer className="desktop-status"><span><i className={ready?'status-ready':''}/>{ready?'Local engine connected':'Connecting to local engine'}</span><span>{mappingDirty?'Mapping has unused edits':'Source files are read-only'} · {routes.length} routes</span></footer>

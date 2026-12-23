@@ -58,6 +58,10 @@ export type TermSearchResult = { database: string; rows: Term[]; truncated: bool
 export type MappingTestResult = {
   inputRows: number; individuals: Record<string,unknown>[]; truncated: boolean
   audit?: TerminologyAudit; warnings: string[]
+  rowPreviews?: {
+    row: number; individualIndex?: number; truncated: boolean
+    checks: (MappingCheck & {example?: ReportExample})[]; omissions: RecordCount[]
+  }[]
 }
 
 export type Artifact = {

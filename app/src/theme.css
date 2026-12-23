@@ -120,7 +120,7 @@ button.primary { box-shadow: none; font-weight: 600; }
 .workspace-tabs button { display: inline-flex; align-items: center; gap: 7px; padding: 14px 10px 12px; font-size: 12px; font-weight: 500; color: var(--desk-muted); }
 .workspace-tabs button[aria-current] { color: var(--desk-ink); border-bottom-color: var(--desk-action); background: transparent; font-weight: 650; }
 .workspace-view { background: var(--desk-bg); container-type: inline-size; }
-.record-inspector { width: 244px; padding: 22px 16px; font-size: 12px; }
+.record-inspector { padding: 22px 16px; font-size: 12px; }
 .record-inspector pre { border: 1px solid var(--desk-line); border-radius: 8px; }
 .record-inspector p { line-height: 1.8; }
 .copy-control { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 11px; }
@@ -373,6 +373,9 @@ button.primary { box-shadow: none; font-weight: 600; }
 .output-files button { padding: 14px 12px; border-bottom-color: transparent; }
 .output-files button > .lucide { margin-right: 6px; color: var(--desk-muted); }
 .output-files strong { font-size: 11px; }
+.output-files details { border-top: 1px solid var(--desk-line); margin-top: 8px; }
+.output-files summary { padding: 12px; cursor: pointer; color: var(--desk-muted); font-weight: 600; font-size: 12px; }
+.output-files summary:hover { background: var(--desk-accent-bg); color: var(--desk-accent); }
 .output-preview-heading { display: flex; align-items: center; justify-content: space-between; padding: 16px; gap: 12px; border-bottom: 1px solid var(--desk-line); }
 .output-preview-heading strong { font-size: 12px; overflow-wrap: anywhere; }
 .output-preview-heading button { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
@@ -489,10 +492,10 @@ button.mapping-flow { display: grid; grid-template-columns: minmax(150px, 1fr) 3
 .mapping-node code, .mapping-node small { display: block; font-size: 11px; }
 .mapping-node small { color: var(--desk-muted); margin-bottom: 5px; }
 .mapping-source, .mapping-target { border-top-color: var(--desk-line); }
-.mapping-action-read { --mapping-action: var(--label-blue); }
-.mapping-action-search { --mapping-action: var(--label-teal); }
-.mapping-action-query { --mapping-action: var(--label-amber); }
-.mapping-action-fixed { --mapping-action: var(--label-purple); }
+.mapping-action-read { --mapping-action: var(--label-teal); }
+.mapping-action-search,.mapping-action-query { --mapping-action: var(--label-green); }
+.mapping-action-fixed,.mapping-action-reviewed { --mapping-action: var(--label-blue); }
+.mapping-action-combine { --mapping-action: var(--label-purple); }
 .mapping-action-complex { --mapping-action: var(--desk-muted); }
 .mapping-transform { border-color: var(--mapping-action); background: color-mix(in srgb, var(--mapping-action) 9%, var(--desk-panel)); }
 .mapping-action-label { display: inline-flex; align-items: center; gap: 6px; color: var(--mapping-action); font-size: 11px; font-weight: 600; }
@@ -511,26 +514,13 @@ button.mapping-flow { display: grid; grid-template-columns: minmax(150px, 1fr) 3
 .mapping-rule-panel > code { font-size: 11px; overflow-wrap: anywhere; }
 .mapping-rule-panel input { min-width: 0; width: 100%; }
 .mapping-rule-panel .mapping-field input { padding: 10px; border-radius: 6px; background: var(--desk-editor); }
-.mapping-overview-group { margin: 12px 0; border: 1px solid var(--desk-line); border-radius: 8px; background: var(--desk-panel); }
-.mapping-overview-group summary { cursor: pointer; padding: 12px; font-size: 12px; overflow-wrap: anywhere; }
-.mapping-overview-group summary svg { width: 14px; height: 14px; vertical-align: middle; margin-right: 8px; }
-.mapping-overview-group summary > span { margin-left: 12px; font-size: 10px; color: var(--desk-muted); }
-button.mapping-overview-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.3fr); align-items: center; gap: 14px; width: 100%; text-align: left; border: 0; border-top: 1px solid var(--desk-line); border-radius: 0; padding: 12px; background: transparent; }
-.mapping-overview-row > * { min-width: 0; overflow-wrap: anywhere; font-size: 11px; }
-button.mapping-overview-row[aria-pressed='true'] { background: var(--desk-selected); box-shadow: inset 3px 0 var(--desk-accent); }
-button.mapping-overview-row:hover { background: var(--desk-hover); }
-.mapping-overview-target { color: var(--desk-ink); }
 .mapping-graph-tools { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
 .mapping-graph-tools > span { flex: 1; font-size: 11px; color: var(--desk-muted); }
 .mapping-graph-tools button { display: inline-flex; align-items: center; gap: 5px; }
 .mapping-graph-tools svg { width: 14px; height: 14px; }
-.mapping-graph > svg { width: 100%; height: 460px; touch-action: none; cursor: grab; }
-.mapping-graph > svg:active { cursor: grabbing; }
 .mapping-graph text { fill: var(--desk-muted); font-size: 12px; }
 .mapping-graph-node rect { fill: var(--desk-panel); stroke: var(--desk-line); stroke-width: 1.5; }
 .mapping-graph-node[role='button'] { cursor: pointer; }
-.mapping-graph-node.group rect { fill: var(--desk-code); }
-.mapping-graph-node.group[class*='mapping-action-'] rect { fill: color-mix(in srgb, var(--mapping-action) 15%, var(--desk-panel)); }
 .mapping-graph-action-strip { fill: none; stroke: var(--mapping-action); stroke-width: 4; }
 .mapping-graph-node.selected rect, .mapping-graph-node:focus rect { stroke: var(--desk-accent); stroke-width: 3; }
 .mapping-graph-node.rule rect { fill: color-mix(in srgb, var(--mapping-action, var(--desk-line)) 12%, var(--desk-panel)); stroke: var(--mapping-action, var(--desk-line)); }

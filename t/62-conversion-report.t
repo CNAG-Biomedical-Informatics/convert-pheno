@@ -421,7 +421,7 @@ subtest 'counts agree with the files written by both OMOP readers' => sub {
         };
         my $people = $read->('individuals');
         my $samples = $read->('biosamples');
-        is( scalar @$people, 102, "$mode writes all people in the Desktop example" );
+        is( scalar @$people, 102, "$mode writes all people in the 500-exposure fixture" );
         is( scalar @$samples, 2, "$mode writes both biosamples" );
         my $drugs = 0;
         $drugs += scalar @{ $_->{treatments} || [] } for @$people;

@@ -128,7 +128,7 @@ what the source records mean.
 
 ## From Search to a Reviewed Mapping
 
-Start with a small sample. In Desktop, use **Mapping → Test sample**. On the
+Start with a small sample. In Desktop, use **Mapping → Preview conversion**. On the
 CLI, use `--term-audit terminology.tsv`. Review the distinct values, then
 choose what you want to keep for future runs.
 

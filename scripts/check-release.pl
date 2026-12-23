@@ -16,7 +16,8 @@ $version =~ s/\s+\z//;
 die "Expected a stable VERSION such as 0.35\n" unless $version =~ /^\d+\.\d+$/;
 my $tag = shift;
 die "Release tag must equal VERSION ($version)\n" if defined($tag) && $tag ne $version;
-my $desktop = "$version.0";
+# CPAN and Git keep the two-digit minor (1.00); SemVer requires 1.0.0.
+my $desktop = sprintf '%d.%d.0', split /\./, $version;
 my ($core) = read_file('lib/Convert/Pheno.pm') =~ /our \$VERSION = '([^']+)'/;
 die "Core version does not match VERSION\n" unless defined($core) && $core eq $version;
 for my $file ('app/package.json', 'app/package-lock.json', 'app/src-tauri/tauri.conf.json') {

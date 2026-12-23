@@ -13,19 +13,9 @@ export const OmopFormatImage = () => (
   />
 );
 
-export const OmopCsvExampleDownloads = () => {
-  const personUrl = useBaseUrl('/examples/omop/PERSON.csv');
-  const conceptUrl = useBaseUrl('/examples/omop/CONCEPT.csv');
-  const drugExposureUrl = useBaseUrl('/examples/omop/DRUG_EXPOSURE.csv');
-
-  return (
-    <span>
-      Download the tested OMOP CSV inputs: <a href={personUrl} download>PERSON</a>,{' '}
-      <a href={conceptUrl} download>CONCEPT</a>, and{' '}
-      <a href={drugExposureUrl} download>DRUG_EXPOSURE</a>.
-    </span>
-  );
-};
+export const OmopCsvExampleDownloads = () => (
+  <a href={useBaseUrl('/examples/omop/omop-export.zip')} download>Download the OMOP example (ZIP)</a>
+);
 
 **Category:** Observational health data model
 
@@ -72,8 +62,13 @@ visits. The extension is emitted only when `VISIT_OCCURRENCE` is supplied.
 
 ## OMOP As Input
 
-<OmopCsvExampleDownloads /> Keep table files together and pass them as one OMOP
-input request.
+<OmopCsvExampleDownloads /> or choose **Load example** in Desktop.
+Both use the same [five tables](https://github.com/CNAG-Biomedical-Informatics/convert-pheno/tree/main/t/fixtures/omop/5.4/in/linked_visits).
+Each of the 165 treatments links to a visit. You can pass the ZIP directly to the CLI:
+
+```bash
+convert-pheno -iomop omop-export.zip -obff individuals.json
+```
 
 Accepted source layouts are:
 
@@ -88,10 +83,7 @@ one file per OMOP table in a package. A practical conversion normally needs
 `CONDITION_OCCURRENCE`, `DRUG_EXPOSURE`, `MEASUREMENT`, `OBSERVATION`, or
 `SPECIMEN`.
 
-```bash
-convert-pheno -iomop omop-export/ -obff individuals.json
-convert-pheno -iomop omop-export.zip -obff individuals.json
-```
+For a directory, use `convert-pheno -iomop omop-export/ -obff individuals.json`.
 
 Convert-Pheno checks `CDM_SOURCE` first. Without a declared version, it looks
 for 5.5 columns such as `OBSERVATION.value_as_date`. If neither is available,

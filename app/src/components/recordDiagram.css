@@ -1,0 +1,141 @@
+.record-diagram {
+  container-type:inline-size;
+  background:var(--desk-panel);
+  color:var(--desk-ink);
+  font-size:12px;
+}
+.record-map-bar, .record-path, .record-map-pages {
+  display:flex;
+  align-items:center;
+  gap:4px;
+}
+.record-map-bar, .record-map-pages { padding:7px 10px; }
+.record-map-bar { border-bottom:1px solid var(--desk-line); }
+.record-map-pages {
+  justify-content:center;
+  border-top:1px solid var(--desk-line);
+  gap:12px;
+  color:var(--desk-muted);
+  font-variant-numeric:tabular-nums;
+}
+.record-diagram :is(.record-map-bar,.record-map-pages) button {
+  display:inline-flex; align-items:center; padding:5px; gap:3px; font-size:12px;
+}
+.record-path { flex:1; flex-wrap:wrap; gap:0; overflow-wrap:anywhere; min-width:0; }
+.record-path strong { padding:4px; max-width:100%; }
+.record-hint { color:var(--desk-muted); font-size:11px; }
+.record-diagram .record-map-bar .record-path button {
+  max-width:100%; border:none; padding:4px; color:var(--desk-accent); text-align:left;
+}
+.record-path .lucide { width:13px; height:13px; }
+dialog.desk-modal.record-expanded { width:min(1220px,94vw); }
+.record-expanded .record-diagram, .record-inspector .record-diagram, .preview-individual .record-diagram {
+  border:1px solid var(--desk-line); border-radius:8px; overflow:hidden;
+}
+.record-expanded .record-diagram { margin-top:12px; }
+.record-canvas {
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  min-height:230px;
+  padding:18px clamp(12px,2.5cqi,30px);
+  background-color:var(--desk-stripe);
+  background-image:radial-gradient(color-mix(in srgb,var(--desk-muted) 19%,transparent) .8px,transparent 1px);
+  background-size:16px 16px;
+}
+.record-hub {
+  position:relative;
+  z-index:1;
+  flex:none;
+  display:grid;
+  justify-items:center;
+  gap:6px;
+  width:clamp(128px,21cqi,194px);
+  border:1px solid var(--desk-action);
+  border-radius:16px;
+  padding:14px 10px;
+  color:var(--desk-action-text);
+  background:var(--desk-action);
+  box-shadow:0 0 0 5px color-mix(in srgb,var(--desk-action) 9%,transparent);
+  text-align:center;
+  overflow-wrap:anywhere;
+}
+.record-hub .lucide { width:21px; height:21px; }
+.record-hub strong { font-size:14px; max-width:100%; min-width:0; }
+.record-hub span { font-size:11px; opacity:.83; }
+.record-wing { --arm:clamp(44px,9cqi,124px); min-width:0; flex:1 1 0; max-width:450px; }
+.record-link {
+  --tone:var(--desk-muted);
+  height:80px;
+  display:flex;
+  align-items:center;
+  padding-left:var(--arm);
+  position:relative;
+}
+.record-link[data-kind=list] { --tone:var(--label-purple); }
+.record-link[data-kind=object] { --tone:var(--desk-accent); }
+.record-link[data-kind=term] { --tone:var(--label-teal); }
+.record-link[data-kind=number], .record-link[data-kind=boolean] { --tone:var(--label-amber); }
+.record-link:is(:hover,:focus-within) { z-index:1; }
+.record-diagram svg.record-wire {
+  position:absolute; top:0; left:0; width:var(--arm); height:100%; overflow:visible; pointer-events:none;
+  fill:none; stroke:var(--tone); stroke-width:1.75; opacity:.62;
+}
+.record-wing.left .record-link { padding-left:0; padding-right:var(--arm); }
+.record-wing.left .record-wire { left:auto; right:0; transform:scaleX(-1); }
+.record-link::after {
+  content:''; position:absolute; left:calc(var(--arm) - 7px); pointer-events:none;
+  border:4px solid transparent; border-left:7px solid var(--tone);
+}
+.record-wing.left .record-link::after { left:auto; right:calc(var(--arm) - 7px); transform:scaleX(-1); }
+.record-link:is(:hover,:focus-within) .record-wire { stroke-width:2.5; opacity:1; }
+.record-link .record-node {
+  display:flex; align-items:center; gap:9px; text-align:left; height:68px; width:100%; min-width:0;
+  padding:6px 9px;
+  background:var(--desk-panel);
+  border:1px solid color-mix(in srgb,var(--tone) 32%,var(--desk-line));
+  border-radius:11px;
+  box-shadow:0 2px 3px #00000007;
+}
+.record-link .record-node:is(:hover,:focus-visible) {
+  background:color-mix(in srgb,var(--tone) 6%,var(--desk-panel));
+  border-color:var(--tone);
+}
+.node-symbol {
+  display:grid; place-items:center; flex:none; width:28px; height:28px;
+  color:var(--tone); background:color-mix(in srgb,var(--tone) 11%,var(--desk-panel)); border-radius:9px;
+}
+.node-label { flex:1; min-width:0; line-height:1.45; }
+.node-label > * { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.node-label > span:first-child { font-size:11px; color:var(--tone); font-weight:600; }
+.node-label strong { font-size:13px; font-weight:600; }
+.node-label em { color:var(--desk-warning); margin-right:5px; font-size:11px; font-style:normal; }
+.node-detail { color:var(--desk-muted); font-weight:400; font-size:11px; }
+.node-next.lucide { width:13px; color:var(--tone); }
+.record-literal {
+  display:grid; justify-items:start; gap:10px; padding:16px; max-width:100%; min-width:0;
+  border:1px solid var(--desk-line); background:var(--desk-panel); border-radius:10px; overflow-wrap:anywhere;
+}
+.record-literal span { color:var(--desk-muted); }
+.record-literal strong { white-space:pre-wrap; font-size:14px; }
+@container (max-width:750px) {
+  .record-canvas:has(.left) .node-symbol { display:none; }
+  .record-canvas:has(.left) .record-wing { --arm:7cqi; }
+}
+@container (max-width:455px) {
+  .record-canvas { display:block; padding:12px 8px; min-height:0; }
+  .record-hub { display:flex; width:auto; padding:9px; border-radius:10px; gap:7px; text-align:left; }
+  .record-hub strong { font-size:12px; }
+  .record-hub span { margin-left:auto; }
+  .record-wing { --arm:23px; margin-left:12px; }
+  .record-link::before {
+    content:''; position:absolute; left:0; top:0; width:var(--arm); height:50%;
+    border-left:1.5px solid var(--desk-line); border-bottom:1.5px solid var(--tone); border-bottom-left-radius:9px;
+  }
+  .record-link:not(:last-child) { box-shadow:inset 1.5px 0 var(--desk-line); }
+  .record-diagram .record-wire { display:none; }
+}
+@container (max-width:260px) {
+  .record-node .node-symbol { display:none; }
+}
+.record-inspector .record-switch button { padding:5px 6px; gap:4px; }

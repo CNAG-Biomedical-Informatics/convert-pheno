@@ -9,6 +9,7 @@ use JSON::XS;
 use Scalar::Util qw(blessed);
 use Storable qw(dclone);
 
+use Convert::Pheno::Audit::Conversion;
 use Convert::Pheno::Context;
 use Convert::Pheno::Mapping::Shared;
 use Convert::Pheno::Model::Bundle;
@@ -45,7 +46,20 @@ sub run_tabular_to_bundle {
         }
     );
 
-    my ( $individual, $record ) = _map_individual( $self, $participant, $mapping );
+    # Only the bounded mapping preview needs per-row evidence. Keep the same
+    # converter across rows for baseline values and cached terminology.
+    my ( $individual, $record );
+    if ( my $rows = $self->{_preview_rows} ) {
+        my %examples;
+        local $self->{_report} = Convert::Pheno::Audit::Conversion->new(
+            $self->{method}, ['individuals'], \%examples );
+        ( $individual, $record ) = _map_individual( $self, $participant, $mapping );
+        push @$rows, { row => $self->{current_row}, written => defined($individual),
+            report => $self->{_report}, examples => \%examples };
+    }
+    else {
+        ( $individual, $record ) = _map_individual( $self, $participant, $mapping );
+    }
     return $bundle unless defined $individual;
 
     $bundle->add_entity( individuals => $individual );

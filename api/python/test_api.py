@@ -39,7 +39,7 @@ class PythonApiTests(unittest.TestCase):
         self.assertEqual(body["meta"]["count"], len(expected))
 
     def test_conversion_returns_serialized_artifacts(self):
-        fixture = Path(__file__).resolve().parents[2] / "t" / "pxf2bff" / "in" / "pxf.json"
+        fixture = Path(__file__).resolve().parents[2] / "t/fixtures/pxf/2.0.0/in/pxf.json"
         payload = json.loads(fixture.read_text(encoding="utf-8"))
         response = self.client.post(
             "/api/conversions/pxf2bff",

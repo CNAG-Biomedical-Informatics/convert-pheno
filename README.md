@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="Changes"><img src="https://img.shields.io/badge/version-0.36-blue" alt="Version 0.36"></a>
+  <a href="Changes"><img src="https://img.shields.io/badge/version-1.00-blue" alt="Version 1.00"></a>
   <a href="https://github.com/cnag-biomedical-informatics/convert-pheno/actions/workflows/build-and-test.yml"><img src="https://github.com/cnag-biomedical-informatics/convert-pheno/actions/workflows/build-and-test.yml/badge.svg" alt="Build and Test"></a>
   <a href="https://coveralls.io/github/CNAG-Biomedical-Informatics/convert-pheno?branch=main"><img src="https://coveralls.io/repos/github/CNAG-Biomedical-Informatics/convert-pheno/badge.svg?branch=main" alt="Coverage Status"></a>
   <a href="https://doi.org/10.1016/j.jbi.2023.104558"><img src="https://img.shields.io/badge/DOI-10.1016%2Fj.jbi.2023.104558-blue" alt="DOI"></a>

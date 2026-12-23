@@ -28,8 +28,8 @@ for my $source (sort keys %sources) {
         }
         if ($source eq 'omop') {
             is_deeply([sort map { $_->{filename} } @{$data->{files}}],
-                [qw(CONCEPT.csv DRUG_EXPOSURE.csv PERSON.csv SPECIMEN.csv)],
-                'Desktop loads the specimen table with the other OMOP tables');
+                [qw(CONCEPT.csv DRUG_EXPOSURE.csv PERSON.csv SPECIMEN.csv VISIT_OCCURRENCE.csv)],
+                'Desktop includes visits and specimens with the OMOP tables');
         }
         if (ref($data) eq 'HASH' && ($data->{transport} || '') eq 'multipart') {
             ok(scalar(grep { $_->{role} eq 'source' } @{$data->{files}}), 'package contains source input');

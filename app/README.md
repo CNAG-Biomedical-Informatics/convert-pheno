@@ -111,9 +111,10 @@ run displays its exact planned destination, then the saved location on completio
 ## Inspecting records
 
 For mapping-based conversions, load an example or select your mapping
-file, then open Mapping. The YAML editor has highlighting, line numbers, search,
-indentation and undo. Check mapping verifies the rules without converting
-data. Save as writes a new file without overwriting the original.
+file, then open Mapping. For CSV and REDCap, start with the source columns.
+Preview conversion checks the draft and converts up to five rows. Validate mapping
+skips the conversion. Open Advanced editor for rule details or YAML.
+Save as writes a new file without overwriting the original.
 
 For your own files, select Create terminology audit before converting to
 produce an Excel report. Bundled examples enable it automatically when

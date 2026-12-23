@@ -1,10 +1,12 @@
 import { useState } from 'react'
-import { Braces, Database, Search } from 'lucide-react'
+import { Braces, Database, Search, ListTree, Network, ArrowRightLeft } from 'lucide-react'
 import type { MappingTestResult, TerminologyAuditRow } from '../types'
 import { ACTIONABLE, actionMetadata, decisionSource } from '../terminology'
 import Modal from './Modal'
 import DataTable from './DataTable'
 import CopyButton from './CopyButton'
+import RecordView from './RecordView'
+import MappingPreview from './MappingPreview'
 
 type Props = {
   result: MappingTestResult; field?: string; onClose:()=>void; suspended?:boolean
@@ -23,7 +25,8 @@ export function sampleSummary(result: MappingTestResult) {
 
 export default function MappingResults({result,field,onClose,onInspect,onColumn,suspended}: Props) {
   const {audit} = result
-  const [view,setView] = useState<'audit'|'output'>(audit?.rows.length?'audit':'output')
+  const [view,setView] = useState<'audit'|'output'|'records'|'rows'|'diagram'>(
+    !field && result.rowPreviews?.length ? 'rows' : audit?.rows.length ? 'audit' : 'records')
   const [selected,setSelected] = useState(field || '')
   const [review,setReview] = useState(false)
   const fields = [...new Set(audit?.rows.flatMap(row=>row.source_field?[row.source_field]:[]))]
@@ -35,7 +38,10 @@ export default function MappingResults({result,field,onClose,onInspect,onColumn,
     {!!result.warnings.length && <details className="sample-warnings"><summary>{result.warnings.length} warnings</summary>
       {result.warnings.map((warning,index)=><p key={index}>{warning}</p>)}</details>}
     <div className="sample-results-tools">
+      {!!result.rowPreviews?.length && <button aria-pressed={view==='rows'} onClick={()=>setView('rows')}><ArrowRightLeft/>By row</button>}
       <button aria-pressed={view==='audit'} onClick={()=>setView('audit')}><Database/>Terminology</button>
+      <button aria-pressed={view==='records'} onClick={()=>setView('records')}><ListTree/>Records</button>
+      <button aria-pressed={view==='diagram'} onClick={()=>setView('diagram')}><Network/>Diagram</button>
       <button aria-pressed={view==='output'} onClick={()=>setView('output')}><Braces/>Beacon JSON</button>
       {view==='audit' && <>
         <select value={selected} aria-label="Filter by input column" onChange={event=>setSelected(event.target.value)}>
@@ -45,8 +51,9 @@ export default function MappingResults({result,field,onClose,onInspect,onColumn,
       </>}
       {view==='output' && <CopyButton text={json} label="Copy sample JSON"/>}
     </div>
-    {view==='output' ? <>
-      {result.truncated && <p className="sample-warnings">Only complete individuals from the first 256 KiB are shown. Run a full conversion to see the rest.</p>}
+    {result.truncated && view!=='audit' && <p className="sample-warnings">Only complete individuals from the first 256 KiB are shown. Run a full conversion to see the rest.</p>}
+    {view==='rows' ? <MappingPreview result={result}/> : view==='records' || view==='diagram' ?
+      <RecordView records={result.individuals} diagram={view==='diagram'}/> : view==='output' ? <>
       <pre>{json}</pre>
     </> : <>
       {audit?.truncated && <p className="sample-warnings">Showing {audit.previewRows} of {audit.totalDecisions} decisions (up to {audit.previewLimitPerAction} per category). Enable the audit on a full run to see all of them.</p>}

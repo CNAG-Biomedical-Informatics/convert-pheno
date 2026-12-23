@@ -446,8 +446,10 @@ sub preview_mapping {
       && $request->{profile} =~ /\A(?:csv|redcap)\z/
       && defined($request->{text}) && !ref($request->{text}) && length($request->{text}) && length($request->{text}) <= 1048576
       && (!exists $request->{options} || ref($request->{options}) eq 'HASH');
-    my %allowed = map { $_ => 1 } qw(profile source dictionary text options);
+    my %allowed = map { $_ => 1 } qw(profile source dictionary text options reportExamples);
     die "Unknown sample field\n" if grep { !$allowed{$_} } keys %$request;
+    die "reportExamples must be a boolean\n"
+      if exists $request->{reportExamples} && !JSON::XS::is_bool($request->{reportExamples});
     my %sample = %$request;
     die "Select a REDCap dictionary before testing this mapping\n"
       if $sample{profile} eq 'redcap' && !$sample{dictionary};

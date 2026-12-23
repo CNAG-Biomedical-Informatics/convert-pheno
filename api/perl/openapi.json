@@ -3,7 +3,7 @@
   "info": {
     "title": "Convert-Pheno Job API",
     "description": "Authenticated local service used by Convert-Pheno Desktop. Upload files or supply JSON, submit a job, poll its status, then preview or download outputs. Requests run asynchronously; a 202 response is not a completed conversion. Native-only endpoints require an additional local token and must not be exposed to remote clients.",
-    "version": "0.36"
+    "version": "1.00"
   },
   "servers": [
     {
@@ -728,6 +728,7 @@
                   "profile": {"type": "string", "enum": ["csv", "redcap"]},
                   "source": {"type": "string", "description": "CSV or TSV input handle"},
                   "dictionary": {"type": "string", "description": "Dictionary handle required for REDCap"},
+                  "reportExamples": {"type": "boolean", "default": false, "description": "Include per-row field examples and omissions in this temporary preview."},
                   "options": {"type": "object", "description": "Options for this source's BFF conversion. The sample always collects terminology decisions."}
                 }
               }
@@ -749,6 +750,15 @@
                       "required": ["inputRows", "individuals", "truncated", "warnings"],
                       "properties": {
                         "inputRows": {"type": "integer", "minimum": 1, "maximum": 5},
+                        "rowPreviews": {"type":"array","maxItems":5,"items":{
+                          "type":"object","properties":{
+                            "row":{"type":"integer","minimum":1},
+                            "individualIndex":{"type":"integer","minimum":0,"description":"Zero-based output index. Absent for skipped rows. The record may be outside the truncated output."},
+                            "checks":{"type":"array","maxItems":200,"items":{"type":"object"}},
+                            "omissions":{"type":"array","maxItems":200,"items":{"type":"object"}},
+                            "truncated":{"type":"boolean"}
+                          }
+                        }},
                         "individuals": {"type": "array", "items": {"type": "object"}},
                         "truncated": {"type": "boolean"},
                         "audit": {"type": "object", "nullable": true},

@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { ArrowDown, ArrowUp, ArrowUpDown, ChevronFirst, ChevronLast, ChevronLeft, ChevronRight, Funnel, X } from 'lucide-react'
 import Checklist from './Checklist'
 import ColumnFilter, { displayValue } from './ColumnFilter'
@@ -10,9 +10,11 @@ type Props<T> = {
   rows: T[]
   columns: Column<T>[]
   renderRow: (row: T) => ReactNode
+  groupBy?: (row: T) => string
   filter?: string
   className?: string
   scrollClass?: string
+  focusColumn?: string
   empty?: string
 }
 
@@ -33,12 +35,19 @@ function comparable(value: unknown) {
 
 // Sort the filtered preview before paging. Never mutate the source array or
 // reassign row identifiers: the inspector and audit refer to the original rows.
-export default function DataTable<T>({label,rows,columns,renderRow,filter='',className,scrollClass,empty}: Props<T>) {
+export default function DataTable<T>({label,rows,columns,renderRow,filter='',className,scrollClass,empty,focusColumn,groupBy}: Props<T>) {
   const [sort,setSort] = useState<Sort>()
   const [filters,setFilters] = useState(new Map<string,Set<string>>())
   const [pageSize,setPageSize] = useState(25)
+  const [collapsed,setCollapsed] = useState<string[]>([])
   const [position,setPosition] = useState({filter, page:0})
   const scroll = useRef<HTMLDivElement>(null)
+  const selectedHeader = useRef<HTMLTableCellElement>(null)
+  useLayoutEffect(() => {
+    const header = selectedHeader.current
+    header?.querySelector('button')?.focus({preventScroll:true})
+    header?.scrollIntoView?.({block:'nearest', inline:'center'})
+  }, [focusColumn])
   const active = columns.flatMap(column=>{
     const key = column.key ?? column.label
     const values = filters.get(key)
@@ -63,6 +72,14 @@ export default function DataTable<T>({label,rows,columns,renderRow,filter='',cla
       if (typeof a !== typeof b) return (typeof a === 'number' ? -1 : 1) * sign
       return collator.compare(String(a),String(b)) * sign
     }).map(entry => entry.row)
+  }
+  // Keep sorts global. In document order repeat the heading for any group
+  // that continues onto another page.
+  const groups = new Map<string,T[]>()
+  for (const row of ordered.slice(start,start+pageSize)) {
+    const key = !sort && groupBy ? groupBy(row) : ''
+    if (!groups.has(key)) groups.set(key,[])
+    groups.get(key)!.push(row)
   }
   function move(next: number) {
     setPosition({filter,page:next})
@@ -97,7 +114,9 @@ export default function DataTable<T>({label,rows,columns,renderRow,filter='',cla
           const sortHint = next ? 'Sort ' + next : 'Restore original order'
           const value = column.value
           const applied = filters.get(key)
-          return <th scope="col" key={key} aria-sort={direction || 'none'} aria-label={column.label}>
+          return <th scope="col" key={key} aria-sort={direction || 'none'} aria-label={column.label}
+            className={key === focusColumn ? 'selected-column' : undefined}
+            ref={key === focusColumn ? selectedHeader : undefined}>
             <div className="table-heading" data-filtered={!!applied}>
             <button type="button" className="table-sort" title={column.help ? column.help + '\n' + sortHint : sortHint}
               onClick={() => {setSort(next ? {key,direction:next} : undefined); move(0)}}>
@@ -112,7 +131,15 @@ export default function DataTable<T>({label,rows,columns,renderRow,filter='',cla
             </div>
           </th>
         })}</tr></thead>
-        <tbody>{ordered.slice(start,start+pageSize).map(renderRow)}</tbody>
+        {[...groups].map(([key,items]) => <tbody key={key}>
+          {key && <tr className="table-section"><td colSpan={columns.length}>
+            <button aria-expanded={!collapsed.includes(key)} onClick={()=>setCollapsed(current=>
+              current.includes(key) ? current.filter(item=>item!==key) : [...current,key])}>
+              <ChevronRight aria-hidden="true"/>{key}
+            </button>
+          </td></tr>}
+          {!collapsed.includes(key) && items.map(renderRow)}
+        </tbody>)}
       </table>
       {!filtered.length && <p className="table-empty">{active.length ? 'No rows match these filters.' : empty}</p>}
     </div>

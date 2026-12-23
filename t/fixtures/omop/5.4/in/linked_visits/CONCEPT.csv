@@ -1,0 +1,24 @@
+concept_id;concept_name;domain_id;vocabulary_id;concept_class_id;standard_concept;concept_code;valid_start_date;valid_end_date;invalid_reason
+8507;MALE;Gender;Gender;Gender;S;M;1970-01-01;2099-12-31;
+8515;Asian;Race;Race;Race;S;2;1970-01-01;2099-12-31;
+8516;"Black or African American";Race;Race;Race;S;3;1970-01-01;2099-12-31;
+8527;White;Race;Race;Race;S;5;1970-01-01;2099-12-31;
+8532;FEMALE;Gender;Gender;Gender;S;F;1970-01-01;2099-12-31;
+8587;milliliter;Unit;UCUM;Unit;S;mL;1970-01-01;2099-12-31;
+9191;Positive;"Meas Value";SNOMED;"Qualifier Value";S;10828004;2002-01-31;2099-12-31;
+9201;"Inpatient Visit";Visit;Visit;Visit;S;IP;1970-01-01;2099-12-31;
+581452;"Dispensed in Outpatient office";"Type Concept";"Drug Type";"Drug Type";;OMOP4822253;1970-01-01;2099-12-31;
+1115171;"Naproxen sodium 220 MG Oral Tablet";Drug;RxNorm;"Clinical Drug";S;849574;2009-05-31;2099-12-31;
+1127078;"Acetaminophen 160 MG Oral Tablet";Drug;RxNorm;"Clinical Drug";S;282464;1970-01-01;2099-12-31;
+1127433;"Acetaminophen 325 MG Oral Tablet";Drug;RxNorm;"Clinical Drug";S;313782;1970-01-01;2099-12-31;
+4001225;"Blood specimen";Specimen;SNOMED;Specimen;S;119297000;2002-01-31;2099-12-31;
+4009105;"Liver structure";"Spec Anatomic Site";SNOMED;"Body Structure";S;10200004;2002-01-31;2099-12-31;
+19059056;"Aspirin 81 MG Oral Tablet";Drug;RxNorm;"Clinical Drug";S;243670;1970-01-01;2099-12-31;
+19078461;"Ibuprofen 200 MG Oral Tablet";Drug;RxNorm;"Clinical Drug";S;310965;1970-01-01;2099-12-31;
+38000177;"Prescription written";"Type Concept";"Drug Type";"Drug Type";;OMOP4822241;1970-01-01;2099-12-31;
+38003563;"Hispanic or Latino";Ethnicity;Ethnicity;Ethnicity;S;Hispanic;1970-01-01;2099-12-31;
+40162522;"Acetaminophen 325 MG / Hydrocodone Bitartrate 7.5 MG Oral Tablet";Drug;RxNorm;"Clinical Drug";S;857005;2009-08-02;2099-12-31;
+40165015;"Meperidine Hydrochloride 50 MG Oral Tablet";Drug;RxNorm;"Clinical Drug";S;861467;2009-09-06;2099-12-31;
+40213160;"poliovirus vaccine, inactivated";Drug;CVX;CVX;S;10;2008-12-01;2099-12-31;
+40231925;"Acetaminophen 325 MG / Oxycodone Hydrochloride 5 MG Oral Tablet";Drug;RxNorm;"Clinical Drug";S;1049221;2011-01-02;2099-12-31;
+44818517;"Visit derived from encounter on claim";"Type Concept";"Visit Type";"Visit Type";;OMOP4822465;1970-01-01;2099-12-31;

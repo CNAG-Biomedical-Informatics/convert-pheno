@@ -31,7 +31,7 @@ it('describes fixed queries differently from fixed output values', () => {
   ]})).toBe('Search using diagnosis (with aliases)')
 })
 
-it('uses shared action colors for single actions and separate icons for mixed rules', () => {
+it('splits a mixed rule into separate relationships with their own colors and targets', () => {
   render(<MappingGraph groups={[{path:'m',target:'individuals.measurements[]',rules:[
     {path:'single',sources:['weight'],connections:[{source:'Body Weight',target:'assayCode',kind:'Fixed search text'}]},
     {path:'mixed',sources:['weight'],connections:[{source:'Body Weight',target:'assayCode',kind:'Fixed search text'},{source:'12',target:'value',kind:'Fixed value'}]},
@@ -41,8 +41,12 @@ it('uses shared action colors for single actions and separate icons for mixed ru
   expect(group.querySelector('.mapping-graph-action-strip.mapping-action-fixed')).toBeInTheDocument()
   fireEvent.click(group)
   expect(screen.getByRole('button', {name:'Always search "Body Weight"; Rule 1'})).toHaveClass('mapping-action-query')
-  const mixed = screen.getByRole('button', {name:'Always search "Body Weight"; Rule 2 · 2 destinations'})
-  expect(mixed).not.toHaveClass('mapping-action-query')
-  expect(mixed.querySelector('.mapping-action-label.mapping-action-query')).toHaveAttribute('aria-label', 'Use this search text')
-  expect(mixed.querySelector('.mapping-action-label.mapping-action-fixed')).toHaveAttribute('aria-label', 'Use a fixed value')
+  const search = screen.getByRole('button', {name:'Always search "Body Weight"; Rule 2'})
+  const fixed = screen.getByRole('button', {name:'Always write 12; Rule 2'})
+  expect(search).toHaveClass('mapping-action-query')
+  expect(fixed).toHaveClass('mapping-action-fixed')
+  fireEvent.focus(fixed)
+  expect(document.querySelectorAll('.mapping-graph-edges .selected')).toHaveLength(2)
+  expect(document.querySelector('.mapping-graph-node.target.selected')).toHaveTextContent('value')
+  expect(document.querySelector('.mapping-graph-node.target.selected')).not.toHaveTextContent('assayCode')
 })

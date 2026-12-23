@@ -100,12 +100,15 @@ function ConnectField({onConnect,disabled}: {onConnect:(property:string,ontology
       <option value="diseases">diseases · diseaseCode</option>
       <option value="phenotypicFeatures">phenotypicFeatures · featureType</option>
     </select></label>
+    <details className="lookup-settings">
+    <summary>Terminology settings · {ontology.toUpperCase()} by {column === 'id' ? 'exact ID' : 'label'}</summary>
     <label>Database<select disabled={disabled} value={ontology} onChange={event=>setOntology(event.target.value)}>
       {['ncit','hpo','icd10','cdisc'].map(id=><option key={id} value={id}>{id.toUpperCase()}</option>)}
     </select></label>
     <label>Match by<select disabled={disabled} value={column} onChange={event=>setColumn(event.target.value as QueryColumn)}>
       <option value="label">Label</option><option value="id">Exact ID</option>
     </select></label>
+    </details>
     <button className="primary" disabled={disabled || !property} onClick={()=>onConnect(property,ontology,column)}><GitBranch/>Connect</button>
   </div>
 }
@@ -117,6 +120,7 @@ function LinkDetails({track, sample, value, disabled, onYaml, onDetails, onSelec
   const [editing,setEditing] = useState(false)
   const link = track.links[index] || track.links[0]
   const profile = profileField(sample.rows,track.name)
+  const example = decisions[0]
   const select = (name:string) => {
     if (name && name !== track.name) change(()=>changeColumn(value,link,name),name)
     setEditing(false)
@@ -128,18 +132,27 @@ function LinkDetails({track, sample, value, disabled, onYaml, onDetails, onSelec
         <small>{sample.rows.length} preview rows · {profile.distinct} distinct · {profile.missing} empty</small>
         <div className="sample-clips">{profile.values.slice(0,12).map(({value,count})=>
           <span key={value} title={value}>{value.slice(0,60)}{value.length>60 && '...'} <b>{count}</b></span>)}</div>
-        {!!decisions.length && <button onClick={()=>onResults(track.name)}><Database/>View sample results for {track.name}</button>}
+        {example && <>
+          <div className="mapped-example" aria-label="Sample conversion">
+            <span>{example.source_value ?? example.source_label ?? 'No value'}</span>
+            <ArrowRight aria-hidden="true"/>
+            <span>{example.converted_term_label || 'No label'} <code>{example.converted_term_id}</code></span>
+          </div>
+          <button onClick={()=>onResults(track.name)}><Database/>View sample results for {track.name}</button>
+        </>}
       </> : <p className="missing-field">This column is not in the file. Check its name or choose another column.</p>}
     </section>
     <section>
       {track.links.length > 1 ? <label className="destination-picker">Used by<select value={index} onChange={event=>{setIndex(Number(event.target.value));setEditing(false)}}>
         {track.links.map((item,i)=><option key={i} value={i}>{i+1}. {destination(item)}</option>)}
-      </select></label> : <h3><GitBranch/>{link ? link.target : 'No mapping for this column'}</h3>}
+      </select></label> : <h3><GitBranch/>{link ? destination(link) : 'No mapping for this column'}</h3>}
       {link && <>
         {link.kind === 'identifier' && <p>{link.also.length ? 'Combined with '+link.also.join(', ')+' to form the individual ID.' : 'Used as the individual ID.'}</p>}
         {link.kind === 'record' && <p>Used in the record settings, not as a separate Beacon field.</p>}
         {link.condition && <p>Only when {link.condition}.</p>}
         {link.optional && <p>Optional column.</p>}
+        {(link.assignments.length > 0 || link.lookups.length > 0) && <details className="lookup-settings" key={index}>
+        <summary>Terminology settings · {via(link)}</summary>
         {link.assignments.map(item=><div key={JSON.stringify(item.path)} className="mapping-lookup">
           <Check/><span>{item.target.split('.').at(-1)}: {item.kind === 'term'
             ? 'use the same term for every matching row'
@@ -148,6 +161,7 @@ function LinkDetails({track, sample, value, disabled, onYaml, onDetails, onSelec
         {link.lookups.map(query=><div key={JSON.stringify(query.path)} className="mapping-lookup">
           <Database/><span>{query.target.split('.').at(-1)}: {query.reviewed.length > 0 && 'for unlisted values, '}search {query.ontology ? query.ontology+'.db' : 'the local database'}{query.column==='id' && ' by exact ID'} for {query.literal ? '“'+query.literal+'”' : query.from === 'field' ? 'the column name' : query.from === 'fieldNote' ? 'the field note' : query.column==='id' ? 'each code' : 'each source label'}{Object.keys(query.aliases).length>0 && ' or its alias'}{query.shared && ' · shared rule'}</span>
         </div>)}
+        </details>}
         {!editing && track.present ? <button className="change-source" disabled={disabled} onClick={()=>setEditing(true)}><ArrowRightLeft/>Change source</button>
         : <label className="change-column">Read from<select disabled={disabled} value={track.name} onChange={event=>select(event.target.value)}>
           {!track.present && <option value={track.name}>Choose a column</option>}

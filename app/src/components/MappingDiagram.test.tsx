@@ -6,6 +6,47 @@ import { parse } from 'yaml'
 import MappingDiagram, { mappingDiagram } from './MappingDiagram'
 
 const text = readFileSync('../t/fixtures/redcap/in/redcap_mapping.yaml', 'utf8')
+it('shows biosample rules and respects nested unit defaults and local overrides',()=>{
+  const sections = mappingDiagram(text)
+  const samples = sections.find(section=>section.path==='beacon.biosamples')!
+  expect(samples.rules.map(rule=>rule.sources[0])).toEqual(parse(text).beacon.biosamples.rules.map((rule:{sourceField:string})=>rule.sourceField))
+  expect(samples.rules[0].inherited.map(item=>item.target)).toContain('biosamples[].collectionDate')
+  expect(samples.rules[0].inherited.map(item=>item.target)).not.toContain('biosamples[].sampleOriginType')
+  const [oral,rectal] = sections.find(section=>section.target==='individuals.treatments[]')!.rules
+  expect(oral.inherited).toContainEqual(expect.objectContaining({target:'individuals.treatments[].doseIntervals.quantity.unit', source:'Milligram'}))
+  expect(rectal.inherited.map(item=>item.target)).not.toContain('individuals.treatments[].routeOfAdministration')
+  expect(rectal.connections.find(item=>item.target.endsWith('.routeOfAdministration'))?.detail).toContain('NCIT:C38295')
+})
+
+it('edits an input in the grouped table and keeps shared rules and comments intact',()=>{
+  const value = `mappingVersion: 2
+beacon:
+  individuals:
+    diseases:
+      defaults:
+        diseaseCode: {query: {from: value}}
+      rules:
+        - sourceField: diagnosis # keep
+          when: {nonEmpty: true}
+          ageOfOnset: {sourceField: age}
+`
+  const changed=vi.fn()
+  render(<MappingDiagram value={value} disabled={false} onChange={changed} onYaml={vi.fn()} onField={vi.fn()}
+    sample={{fields:['age','diagnosis','years'],rows:[],limited:false}}/>)
+  expect(screen.getByLabelText('All mappings diagram')).toBeVisible()
+  fireEvent.click(screen.getByRole('button',{name:'Table'}))
+  const group = screen.getByRole('button',{name:'Diseases'})
+  expect(screen.getByText('Shared')).toBeVisible()
+  fireEvent.click(group)
+  expect(screen.queryByText('Shared')).toBeNull()
+  fireEvent.click(group)
+  fireEvent.click(screen.getByRole('button',{name:'Edit mapping: age to individuals.diseases[].ageOfOnset'}))
+  fireEvent.change(screen.getByLabelText('Change rule input'),{target:{value:'years'}})
+  expect(changed).toHaveBeenCalledWith(value.replace('sourceField: age','sourceField: "years"'))
+  fireEvent.click(screen.getByRole('button',{name:'Close rule details'}))
+  expect(screen.queryByLabelText('Selected mapping rule')).toBeNull()
+})
+
 it('distinguishes record fields, absent and unreferenced columns and shows sampled values', () => {
   const value = `mappingVersion: 2
 records:

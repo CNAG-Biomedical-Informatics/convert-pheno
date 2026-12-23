@@ -37,4 +37,18 @@ it('links the profile to the requested source field, not a row number', () => {
   expect(screen.getByLabelText('Values of sex')).toHaveTextContent('F2M1')
   fireEvent.click(screen.getByRole('button',{name:'View mapping for sex'}))
   expect(onMapping).toHaveBeenCalledWith('sex')
+  fireEvent.click(screen.getByRole('button',{name:'View sex in table'}))
+  expect(screen.getByRole('columnheader',{name:'sex'})).toHaveClass('selected-column')
+})
+
+it('opens the right column page and focuses the nested field from Frequent values', () => {
+  const row = {...Object.fromEntries(Array.from({length:42}, (_,i) => ['field'+i, i])), diseases:[{id:'D1'}]}
+  render(<DataView preview={{kind:'json',text:JSON.stringify([row]),truncated:false}} onInspect={vi.fn()} />)
+  fireEvent.change(screen.getByLabelText('Filter preview rows'), {target:{value:'no match'}})
+  fireEvent.click(screen.getByRole('button',{name:'Column summary'}))
+  fireEvent.change(screen.getByLabelText('Find a column'), {target:{value:'diseases'}})
+  fireEvent.click(screen.getByRole('button',{name:'View diseases in table'}))
+  const header = screen.getByRole('columnheader',{name:'diseases'})
+  expect(header.querySelector('button')).toHaveFocus()
+  expect(screen.getByText('View details (1)').closest('td')).toHaveClass('selected-column')
 })
