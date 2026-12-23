@@ -316,7 +316,7 @@ describe('native desktop workspace', () => {
     vi.mocked(api.getConversions).mockResolvedValue([route,
       {...pxf,id:'openehr2bff',label:'openEHR to Beacon',source:route.source},
       {...pxf,id:'bff2omop',label:'Beacon to OMOP',source:{...pxf.target,inputShape:'Individuals'},target:route.target}])
-    vi.mocked(api.submitJob).mockResolvedValue({...completed,conversion:route.id,result:{
+    const reportJob: Job = {...completed,conversion:route.id,result:{
       artifacts:[
         {id:'conversion-report',filename:'conversion-report.json',kind:'json',mediaType:'application/json',bytes:400},
         {id:'PERSON',filename:'PERSON.csv',kind:'csv',mediaType:'text/csv',bytes:120},
@@ -343,7 +343,12 @@ describe('native desktop workspace', () => {
             status:'unresolved',reason:'no_standard_concept',count:3},
         ]},
       ]}},
-    }})
+    }}
+    // A real history refresh still lists the submitted job while the report is open.
+    vi.mocked(api.submitJob).mockImplementationOnce(async () => {
+      vi.mocked(api.listJobs).mockResolvedValue([reportJob])
+      return reportJob
+    })
     vi.mocked(api.getReportExamples).mockResolvedValue({openehr2bff:{0:{input:'Original test',output:'openEHR:test'}}})
     await start()
     await loadExample()

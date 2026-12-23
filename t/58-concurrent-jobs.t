@@ -112,7 +112,11 @@ subtest 'live limits, cancellation, failure and shutdown' => sub {
     $jobs->cancel($runs[5]{id});
     is($jobs->status($runs[5]{id})->{status}, 'cancelled', 'queued cancellation is independent');
     my @pids = map {$_->{pid}} values %{$jobs->{active}};
-    $jobs->shutdown;
+    {
+        local $? = 7 << 8;
+        $jobs->shutdown;
+        is($?, 7 << 8, 'reaping workers during shutdown preserves the caller exit status');
+    }
     is($jobs->status($runs[6]{id})->{status}, 'cancelled', 'shutdown cancels queued work');
     ok(!-f path($root, $runs[6]{id}, 'worker-ready'), 'shutdown does not launch queued work');
     is(scalar keys %{$jobs->{active}}, 0, 'shutdown clears all workers');

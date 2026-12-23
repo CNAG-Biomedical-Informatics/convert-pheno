@@ -492,10 +492,15 @@ sub _next {
 }
 
 sub poll {
-    my ($self)=@_;
+    my ($self, %options)=@_;
+    # waitpid updates $?, which is also the caller's exit status in an END block.
+    local $?;
+    my $flags = $options{wait} ? 0 : WNOHANG;
     for my $id (keys %{$self->{active}}) {
         my $active = $self->{active}{$id};
-        if (waitpid($active->{pid}, WNOHANG) == 0) {
+        my $pid;
+        do { $pid = waitpid($active->{pid}, $flags) } while $pid == -1 && $!{EINTR};
+        if ($pid == 0) {
             if ($active->{preview} && time() > $active->{deadline}) {
                 kill 'KILL', $active->{pid};
                 $active->{timed_out} = 1;
@@ -571,13 +576,11 @@ sub shutdown {
     $self->{stopped} = 1;
     $self->cancel_pending;
     for my $id (keys %{$self->{active}}) {
-        if ($self->{active}{$id}{preview}) { kill 'KILL', $self->{active}{$id}{pid} }
+        my $active = $self->{active}{$id} or next; # cancel() can reap other workers
+        if ($active->{preview}) { kill 'KILL', $active->{pid} }
         else { $self->cancel($id) }
     }
-    for my $active (values %{$self->{active}}) {
-        waitpid($active->{pid},0);
-    }
-    $self->poll;
+    $self->poll(wait => 1);
     close(delete $self->{storage_lock}) if $self->{storage_lock};
 }
 
