@@ -92,6 +92,16 @@ subtest 'project paths through a symbolic-link directory' => sub {
         is_deeply($restored->{missing}, [], "all files reopen through $directory");
         is($restored->{jsonInput}, '{"id":"synthetic"}', 'owned text reopens');
     }
+    my $original = $destination->child('table.csv');
+    $original->spew_utf8("id\n1\n");
+    my $selection = $service->register_file($link->child('output', 'table.csv')->stringify);
+    my $other = $base->child('other'); $other->child('output')->mkpath;
+    $other->child('output', 'table.csv')->spew_utf8("id\n2\n");
+    unlink $link or die $!;
+    symlink "$other", "$link" or die $!;
+    is(path($service->resolve_grant($selection->{id}))->slurp_utf8, "id\n1\n",
+        'redirecting the original alias does not change the selected file');
+    unlink $link or die $!;
     $service->shutdown;
 };
 

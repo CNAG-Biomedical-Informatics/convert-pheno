@@ -72,23 +72,28 @@ sub _same_path {
     my ($left, $right) = @_;
     return defined($left) && defined($right) && _path_key($left) eq _path_key($right);
 }
+sub _physical_path {
+    my ($file) = @_;
+    my $resolved = abs_path("$file") or return;
+    return $resolved unless $^O eq 'MSWin32';
+
+    # Windows abs_path can leave links in parent directories. Pin the physical
+    # location at selection time, then compare against that saved path on use.
+    my ($volume, $dirs) = File::Spec->splitpath($resolved, 1);
+    my $physical = path($volume . '/');
+    for my $part (File::Spec->splitdir($dirs)) {
+        next unless length $part;
+        $physical = $physical->child($part);
+        next unless -l $physical;
+        $physical = eval { $physical->realpath } or return;
+    }
+    return "$physical";
+}
 sub _same_selection {
     my ($file, $directory) = @_;
     return 0 unless ($directory ? -d $file : -f $file) && !-l $file;
-    my $resolved = abs_path("$file");
-    return 0 unless _same_path($resolved, $file);
-    if ($^O eq 'MSWin32') {
-        # Windows abs_path can leave a redirected parent in the path.
-        # Check each component below the drive or UNC share as well.
-        my ($volume, $dirs) = File::Spec->splitpath($resolved);
-        my $parent = path($volume . '/');
-        for my $part (File::Spec->splitdir($dirs)) {
-            next unless length $part;
-            $parent = $parent->child($part);
-            return 0 if -l $parent;
-        }
-    }
-    return 1;
+    my $resolved = _physical_path($file);
+    return _same_path($resolved, $file);
 }
 sub _worker_lock {
     my ($dir) = @_;
@@ -141,7 +146,7 @@ sub new {
     my ($class, %args) = @_;
     die "Job storage and worker executable are required\n" unless $args{root} && $args{worker};
     make_path($args{root}, { mode => 0700 });
-    my $root = abs_path("$args{root}") or die "Cannot resolve job storage\n";
+    my $root = _physical_path($args{root}) or die "Cannot resolve job storage\n";
     my $self = bless { %args, root => $root, queue => [], grants => {}, active => {} }, $class;
     # Recovery may rewrite run state, so only one supervisor may own this store.
     # Keep the handle open for its lifetime; do not unlink the lock file.
@@ -199,7 +204,7 @@ sub update_settings {
 sub register_file {
     my ($self, $file) = @_;
     die "Select an existing file or directory\n" if !defined($file) || ref($file) || !length($file) || -l $file;
-    my $resolved = abs_path($file);
+    my $resolved = _physical_path($file);
     die "Selected location is unavailable\n" unless $resolved && (-f $resolved || -d $resolved);
     my $id = _id();
     my $directory = -d $resolved ? JSON::XS::true : JSON::XS::false;
