@@ -7,7 +7,8 @@ use Convert::Pheno::HTTP::Jobs;
 use Convert::Pheno::HTTP::Projects;
 
 my $tmp = Path::Tiny->tempdir;
-my $root = $tmp->child('service');
+# Direct worker calls must use the supervisor's resolved path (e.g. /private/var on macOS).
+my $root = $tmp->realpath->child('service');
 my $jobs = Convert::Pheno::HTTP::Jobs->new(root => "$root", worker => 'api/perl/worker.pl');
 my $input = $tmp->child('observations.csv');
 $input->spew_utf8("id,value\nA,0\n");

@@ -9,9 +9,9 @@ use Fcntl qw(LOCK_EX LOCK_NB);
 use Convert::Pheno::HTTP::Jobs;
 
 sub interrupted_export {
-    my ($default, $root) = @_;
+    my ($default, $root, $external) = @_;
     $root //= path(abs_path(tempdir(CLEANUP=>1)));
-    my $external = path(abs_path(tempdir(CLEANUP=>1)));
+    $external //= path(abs_path(tempdir(CLEANUP=>1)));
     my $id = 'a' x 40;
     my $dir = $root->child($id); $dir->mkpath;
     my $staging = $default ? $dir->child('staging') : $external->child(".convert-pheno-$id"); $staging->mkpath;
@@ -115,6 +115,20 @@ subtest 'links cannot provide proof of export ownership' => sub {
     eval { Convert::Pheno::HTTP::Jobs->new(root => "$root", worker => 'api/perl/worker.pl') };
     like($@, qr/Export folder changed/, 'a dangling link is not an empty destination');
     ok(-f $staging->child('individuals.json') && -l $final, 'no automatic cleanup after a link substitution');
+};
+
+subtest 'a redirected export parent blocks recovery even with a matching marker' => sub {
+    my $root = path(abs_path(tempdir(CLEANUP=>1)));
+    my $parent = $root->child('export');
+    my $moved = $root->child('moved');
+    my (undef, $dir, $staging) = interrupted_export(0, $root, $parent);
+    rename $parent, $moved or die $!;
+    plan skip_all => 'directory symlinks unavailable' unless eval { symlink "$moved", "$parent" };
+    eval { Convert::Pheno::HTTP::Jobs->new(root => "$root", worker => 'api/perl/worker.pl') };
+    like($@, qr/Export folder changed/, 'a matching ownership marker cannot authorize a different location');
+    unlink $parent or die $!;
+    ok(-f $moved->child($staging->basename, 'individuals.json') && -f $dir->child('publication.json'),
+        'staging files and recovery record are retained');
 };
 
 subtest 'the supervisor can recover the last publication step before a restart' => sub {

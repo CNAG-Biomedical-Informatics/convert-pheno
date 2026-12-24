@@ -74,7 +74,21 @@ sub _same_path {
 }
 sub _same_selection {
     my ($file, $directory) = @_;
-    return ($directory ? -d $file : -f $file) && !-l $file && _same_path(abs_path("$file"), $file);
+    return 0 unless ($directory ? -d $file : -f $file) && !-l $file;
+    my $resolved = abs_path("$file");
+    return 0 unless _same_path($resolved, $file);
+    if ($^O eq 'MSWin32') {
+        # Windows abs_path can leave a redirected parent in the path.
+        # Check each component below the drive or UNC share as well.
+        my ($volume, $dirs) = File::Spec->splitpath($resolved);
+        my $parent = path($volume . '/');
+        for my $part (File::Spec->splitdir($dirs)) {
+            next unless length $part;
+            $parent = $parent->child($part);
+            return 0 if -l $parent;
+        }
+    }
+    return 1;
 }
 sub _worker_lock {
     my ($dir) = @_;
@@ -102,12 +116,12 @@ sub _recover_publication {
     for my $folder ($final, "$staging") {
         next unless -e $folder || -l $folder;
         my $marker = path($folder, '.convert-pheno-owner');
-        next if _same_path($folder, $final) && !-e $marker && !-l $marker && !-l $folder
-          && _same_path(abs_path($folder), $folder) && $status->{status} eq 'completed'
+        die "Export folder changed; automatic recovery was not performed\n"
+          unless _same_selection($folder, 1);
+        next if _same_path($folder, $final) && !-e $marker && !-l $marker && $status->{status} eq 'completed'
           && _same_path($status->{directory}, $final);
         die "Export folder changed; automatic recovery was not performed\n"
-          if -l $folder || !_same_path(abs_path($folder), $folder) || !-f $marker || -l $marker
-          || $marker->slurp_raw ne $publication->{owner};
+          if !-f $marker || -l $marker || $marker->slurp_raw ne $publication->{owner};
     }
     if (-d $final) {
         $status = $publication->{completed};
