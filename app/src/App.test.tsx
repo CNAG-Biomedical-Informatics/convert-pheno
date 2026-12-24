@@ -12,6 +12,9 @@ import { writeText } from '@tauri-apps/plugin-clipboard-manager'
 import {starterMapping} from './mappingEdits'
 import {parse} from 'yaml'
 
+// Multi-view workflows can exceed Vitest's 5s default on hosted Intel Macs.
+const workflowTest = { timeout: 15_000 }
+
 const native = vi.hoisted(() => ({ theme: vi.fn(), title: vi.fn(), listener: undefined as undefined | ((event: { payload: string }) => void) }))
 vi.mock('@tauri-apps/api/core', () => ({ isTauri: () => true }))
 vi.mock('@tauri-apps/plugin-clipboard-manager', () => ({ writeText: vi.fn() }))
@@ -386,7 +389,7 @@ describe('native desktop workspace', () => {
     fireEvent.click(screen.getByRole('button', {name: 'Run conversion'}))
     await waitFor(() => expect(api.submitJob).toHaveBeenCalledWith(expect.objectContaining({options: {source_info: false}})))
   })
-  it('opens the two-stage report without replacing the clinical preview', async () => {
+  it('opens the two-stage report without replacing the clinical preview', workflowTest, async () => {
     const route: Conversion = {
       ...pxf, id:'openehr2omop', label:'openEHR to OMOP',
       source:{...pxf.source,id:'openehr',label:'openEHR'}, target:{id:'omop',label:'OMOP',kind:'csv'},
@@ -602,7 +605,7 @@ describe('native desktop workspace', () => {
     vi.mocked(api.getConversions).mockResolvedValue([{ ...pxf, maturity: 'experimental' }])
     await start(); expect(screen.getByText('Conversion: experimental')).toBeInTheDocument()
   })
-  it('reviews a value, undoes it, checks the real draft and compares the new job with the original',async()=>{
+  it('reviews a value, undoes it, checks the real draft and compares the new job with the original', workflowTest, async () => {
     await reviewExample()
     await assignTerm()
     expect(api.submitJob).toHaveBeenCalledTimes(1)
@@ -628,7 +631,7 @@ describe('native desktop workspace', () => {
     expect(screen.getByRole('row',{name:/Decisions to review/})).toHaveTextContent('-1')
     expect(screen.getByText('Female · NCIT:C16576')).toBeVisible()
   })
-  it('restores the original file when undoing the last correction after Validate mapping',async()=>{
+  it('restores the original file when undoing the last correction after Validate mapping', workflowTest, async () => {
     await reviewExample()
     await assignTerm()
     fireEvent.click(screen.getByRole('button',{name:'Sex'}))
