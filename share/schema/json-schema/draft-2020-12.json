@@ -1,0 +1,435 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://json-schema.org/draft/2020-12/schema",
+  "$vocabulary": {
+    "https://json-schema.org/draft/2020-12/vocab/core": true,
+    "https://json-schema.org/draft/2020-12/vocab/applicator": true,
+    "https://json-schema.org/draft/2020-12/vocab/unevaluated": true,
+    "https://json-schema.org/draft/2020-12/vocab/validation": true,
+    "https://json-schema.org/draft/2020-12/vocab/meta-data": true,
+    "https://json-schema.org/draft/2020-12/vocab/format-annotation": true,
+    "https://json-schema.org/draft/2020-12/vocab/content": true
+  },
+  "$dynamicAnchor": "meta",
+  "title": "Core and Validation specifications meta-schema",
+  "allOf": [
+    {
+      "$ref": "#/$defs/core"
+    },
+    {
+      "$ref": "#/$defs/applicator"
+    },
+    {
+      "$ref": "#/$defs/unevaluated"
+    },
+    {
+      "$ref": "#/$defs/validation"
+    },
+    {
+      "$ref": "#/$defs/meta-data"
+    },
+    {
+      "$ref": "#/$defs/format-annotation"
+    },
+    {
+      "$ref": "#/$defs/content"
+    }
+  ],
+  "type": [
+    "object",
+    "boolean"
+  ],
+  "$comment": "This meta-schema also defines keywords that have appeared in previous drafts in order to prevent incompatible extensions as they remain in common use.",
+  "properties": {
+    "definitions": {
+      "$comment": "\"definitions\" has been replaced by \"$defs\".",
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#"
+      },
+      "deprecated": true,
+      "default": {}
+    },
+    "dependencies": {
+      "$comment": "\"dependencies\" has been split and replaced by \"dependentSchemas\" and \"dependentRequired\" in order to serve their differing semantics.",
+      "type": "object",
+      "additionalProperties": {
+        "anyOf": [
+          {
+            "$ref": "#"
+          },
+          {
+            "$ref": "#/$defs/validation/$defs/stringArray"
+          }
+        ]
+      },
+      "deprecated": true,
+      "default": {}
+    },
+    "$recursiveAnchor": {
+      "$comment": "\"$recursiveAnchor\" has been replaced by \"$dynamicAnchor\".",
+      "$ref": "#/$defs/core/$defs/anchorString",
+      "deprecated": true
+    },
+    "$recursiveRef": {
+      "$comment": "\"$recursiveRef\" has been replaced by \"$dynamicRef\".",
+      "$ref": "#/$defs/core/$defs/uriReferenceString",
+      "deprecated": true
+    }
+  },
+  "$defs": {
+    "applicator": {
+      "$vocabulary": {
+        "https://json-schema.org/draft/2020-12/vocab/applicator": true
+      },
+      "title": "Applicator vocabulary meta-schema",
+      "type": [
+        "object",
+        "boolean"
+      ],
+      "properties": {
+        "prefixItems": {
+          "$ref": "#/$defs/applicator/$defs/schemaArray"
+        },
+        "items": {
+          "$ref": "#"
+        },
+        "contains": {
+          "$ref": "#"
+        },
+        "additionalProperties": {
+          "$ref": "#"
+        },
+        "properties": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#"
+          },
+          "default": {}
+        },
+        "patternProperties": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#"
+          },
+          "propertyNames": {
+            "format": "regex"
+          },
+          "default": {}
+        },
+        "dependentSchemas": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#"
+          },
+          "default": {}
+        },
+        "propertyNames": {
+          "$ref": "#"
+        },
+        "if": {
+          "$ref": "#"
+        },
+        "then": {
+          "$ref": "#"
+        },
+        "else": {
+          "$ref": "#"
+        },
+        "allOf": {
+          "$ref": "#/$defs/applicator/$defs/schemaArray"
+        },
+        "anyOf": {
+          "$ref": "#/$defs/applicator/$defs/schemaArray"
+        },
+        "oneOf": {
+          "$ref": "#/$defs/applicator/$defs/schemaArray"
+        },
+        "not": {
+          "$ref": "#"
+        }
+      },
+      "$defs": {
+        "schemaArray": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#"
+          }
+        }
+      }
+    },
+    "content": {
+      "$vocabulary": {
+        "https://json-schema.org/draft/2020-12/vocab/content": true
+      },
+      "title": "Content vocabulary meta-schema",
+      "type": [
+        "object",
+        "boolean"
+      ],
+      "properties": {
+        "contentEncoding": {
+          "type": "string"
+        },
+        "contentMediaType": {
+          "type": "string"
+        },
+        "contentSchema": {
+          "$ref": "#"
+        }
+      }
+    },
+    "core": {
+      "$vocabulary": {
+        "https://json-schema.org/draft/2020-12/vocab/core": true
+      },
+      "title": "Core vocabulary meta-schema",
+      "type": [
+        "object",
+        "boolean"
+      ],
+      "properties": {
+        "$id": {
+          "$ref": "#/$defs/core/$defs/uriReferenceString",
+          "$comment": "Non-empty fragments not allowed.",
+          "pattern": "^[^#]*#?$"
+        },
+        "$schema": {
+          "$ref": "#/$defs/core/$defs/uriString"
+        },
+        "$ref": {
+          "$ref": "#/$defs/core/$defs/uriReferenceString"
+        },
+        "$anchor": {
+          "$ref": "#/$defs/core/$defs/anchorString"
+        },
+        "$dynamicRef": {
+          "$ref": "#/$defs/core/$defs/uriReferenceString"
+        },
+        "$dynamicAnchor": {
+          "$ref": "#/$defs/core/$defs/anchorString"
+        },
+        "$vocabulary": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/core/$defs/uriString"
+          },
+          "additionalProperties": {
+            "type": "boolean"
+          }
+        },
+        "$comment": {
+          "type": "string"
+        },
+        "$defs": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#"
+          }
+        }
+      },
+      "$defs": {
+        "anchorString": {
+          "type": "string",
+          "pattern": "^[A-Za-z_][-A-Za-z0-9._]*$"
+        },
+        "uriString": {
+          "type": "string",
+          "format": "uri"
+        },
+        "uriReferenceString": {
+          "type": "string",
+          "format": "uri-reference"
+        }
+      }
+    },
+    "format-annotation": {
+      "$vocabulary": {
+        "https://json-schema.org/draft/2020-12/vocab/format-annotation": true
+      },
+      "title": "Format vocabulary meta-schema for annotation results",
+      "type": [
+        "object",
+        "boolean"
+      ],
+      "properties": {
+        "format": {
+          "type": "string"
+        }
+      }
+    },
+    "meta-data": {
+      "$vocabulary": {
+        "https://json-schema.org/draft/2020-12/vocab/meta-data": true
+      },
+      "title": "Meta-data vocabulary meta-schema",
+      "type": [
+        "object",
+        "boolean"
+      ],
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "default": true,
+        "deprecated": {
+          "type": "boolean",
+          "default": false
+        },
+        "readOnly": {
+          "type": "boolean",
+          "default": false
+        },
+        "writeOnly": {
+          "type": "boolean",
+          "default": false
+        },
+        "examples": {
+          "type": "array",
+          "items": true
+        }
+      }
+    },
+    "unevaluated": {
+      "$vocabulary": {
+        "https://json-schema.org/draft/2020-12/vocab/unevaluated": true
+      },
+      "title": "Unevaluated applicator vocabulary meta-schema",
+      "type": [
+        "object",
+        "boolean"
+      ],
+      "properties": {
+        "unevaluatedItems": {
+          "$ref": "#"
+        },
+        "unevaluatedProperties": {
+          "$ref": "#"
+        }
+      }
+    },
+    "validation": {
+      "$vocabulary": {
+        "https://json-schema.org/draft/2020-12/vocab/validation": true
+      },
+      "title": "Validation vocabulary meta-schema",
+      "type": [
+        "object",
+        "boolean"
+      ],
+      "properties": {
+        "type": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/validation/$defs/simpleTypes"
+            },
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/validation/$defs/simpleTypes"
+              },
+              "minItems": 1,
+              "uniqueItems": true
+            }
+          ]
+        },
+        "const": true,
+        "enum": {
+          "type": "array",
+          "items": true
+        },
+        "multipleOf": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "maximum": {
+          "type": "number"
+        },
+        "exclusiveMaximum": {
+          "type": "number"
+        },
+        "minimum": {
+          "type": "number"
+        },
+        "exclusiveMinimum": {
+          "type": "number"
+        },
+        "maxLength": {
+          "$ref": "#/$defs/validation/$defs/nonNegativeInteger"
+        },
+        "minLength": {
+          "$ref": "#/$defs/validation/$defs/nonNegativeIntegerDefault0"
+        },
+        "pattern": {
+          "type": "string",
+          "format": "regex"
+        },
+        "maxItems": {
+          "$ref": "#/$defs/validation/$defs/nonNegativeInteger"
+        },
+        "minItems": {
+          "$ref": "#/$defs/validation/$defs/nonNegativeIntegerDefault0"
+        },
+        "uniqueItems": {
+          "type": "boolean",
+          "default": false
+        },
+        "maxContains": {
+          "$ref": "#/$defs/validation/$defs/nonNegativeInteger"
+        },
+        "minContains": {
+          "$ref": "#/$defs/validation/$defs/nonNegativeInteger",
+          "default": 1
+        },
+        "maxProperties": {
+          "$ref": "#/$defs/validation/$defs/nonNegativeInteger"
+        },
+        "minProperties": {
+          "$ref": "#/$defs/validation/$defs/nonNegativeIntegerDefault0"
+        },
+        "required": {
+          "$ref": "#/$defs/validation/$defs/stringArray"
+        },
+        "dependentRequired": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/validation/$defs/stringArray"
+          }
+        }
+      },
+      "$defs": {
+        "nonNegativeInteger": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "nonNegativeIntegerDefault0": {
+          "$ref": "#/$defs/validation/$defs/nonNegativeInteger",
+          "default": 0
+        },
+        "simpleTypes": {
+          "enum": [
+            "array",
+            "boolean",
+            "integer",
+            "null",
+            "number",
+            "object",
+            "string"
+          ]
+        },
+        "stringArray": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "uniqueItems": true,
+          "default": []
+        }
+      }
+    }
+  }
+}
