@@ -4,6 +4,7 @@ use warnings;
 
 use lib qw(./lib ../lib t/lib);
 use File::Temp qw(tempfile);
+use IO::Compress::Gzip qw(gzip $GzipError);
 use Storable qw(dclone);
 use Test::Exception;
 use Test::More;
@@ -12,6 +13,7 @@ use Convert::Pheno::IO::CSVHandler qw(read_mapping_file);
 use Convert::Pheno::Mapping::Compiler qw(
   compile_mapping
   load_mapping_document
+  mapping_uses_ohdsi
 );
 use Test::ConvertPheno qw(write_json_file);
 
@@ -367,5 +369,140 @@ qr/source columns not present.*<Sex>/s,
     close $stdout;
     like( $validation_output, qr/notABeaconProperty/, 'schema error identifies the unsupported property' );
 }
+
+subtest 'compressed mapping files and invalid documents' => sub {
+    my ($fh, $file) = tempfile(SUFFIX => '.yaml.gz', UNLINK => 1);
+    close $fh;
+    my $yaml = "label: \xce\xb2-hCG\n";
+    gzip \$yaml => $file or die $GzipError;
+    is( load_mapping_document($file)->{label}, "\x{3b2}-hCG", 'UTF-8 in a gzip mapping' );
+    gzip \"- not an object\n" => $file or die $GzipError;
+    throws_ok { load_mapping_document($file) } qr/must contain one object/;
+    gzip \"mappingVersion: 2\n---\nmappingVersion: 2\n" => $file or die $GzipError;
+    throws_ok { load_mapping_document($file) } qr/must contain one object/, 'a second YAML document is not silently discarded';
+    throws_ok { load_mapping_document("$file.missing.gz") } qr/Cannot open mapping file/;
+    throws_ok { load_mapping_document('') } qr/No mapping file/;
+    throws_ok { load_mapping_document(undef) } qr/No mapping file/;
+};
+
+subtest 'profile selection and available fields' => sub {
+    throws_ok { compile_mapping([]) } qr/Expected a mapping object/;
+    throws_ok { compile_mapping(base_mapping()) } qr/source profile is required/;
+    throws_ok { compile_mapping(base_mapping(), source_profile => '') } qr/source profile is required/;
+    throws_ok { compile_mapping(base_mapping(), source_profile => 'csv', record_profile => '') } qr/record profile is required/;
+    throws_ok { compile_mapping(base_mapping(), source_profile => 'csv', headers => {}) } qr/headers as an array/;
+    for my $bad (undef, '', ['csv', 'redcap']) {
+        my $doc = base_mapping();
+        $doc->{source}{profile} = $bad;
+        throws_ok { compile_mapping($doc, source_profile => 'csv') } qr/one <source.profile>/;
+    }
+    my $doc = base_mapping();
+    delete $doc->{target}{model};
+    throws_ok { compile_mapping($doc, source_profile => 'csv') } qr/target.model/;
+    delete $doc->{target};
+    throws_ok { compile_mapping($doc, source_profile => 'csv') } qr/must declare <target.model/;
+    $doc->{target} = { model => 'omop', schemaVersion => '5.4' };
+    throws_ok { compile_mapping($doc, source_profile => 'csv') } qr/expected <beacon>/;
+    my %args = (source_profile => 'dataset-xml', record_profile => 'sdtm');
+    throws_ok { compile_mapping(base_sdtm_mapping(), %args, headers => {}) } qr/SDTM source fields as an array/;
+    throws_ok { compile_mapping(base_sdtm_mapping(), %args, headers => ['DM.SEX']) } qr/not present.*AE\.AESEV/;
+};
+
+subtest 'errors identify incomplete rules at their mapping paths' => sub {
+    my $code = {query => 'Example'};
+    for my $case (
+        [{id => 'ID'}, qr/individuals\.id.*object/],
+        [{sex => 'SEX'}, qr/individuals\.sex.*object/],
+        [{sex => {}}, qr/sex.sourceField/],
+        [{sex => {sourceField => ''}}, qr/sex.sourceField/],
+        [{measures => {}, measurements => {}}, qr/only one of measures or measurements/],
+        [{diseases => []}, qr/diseases.*rules/],
+        [{diseases => {}}, qr/diseases.*rules/],
+        [{measurements => {rules => [{sourceField => 'W', assayCode => $code,
+            measurementValue => {quantity => {unit => $code}}, procedure => {}}]}}, qr/procedure\.procedureCode/],
+        [{treatments => {rules => [{sourceField => 'T', treatmentCode => $code, cumulativeDose => {}}]}},
+            qr/cumulativeDose\.unit/],
+        [{treatments => {rules => [{sourceField => 'T', treatmentCode => $code, doseIntervals => {}}]}},
+            qr/doseIntervals\.quantity\.unit/],
+    ) {
+        my $doc = base_mapping();
+        my $fields = $doc->{beacon}{individuals};
+        %$fields = (%$fields, %{$case->[0]});
+        throws_ok { compile_mapping($doc, source_profile => 'csv') } $case->[1];
+    }
+};
+
+subtest 'rule overrides cannot silently repurpose label aliases' => sub {
+    my $doc = base_mapping();
+    my $query = {from => 'value', aliases => {A => 'Asthma'}};
+    $doc->{beacon}{individuals}{diseases} = {
+        defaults => {diseaseCode => {query => $query}},
+        rules => [
+            {sourceField => 'Label'},
+            {sourceField => 'ID', diseaseCode => {query => {column => 'id', from => 'value'}}},
+            {sourceField => 'Constant', diseaseCode => {query => {literal => 'Asthma'}}},
+            {sourceField => 'Other', diseaseCode => {query => {aliases => {B => 'Bronchitis'}}}},
+        ],
+    };
+    my $out = compile_mapping($doc, source_profile => 'csv');
+    my @rules = @{$out->{beacon}{individuals}{diseases}};
+    is_deeply([map { $_->{target}{diseaseCode}{query} } @rules], [
+        $query, {column => 'id', from => 'value'}, {literal => 'Asthma'},
+        {from => 'value', aliases => {A => 'Asthma', B => 'Bronchitis'}},
+    ], 'same-column aliases merge; a literal or different column replaces the query');
+    ok(!mapping_uses_ohdsi($out), 'no OHDSI database needed for NCIT');
+    $doc->{defaults}{ontology} = 'ohdsi';
+    ok(mapping_uses_ohdsi(compile_mapping($doc, source_profile => 'csv')), 'inherited ontology requires the database');
+    $doc->{defaults}{ontology} = 'ncit';
+    $doc->{beacon}{individuals}{diseases}{rules}[1]{diseaseCode}{ontology} = 'ohdsi';
+    ok(mapping_uses_ohdsi(compile_mapping($doc, source_profile => 'csv')), 'single nested OHDSI override also requires it');
+
+    my $diseases = $doc->{beacon}{individuals}{diseases};
+    $diseases->{defaults}{diseaseCode} = {ontology => 'ohdsi', query => {literal => 'Asthma', column => 'label'}};
+    $diseases->{rules} = [{sourceField => 'Dx', diseaseCode => {query => {from => 'value'}}}];
+    $out = compile_mapping($doc, source_profile => 'csv');
+    is_deeply($out->{beacon}{individuals}{diseases}[0]{target}{diseaseCode},
+        {ontology => 'ohdsi', query => {from => 'value'}}, 'a lookup can replace a fixed query but inherit the ontology');
+    $diseases->{rules}[0]{diseaseCode} = {term => {id => 'LOCAL:Dx', label => 'Reviewed'}};
+    $out = compile_mapping($doc, source_profile => 'csv');
+    ok(!exists $out->{beacon}{individuals}{diseases}[0]{target}{diseaseCode}{query}, 'fixed assignment removes the lookup');
+    ok(!mapping_uses_ohdsi($out), 'no external database for a reviewed assignment');
+};
+
+subtest 'the output model and version depend on the mapping profile' => sub {
+    my $doc = base_mapping();
+    delete $doc->{source};
+    throws_ok { compile_mapping($doc, source_profile => 'csv') } qr/source\.profile/;
+    $doc->{source} = {profile => 'bff'};
+    for my $bad (undef, {}, {model => 'beacon'}, {model => 'omop'}, {model => 'omop', schemaVersion => '5.3'}) {
+        $doc->{target} = $bad;
+        throws_ok { compile_mapping($doc, source_profile => 'bff') } qr/target.model: omop.*5\.4.*5\.5/;
+    }
+    my $metadata = base_metadata_mapping();
+    lives_ok { compile_mapping($metadata, source_profile => 'omop', headers => []) }
+        'dataset metadata does not require table column selectors';
+};
+
+subtest 'only actual column selectors are checked against the header' => sub {
+    my $doc = base_mapping();
+    my $fields = $doc->{beacon}{individuals};
+    $fields->{sex}{query} = { from => 'value', aliases => {sourceField => 'Female'} };
+    $fields->{diseases} = {
+        defaults => {
+            diseaseCode => {term => {id => 'LOCAL:A', label => 'A'}},
+            ageOfOnset => {sourceField => 'DefaultAge'},
+        },
+        rules => [{sourceField => 'Dx', diseaseCode => {query => {from => 'value'}},
+            ageOfOnset => {from => 'sourceValue'}}],
+    };
+    my $args = { source_profile => 'csv', headers => [qw(PatientId Sex Dx)] };
+    lives_ok { compile_mapping($doc, %$args) } 'aliases and replaced selectors are not required headers';
+    my $compiled = compile_mapping($doc, source_profile => 'csv');
+    my $target = $compiled->{beacon}{individuals}{diseases}[0]{target};
+    is_deeply($target->{diseaseCode}, {query => {from => 'value'}}, 'a lookup replaces an assigned default');
+    is_deeply($target->{ageOfOnset}, {from => 'sourceValue'}, 'no stale column selector');
+    delete $fields->{diseases}{rules}[0]{ageOfOnset};
+    throws_ok { compile_mapping($doc, %$args) } qr/not present.*DefaultAge/, 'an inherited companion field is required';
+};
 
 done_testing();

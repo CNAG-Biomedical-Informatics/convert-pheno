@@ -513,4 +513,113 @@ local $SIG{__WARN__} = sub {
     );
 }
 
+subtest 'invalid pipeline transitions are rejected before processing records' => sub {
+    my $self = Convert::Pheno->new({method => 'bff2pxf'});
+    my $request = Convert::Pheno::ConversionRequest->from_converter($self);
+    throws_ok { Convert::Pheno::ExecutionContext->new } qr/requires a conversion request/, 'no request';
+    my $execution = Convert::Pheno::ExecutionContext->new({request => $request});
+    is($execution->request, $request, 'context retains the request');
+    throws_ok { $execution->complete_stage({}) } qr/none is active/, 'no stage in progress';
+    my ($stage) = $execution->begin_next_stage;
+    is($stage, 'bff2pxf', 'uses the registered pipeline');
+    throws_ok { $execution->begin_next_stage } qr/completing the active stage/, 'cannot overlap stages';
+    $execution->complete_stage({id => 'result'});
+    throws_ok { $execution->begin_next_stage } qr/no remaining stages/, 'no implicit repeat';
+    throws_ok { run_operation($self, {}, view => 'unsupported') } qr/Unsupported runner view/, 'bad view';
+    throws_ok { run_operation($self, {}, view => 'bundle') } qr/does not support bundle/, 'direct operation';
+    my $wrong = Convert::Pheno::ExecutionContext->new({request => $request, stages => ['pxf2bff']});
+    throws_ok { run_operation($self, {}, request => $request, execution_context => $wrong) }
+        qr/pxf2bff.*does not match.*bff2pxf/, 'wrong stage cannot process the request';
+};
+
+subtest 'preserve both the conversion error and any failures closing resources' => sub {
+    no warnings 'redefine';
+    local *Convert::Pheno::open_connections_SQLite = sub { 1 };
+    local *Convert::Pheno::close_connections_SQLite = sub { die "SQLite close failed\n" };
+    local *Convert::Pheno::finalize_term_audit = sub { die "audit close failed\n" };
+    for my $failed (0, 1) {
+        my ($fh) = tempfile(UNLINK => 1);
+        local *Convert::Pheno::_dispatcher_open_stream_out = sub { +{fh => $fh, first => 1} };
+        local *Convert::Pheno::finalize_stream_out = sub { fail('failed output must not be published') };
+        my $self = Convert::Pheno->new({method => 'omop2bff'});
+        my $request = Convert::Pheno::ConversionRequest->from_converter($self);
+        my $execution = Convert::Pheno::ExecutionContext->new({request => $request});
+        my $operation = { type => 'direct', requires_sqlite => 1, run => sub {
+            is($execution->current_row, 1, 'tracks the active row');
+            is($execution->resource('sqlite_open'), 1, 'connection opened');
+            die 'mapping error' if $failed;
+            return {id => 'one'};
+        }};
+        eval { run_operation($self, [{}], operation => $operation, request => $request, execution_context => $execution) };
+        my $error = $@;
+        like($error, $failed ? qr/^mapping error/ : qr/^Conversion cleanup failed/, 'primary error comes first');
+        like($error, qr/SQLite close failed.*audit close failed/s, 'both cleanup errors reported');
+        ok(!defined fileno($fh), 'failed stream closed');
+        ok(!defined $execution->current_row, 'row cleared');
+        is($execution->resource('sqlite_open'), 0, 'resource tracking reset');
+    }
+};
+
+subtest 'OMOP per-person limit only counts written results' => sub {
+    my $self = Convert::Pheno->new({method => 'omop2bff', max_lines_sql => 1, verbose => 1, collect_report => 1});
+    my $op = {type => 'direct', run => sub { $_[1] }};
+    for my $extra (0, 1) {
+        my @input = (undef, {id => 'one'});
+        push @input, {id => 'two'} if $extra;
+        my $report = $self->{_report} = Convert::Pheno::_start_report($self);
+        my $stdout = '';
+        my $result;
+        {
+            local *STDOUT;
+            open STDOUT, '>', \$stdout or die $!;
+            $result = run_operation($self, \@input, operation => $op);
+        }
+        is_deeply($result, [{id => 'one'}], 'skip undefined input, retain the first converted person');
+        like($stdout, qr/Individuals total:\s+1/, 'summary counts written individuals');
+        is($report->{truncated}{individuals}, $extra || undef, 'limit is reported only if another record exists');
+    }
+};
+
+subtest 'stream errors survive cleanup and the next request has no stale table selection' => sub {
+    no warnings 'redefine';
+    local *Convert::Pheno::omop_streams_multiple_entities_wrapper = sub { 1 };
+    local *Convert::Pheno::omop_stream_targets_open_wrapper = sub { 1 };
+    for my $stage (qw(open mapping finalize)) {
+        my @closed;
+        my $convert = {method => 'omop2bff', prev_omop_tables => ['MEASUREMENT']};
+        local *Convert::Pheno::open_connections_SQLite = sub {
+            die "Database unavailable\n" if $stage eq 'open';
+        };
+        local *Convert::Pheno::read_sqldump_stream = sub {
+            is_deeply($_[0]{self}{omop_tables}, ['MEASUREMENT'], 'only the active table is selected');
+            die "Row error\n" if $stage eq 'mapping';
+        };
+        local *Convert::Pheno::omop_stream_targets_finalize_wrapper = sub {
+            push @closed, $_[1] ? 'publish' : 'discard';
+            die "File close error\n";
+        };
+        local *Convert::Pheno::close_connections_SQLite = sub { push @closed, 'db'; die "DB close error\n" };
+        local *Convert::Pheno::finalize_term_audit = sub { push @closed, 'audit'; die "Audit close error\n" };
+        eval { Convert::Pheno::OMOP::ParticipantStream::omop_stream_dispatcher({
+            self => $convert, filepaths => [], filepath => 'example.sql',
+        }) };
+        my $error = $@;
+        my $first = $stage eq 'open' ? 'Database unavailable' : $stage eq 'mapping' ? 'Row error' : 'Stream cleanup failed';
+        like($error, qr/^\Q$first\E.*File close error.*Audit close error/s, 'primary failure followed by cleanup errors');
+        is_deeply(\@closed, [$stage eq 'finalize' ? 'publish' : 'discard', $stage eq 'open' ? () : 'db', 'audit'],
+            'each cleanup attempted, without closing an unopened database');
+        ok(!exists $convert->{omop_tables}, 'temporary table selection removed');
+    }
+};
+
+subtest 'module rejects options that have no matching conversion' => sub {
+    throws_ok { Convert::Pheno->new({collect_report => 1}) } qr/Conversion report not supported/;
+    throws_ok { Convert::Pheno->new({method => 'pxf2csv', collect_report => 1}) }
+        qr/Conversion report not supported/;
+    throws_ok { Convert::Pheno->new({input_version => '2.0.0'}) } qr/Set a conversion method/;
+    my $self = Convert::Pheno->new({method => 'not-a-route', in_textfile => 1});
+    throws_ok { $self->_run_bundle_view } qr/Unsupported conversion/;
+    throws_ok { $self->_dispatcher_input_data } qr/Unsupported conversion/;
+};
+
 done_testing();

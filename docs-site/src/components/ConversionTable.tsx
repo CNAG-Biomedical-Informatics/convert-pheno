@@ -33,7 +33,7 @@ export function VersionTable() {
       <tbody>
         {models.map(id => {
           const output = id === 'pxf' ? {values: ['2.0.0'], default: '2.0.0'} : formats[id].output_version;
-          const input = id === 'omop' ? formats.omop.input_version : output;
+          const input = id === 'pxf' ? output : formats[id].input_version;
           return (
             <tr key={id}>
               <th scope="row">{inputName(id)}</th>

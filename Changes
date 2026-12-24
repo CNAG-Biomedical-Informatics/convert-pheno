@@ -5,12 +5,14 @@ Revision history for Perl distribution Convert-Pheno
  - Added support for multiple data model versions, starting with Beacon and OMOP CDM
  - Made Beacon 2.3.0 the default for BFF output and kept support for 2.0.0
  - Added conversion reports for BFF, PXF and OMOP output, with counts and mapping checks for each step
- - Added mapping previews and interactive JSON diagrams in Desktop
+ - Added mapping previews, interactive JSON diagrams and signed updates in Desktop
+ - Updated experimental JSON-LD export to link ontology terms and preserve source IDs and labels
  - Fixed excluded diagnoses being written to OMOP CONDITION_OCCURRENCE
  - Preserved leading zeros in source codes and prevented distinct IDs from sharing an OMOP person_id
  - Added OMOP CDM 5.5 input and output and sped up OMOP imports
  - Used source IDs for OMOP labels longer than 50 characters
  - Updated the REDCap and CDISC-ODM examples and their shared mapping
+ - Fixed minor issues in data mappings and conversion reports
 
 0.36 2026-12-17T00:00:00Z (Manuel Rueda <mrueda@cpan.org>)
 

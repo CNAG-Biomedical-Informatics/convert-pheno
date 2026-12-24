@@ -4,7 +4,8 @@ use strict;
 use warnings;
 
 use Exporter 'import';
-use Scalar::Util qw(blessed looks_like_number);
+use Scalar::Util qw(blessed);
+use Convert::Pheno::Utils::Scalar qw(decimal_number);
 use Storable qw(dclone);
 
 our @EXPORT_OK = qw(
@@ -161,14 +162,18 @@ sub normalize_sdtm_datasets {
 }
 
 sub sdtm_source_fields {
-    my ($metadata) = @_;
+    my ($metadata, $labels) = @_;
     my @fields;
     for my $domain ( @{ $metadata->{domains} || [] } ) {
         my $domain_name = uc( _trim( $domain->{name} ) // q{} );
         next unless length $domain_name;
         for my $column ( @{ $domain->{columns} || [] } ) {
             my $field = uc( _trim( $column->{name} ) // q{} );
-            push @fields, "$domain_name.$field" if length $field;
+            next unless length $field;
+            my $key = "$domain_name.$field";
+            push @fields, $key;
+            my $label = _trim($column->{label});
+            $labels->{$key} = $label if $labels && defined $label && length $label;
         }
     }
     return \@fields;
@@ -293,14 +298,15 @@ sub _validate_value_type {
     return 1 if !defined $value || ( !ref($value) && $value eq q{} );
 
     if ( $type eq 'integer' ) {
+        my $number = decimal_number($value, "$format_name $where");
         die "$format_name $where must contain an integer\n"
-          unless !ref($value) && looks_like_number($value) && int($value) == $value;
+          unless defined $number && int($number) == $number;
         return 1;
     }
 
     if ( $type eq 'decimal' || $type eq 'float' || $type eq 'double' ) {
         die "$format_name $where must contain a number\n"
-          unless !ref($value) && looks_like_number($value);
+          unless defined decimal_number($value, "$format_name $where");
         return 1;
     }
 

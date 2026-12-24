@@ -5,7 +5,7 @@ use warnings;
 
 use Exporter 'import';
 use JSON::PP ();
-use Scalar::Util qw(looks_like_number);
+use Convert::Pheno::Utils::Scalar qw(decimal_number);
 use Storable qw(dclone);
 
 use Convert::Pheno::CDISC::SDTM::Terminology qw(resolve_sdtm_term);
@@ -196,9 +196,7 @@ sub _map_adverse_event {
 }
 
 sub _map_measurement {
-    my ( $self, $row, $source_record ) = @_;
-    my $domain = uc( _first_value( $row, qw(DOMAIN) ) // q{} );
-    return unless $domain eq 'LB' || $domain eq 'VS';
+    my ( $self, $row, $source_record, $domain ) = @_;
 
     my $test_code_field = $domain . 'TESTCD';
     my $test_label_field = $domain . 'TEST';
@@ -214,8 +212,8 @@ sub _map_measurement {
     return unless defined $code;
 
     my $label = _first_value( $row, $test_label_field, $test_code_field );
-    my $numeric = _first_value( $row, $result_number_field );
-    my $is_numeric = defined $numeric && looks_like_number($numeric);
+    my $numeric = decimal_number( $row->{$result_number_field}, "$domain.$result_number_field" );
+    my $is_numeric = defined $numeric;
     my $text = $is_numeric ? undef : _first_value( $row, $result_text_field );
     # Keep the terminology audit of attempted assays, but only report terms
     # for measurements that actually have a result in the output.
@@ -235,15 +233,15 @@ sub _map_measurement {
             )
           : dclone( $DEFAULT->{ontology_term} );
         my $quantity = {
-            value => 0 + $numeric,
+            value => $numeric,
             unit  => $unit,
         };
 
-        my $low  = _first_value( $row, $low_field );
-        my $high = _first_value( $row, $high_field );
+        my $low  = decimal_number( $row->{$low_field}, "$domain.$low_field" );
+        my $high = decimal_number( $row->{$high_field}, "$domain.$high_field" );
         my %range;
-        $range{low}  = 0 + $low  if defined $low  && looks_like_number($low);
-        $range{high} = 0 + $high if defined $high && looks_like_number($high);
+        $range{low}  = $low  if defined $low;
+        $range{high} = $high if defined $high;
         $quantity->{referenceRange} = { %range, unit => dclone($unit) } if %range;
 
         $measure->{measurementValue} = { quantity => $quantity };
@@ -263,9 +261,7 @@ sub _map_measurement {
 }
 
 sub _map_treatment {
-    my ( $self, $row, $source_record ) = @_;
-    my $domain = uc( _first_value( $row, qw(DOMAIN) ) // q{} );
-    return unless $domain eq 'CM' || $domain eq 'EX';
+    my ( $self, $row, $source_record, $domain ) = @_;
 
     my @code_fields = $domain eq 'CM' ? qw(CMDECOD CMTRT) : qw(EXTRT);
     my ( $code_field, $code ) = _first_named_value( $row, @code_fields );
@@ -321,10 +317,12 @@ sub _append_mapped_rows {
     my $report = $self->{_report} && $self->{_report}->for_entity('individuals');
 
     for my $index ( 0 .. $#{$rows} ) {
+        # The normalizer checks DOMAIN against the dataset name when supplied.
         my $mapped = $mapper->(
             $self,
             $rows->[$index],
             $domain . '[' . ( $index + 1 ) . ']',
+            $domain,
         );
         push @{ $individual->{$target} }, $mapped if defined $mapped;
         next unless $report;
@@ -354,8 +352,6 @@ sub _append_mapped_rows {
         }
     }
 
-    delete $individual->{$target}
-      if exists $individual->{$target} && !@{ $individual->{$target} };
     return 1;
 }
 

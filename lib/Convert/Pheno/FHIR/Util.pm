@@ -84,7 +84,6 @@ sub reference_aliases {
     my @normalized;
     for my $alias (@aliases) {
         for my $candidate ( $alias, canonical_reference($alias) ) {
-            next unless defined $candidate && length $candidate;
             push @normalized, $candidate unless $seen{$candidate}++;
         }
     }
@@ -111,12 +110,10 @@ sub codeable_concept_to_term {
         next unless ref($coding) eq 'HASH'
           && defined $coding->{code}
           && !ref( $coding->{code} )
-          && length $coding->{code};
+          && $coding->{code} =~ /\S/;
         my $term = coding_to_term( $coding, $concept->{text} );
-        if ( defined $term ) {
-            $$selected = $coding->{code} if $selected;
-            return $term;
-        }
+        $$selected = $coding->{code} if $selected;
+        return $term;
     }
 
     my $text = _trim( $concept->{text} );
@@ -178,7 +175,7 @@ sub quantity_unit_to_term {
 
 sub source_term {
     my ( $namespace, $value, $label ) = @_;
-    $namespace = _trim($namespace) // 'Value';
+    $namespace = _trim($namespace) // q{};
     $value     = _trim($value);
     return unless defined $value && length $value;
 
@@ -208,14 +205,12 @@ sub _prefix_for_system {
     my ($tail) = $system =~ m{([^/:#]+)\z};
     $tail //= 'Coding';
     $tail =~ s/[^A-Za-z0-9_.-]+/_/g;
-    $tail = 'Coding' unless length $tail;
     return "FHIR-$tail";
 }
 
 sub _trim {
     my ($value) = @_;
-    return unless defined $value;
-    return $value if ref($value);
+    return undef unless defined $value && !ref($value);
     $value =~ s/^\s+|\s+$//g;
     return $value;
 }

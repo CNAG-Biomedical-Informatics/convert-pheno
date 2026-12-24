@@ -197,6 +197,44 @@ subtest 'terminology decisions and field checks use occurrences, not distinct te
     is_deeply( $engine->conversion_report->{stages}[0], $stage, 'counts reset on repeat' );
 };
 
+subtest 'missing dates and one-sided treatment intervals are visible in the report' => sub {
+    my $code = {id => 'LOCAL:event', label => 'Example'};
+    my $person = {
+        id => '1', geographicOrigin => {id => 'LOCAL:place'},
+        exposures => [
+            {exposureCode => $code, value => 0},
+            {exposureCode => $code, date => '2020-03-04'},
+        ],
+        treatments => [
+            {treatmentCode => $code, doseIntervals => []},
+            {treatmentCode => $code, doseIntervals => [{interval => {start => '2020-01-02T03:04:05Z'}}]},
+            {treatmentCode => $code, doseIntervals => [{interval => {end => '2021-02-03T00:00:00Z'},
+                quantity => {value => 0, unit => {label => 'mg'}}}]},
+            {treatmentCode => $code, doseIntervals => [{interval => {start => '', end => '2022-03-04'}}]},
+            {treatmentCode => $code, doseIntervals => [{interval => {start => '2023-04-05', end => '\N'}}]},
+        ],
+    };
+    for my $version (qw(5.4 5.5)) {
+        my $engine = convert('bff2omop', [$person], output_version => $version);
+        my $tables = $engine->bff2omop;
+        my $stage = $engine->conversion_report->{stages}[0];
+        is($tables->{PERSON}[0]{ethnicity_source_value}, 'LOCAL:place', 'source ID when the label is absent');
+        is_deeply([map {$_->{observation_date}} @{$tables->{OBSERVATION}}],
+            [qw(1900-01-01 2020-03-04)], "$version: required dates for both observations");
+        is(occurrences($stage, 'exposures.date', 'defaulted'), 1, 'one default, not two');
+        is(occurrences($stage, 'exposures.date', 'preserved'), 1, 'provided date retained');
+        my $rows = $tables->{DRUG_EXPOSURE};
+        for my $bound (qw(start end)) {
+            is_deeply([map {$_->{"drug_exposure_".$bound."_date"}} @$rows],
+                [qw(1900-01-01 2020-01-02 2021-02-03 2022-03-04 2023-04-05)],
+                "$version: $bound uses the only known boundary");
+        }
+        is(occurrences($stage, 'treatments.doseIntervals.interval.start', 'defaulted'), 2, 'missing or blank start');
+        is(occurrences($stage, 'treatments.doseIntervals.interval.end', 'defaulted'), 3, 'missing or null ends');
+        is_deeply([map {$_->{quantity}} @$rows], [-1, -1, 0, -1, -1], 'no dose, missing dose, and actual zero');
+    }
+};
+
 subtest 'negative assertions remain in the input, not in OMOP' => sub {
     my $dir = tempdir( CLEANUP => 1 );
     my $term = { id => 'SNOMED:195967001', label => 'Asthma' };
@@ -255,6 +293,61 @@ subtest 'OMOP visit context belongs to the event participant' => sub {
     }
 };
 
+subtest 'a comparison qualifies the result, not the normal range' => sub {
+    my $data = load_json_file('t/fixtures/http-omop-request.json')->{input}{data};
+    my @ids = (4171756, 4171754, 4172703, 4171755, 4172704);
+    my $original = $data->{MEASUREMENT}[0];
+    $data->{MEASUREMENT} = [map {
+        +{%$original, measurement_id => $_, operator_concept_id => $_}
+    } @ids, 4172756];  # This is not a measurement operator.
+    my $rows = $data->{MEASUREMENT};
+    @{$rows->[0]}{qw(range_low range_high)} = (0, '6.50');
+    $rows->[1]{range_high} = 8;
+    for my $version ('2.0.0', '2.3.0') {
+        my $engine = convert('omop2bff', $data, output_version => $version, source_info => 0);
+        my $people = $engine->omop2bff;
+        my $items = $people->[0]{measurements} || $people->[0]{measures};
+        is_deeply([map { $_->{_operator} } @$items], ['<', '<=', '=', '>=', '>', undef],
+            "$version: only OMOP measurement operators are recognized");
+        my @values = map { $_->{measurementValue}{quantity} // $_->{measurementValue} } @$items;
+        is($values[0]{value}, 4, 'keeps the threshold as a number');
+        is_deeply([@{$values[0]{referenceRange} || {}}{qw(low high)}], [0, 6.5],
+            'keeps the actual laboratory range');
+        ok(!defined $values[4]{referenceRange}, 'greater than is not an upper normal limit');
+        my $stage = $engine->conversion_report->{stages}[0];
+        is(occurrences($stage, 'MEASUREMENT.operator_concept_id', 'unmapped'), 1, 'unknown ID reported');
+        is(occurrences($stage, 'MEASUREMENT.operator_concept_id', 'transformed'), 5, 'known operators preserved');
+        is(occurrences($stage, 'MEASUREMENT.range_high', 'preserved'), 2, 'both upper bounds retained');
+        my $back = convert('bff2omop', $people);
+        my $out = $back->bff2omop->{MEASUREMENT};
+        is(encode_json([map { $_->{operator_concept_id} } @$out[0..4]]), '[4171756,4171754,4172703,4171755,4172704]',
+            'operator concept IDs survive a round trip as integers');
+        is(occurrences($back->conversion_report->{stages}[0], 'measurements._operator', 'transformed'),
+            5, 'report checks the reverse mapping');
+        is_deeply([@{$out->[0]}{qw(range_low range_high)}, $out->[1]{range_high}], [0, 6.5, 8],
+            'both complete and one-sided bounds survive round trip without source columns');
+    }
+    my $pxf = convert('omop2pxf', $data)->omop2pxf;
+    my $first = $pxf->[0]{measurements}[0];
+    like($first->{description}, qr/<\s*4/, 'the threshold is visible in the Phenopacket');
+    ok(!exists $first->{_operator}, 'no private Beacon field in Phenopackets');
+
+    my $copy = convert('omop2bff', $data)->omop2bff->[0]{measurements}[0]{_info}{MEASUREMENT}{OMOP_columns};
+    is(encode_json([@$copy{qw(operator_concept_id range_low range_high)}]), '[4171756,0,"6.50"]',
+        'looking up an operator does not change original scalar types');
+
+    $rows->[0]{value_as_number} = '\N';
+    my $incomplete = convert('omop2bff', $data);
+    my $missing = $incomplete->omop2bff->[0]{measurements}[0];
+    ok(!exists $missing->{_operator}, 'no comparison attached to a placeholder');
+    is(occurrences($incomplete->conversion_report->{stages}[0], 'MEASUREMENT.range_low', 'source_only'),
+        1, 'raw limit still available without a numeric result');
+    my $compact = convert('omop2bff', $data, source_info => 0);
+    $compact->omop2bff;
+    is(occurrences($compact->conversion_report->{stages}[0], 'MEASUREMENT.range_low', 'unmapped'),
+        1, 'unmapped when the raw copy is disabled');
+};
+
 subtest 'OMOP input: missing external visit, skipped measurement and derived output' => sub {
     my $data = load_json_file('t/fixtures/http-omop-request.json')->{input}{data};
     $data->{MEASUREMENT}[0]{range_low} = 0;
@@ -280,12 +373,12 @@ subtest 'OMOP input: missing external visit, skipped measurement and derived out
     is( occurrences( $stage, 'MEASUREMENT.visit_occurrence_id', 'missing' ), 1,
         'no VISIT_OCCURRENCE table for the referenced encounter' );
     is( occurrences( $stage, 'MEASUREMENT.unit_concept_id', 'defaulted' ), 1, 'placeholder for missing unit' );
-    is( occurrences( $stage, 'MEASUREMENT.range_low', 'source_only' ), 1,
-        'zero lower bound retained only in original OMOP columns' );
+    is( occurrences( $stage, 'MEASUREMENT.range_low', 'preserved' ), 1,
+        'zero lower bound retained in the quantity' );
     my $compact = convert( 'omop2bff', $data, source_info => 0 );
     $compact->omop2bff;
-    is( occurrences( $compact->conversion_report->{stages}[0], 'MEASUREMENT.range_low', 'unmapped' ), 1,
-        'same lower bound no longer present when source copies are disabled' );
+    is( occurrences( $compact->conversion_report->{stages}[0], 'MEASUREMENT.range_low', 'preserved' ), 1,
+        'same lower bound retained when source copies are disabled' );
     my $metadata = convert( 'omop2bff', $data, entities => [qw(datasets cohorts)] );
     $metadata->_run_bundle_view;
     my $derived = $metadata->conversion_report->{stages}[0];
@@ -405,6 +498,30 @@ subtest 'processing limits are reported only when they omit data' => sub {
     }
 };
 
+subtest 'a repeated OMOP stream keeps both specimens and counts their person once' => sub {
+    my $dir = tempdir(CLEANUP => 1);
+    my @files = map { "t/fixtures/omop/5.4/in/$_.csv" } qw(CONCEPT PERSON SPECIMEN);
+    my $engine = build_convert(
+        method => 'omop2bff', in_files => \@files, stream => 1, collect_report => 1,
+        entities => [qw(individuals biosamples)], out_dir => $dir,
+        output_name_overrides => {biosamples => "$dir/samples.json"},
+    );
+    for my $run (1, 2) {
+        $engine->omop2bff;
+        my @people = map { decode_json($_) } split /\n/, slurp_file("$dir/individuals.json");
+        my @samples = map { decode_json($_) } split /\n/, slurp_file("$dir/samples.json");
+        is(scalar @people, 1, "run $run writes one person");
+        is_deeply([map { $_->{individualId} } @samples], [($people[0]{id}) x 2],
+            "run $run links both samples to that person");
+        isnt($samples[0]{id}, $samples[1]{id}, "run $run keeps the two specimen identities distinct");
+        my $stage = $engine->conversion_report->{stages}[0];
+        is_deeply(counts($stage, 'Person fragments', 'individuals'), [2,1,1,0],
+            "run $run counts the second person fragment as excluded, not lost");
+        is_deeply(counts($stage, 'SPECIMEN', 'biosamples'), [2,2,0,0],
+            "run $run counts both written samples, not previous runs");
+    }
+};
+
 subtest 'counts agree with the files written by both OMOP readers' => sub {
     # 101 people have drug exposures; the two specimens belong to one other person.
     my @files = map { "t/fixtures/omop/5.4/in/$_.csv" } qw(CONCEPT DRUG_EXPOSURE PERSON SPECIMEN);
@@ -462,6 +579,51 @@ subtest 'opt-in CLI output is independent of the term audit' => sub {
     my $rows = load_csv_table("$dir/MEASUREMENT.csv");
     is_deeply( counts( $report->{stages}[1], 'measurements', 'MEASUREMENT' ),
         [2,scalar(@$rows),0,0], 'report agrees with written CSV' );
+};
+
+subtest 'OMOP observations: origin, exposures and clinical findings stay separate' => sub {
+    my $data = load_json_file('t/fixtures/http-omop-request.json')->{input}{data};
+    push @{ $data->{CONCEPT} }, map {
+        { concept_id => $_->[0], concept_code => $_->[0], concept_name => $_->[1], vocabulary_id => 'TEST' }
+    } ( [91, 'Country of birth [Location]'], [92, 'Italy'], [93, 'Finding'], [35609831, 'Exposure'] );
+    my %common = ( person_id => 974, observation_date => '2020-04-04' );
+    $data->{OBSERVATION} = [
+        { %common, observation_source_value => 'Country of birth', observation_concept_id => 0,
+            value_as_concept_id => '\N', value_as_string => '', value_source_value => '\N' },
+        { %common, observation_source_value => '\N', observation_concept_id => 91, value_as_concept_id => 0,
+            value_as_string => undef, value_source_value => 'Spain' },
+        { %common, observation_source_value => 'Country of birth (reported)', observation_concept_id => '\N',
+            value_as_concept_id => 92 },
+        { %common, observation_concept_id => 93, observation_source_value => '', value_as_concept_id => 0 },
+        { %common, observation_concept_id => 35609831, unit_concept_id => 0, value_as_number => '0.00' },
+    ];
+    $data->{PROCEDURE_OCCURRENCE} = [ { person_id => 974, procedure_date => '2020-04-05', procedure_concept_id => 93 } ];
+    $data->{CONDITION_OCCURRENCE} = [ { person_id => 974, condition_start_date => '2020-04-04',
+        condition_concept_id => 93, condition_status_concept_id => 93 } ];
+    my $measurement = $data->{MEASUREMENT}[0];
+    @$measurement{qw(unit_concept_id value_as_concept_id value_as_number)} = ('\N', '\N', '4.00');
+    my $engine = convert('omop2bff', $data, source_info => 0);
+    my $person = $engine->omop2bff->[0];
+    my $stage = $engine->conversion_report->{stages}[0];
+    is( $person->{geographicOrigin}{label}, 'Spain', 'first usable country, from text after nulls' );
+    is_deeply( counts($stage, 'OBSERVATION', 'geographicOrigin'), [3,1,0,2], 'only one origin per person' );
+    is_deeply( counts($stage, 'OBSERVATION', 'phenotypicFeatures'), [1,1,0,0], 'one other finding' );
+    is_deeply( counts($stage, 'OBSERVATION', 'exposures'), [1,1,0,0], 'one exposure' );
+    is( $person->{exposures}[0]{value}, 0, 'zero exposure is not replaced with the default' );
+    is( occurrences($stage, 'MEASUREMENT.value_as_number', 'preserved'), 1, 'numeric format only' );
+    is( occurrences($stage, 'OBSERVATION.value_as_number', 'preserved'), 1, 'zero exposure retained in report' );
+    is( $person->{diseases}[0]{stage}{id}, 'TEST:93', 'condition status preserved' );
+    for my $field (qw(phenotypicFeatures exposures diseases interventionsOrProcedures)) {
+        ok( !exists $person->{$field}[0]{_info}, "source_info disabled for $field" );
+        ok( !exists $person->{$field}[0]{_visit}, "no invented visit in $field" );
+    }
+    $data->{OBSERVATION} = [ { %common, observation_concept_id => 91, value_as_string => 'Italy' } ];
+    is( convert('omop2bff', $data)->omop2bff->[0]{geographicOrigin}{label}, 'Italy', 'plain value_as_string' );
+    $data->{OBSERVATION} = [ { %common, observation_concept_id => 91 } ];
+    my $empty = convert('omop2bff', $data);
+    $empty->omop2bff;
+    is_deeply( counts($empty->conversion_report->{stages}[0], 'OBSERVATION', 'geographicOrigin'), [1,0,0,1],
+        'no country counted when only PERSON supplied a fallback' );
 };
 
 done_testing;

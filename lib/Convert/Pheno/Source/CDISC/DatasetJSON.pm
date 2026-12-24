@@ -36,7 +36,7 @@ sub load {
     if ( exists $converter->{data} ) {
         my $data = $converter->{data};
         @datasets = ref($data) eq 'ARRAY' ? @{$data} : ($data);
-        @datasets = map { dclone($_) } @datasets;
+        @datasets = map { ref($_) ? dclone($_) : $_ } @datasets;
         @labels   = map { 'in-memory dataset ' . ( $_ + 1 ) } 0 .. $#datasets;
     }
     else {

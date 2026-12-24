@@ -49,7 +49,7 @@ Reference output: [Beacon 2.3.0 individuals](fixtures/omop/5.4/out/bff/2.3.0/ind
 
 | Input files | Expected outputs or tests |
 | --- | --- |
-| [Beacon 2.0.0](fixtures/bff/2.0.0/in/) | [PXF, OMOP, CSV, folded JSON](fixtures/bff/2.0.0/out/) |
+| [Beacon 2.0.0](fixtures/bff/2.0.0/in/) | [PXF, OMOP, CSV, flattened JSON](fixtures/bff/2.0.0/out/) |
 | [Beacon 2.3.0](fixtures/bff/2.3.0/in/) | [PXF](fixtures/bff/2.3.0/out/), [OMOP comparison](67-beacon-versions.t) |
 | [cBioPortal](fixtures/cbioportal/in/) | [Clinical study tests](37-cbioportal.t) |
 | [CDISC Dataset-JSON 1.1](fixtures/dataset-json/1.1/in/) | [BFF, PXF, OMOP](fixtures/dataset-json/1.1/out/) |
@@ -61,7 +61,7 @@ Reference output: [Beacon 2.3.0 individuals](fixtures/omop/5.4/out/bff/2.3.0/ind
 | [OMOP CDM 5.4](fixtures/omop/5.4/in/) | [BFF, PXF](fixtures/omop/5.4/out/) |
 | [openEHR](fixtures/openehr/in/) | [BFF, PXF](fixtures/openehr/out/) |
 | [PCORnet 7.0](fixtures/pcornet/7.0/in/) | [BFF](fixtures/pcornet/7.0/out/) |
-| [Phenopackets 2.0.0](fixtures/pxf/2.0.0/in/) | [BFF, CSV, folded JSON](fixtures/pxf/2.0.0/out/) |
+| [Phenopackets 2.0.0](fixtures/pxf/2.0.0/in/) | [BFF, CSV, flattened JSON](fixtures/pxf/2.0.0/out/) |
 | [REDCap](fixtures/redcap/in/) | [BFF, PXF](fixtures/redcap/out/) |
 | [Sentinel](fixtures/sentinel/in/) | [BFF](fixtures/sentinel/out/) |
 

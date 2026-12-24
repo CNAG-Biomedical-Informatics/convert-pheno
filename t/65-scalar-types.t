@@ -126,6 +126,32 @@ subtest 'surrogates never reuse a numeric person or visit ID' => sub {
     }
 };
 
+subtest 'OMOP event IDs belong to one export, not the Perl process' => sub {
+    my $data = [ map { +{
+        id => "$_", sex => {id => 'NCIT:C16576', label => 'Female'},
+        diseases => [{diseaseCode => {label => 'Asthma'}}],
+        exposures => [{exposureCode => {label => 'Smoking'}}],
+        phenotypicFeatures => [{featureType => {label => 'Cough'}}],
+        interventionsOrProcedures => [{procedureCode => {label => 'Biopsy'}}],
+        measurements => [{assayCode => {label => 'Weight'}, measurementValue => {value => 65, unit => {label => 'kg'}}}],
+        treatments => [{treatmentCode => {label => 'Aspirin'}}],
+    } } (10, 20) ];
+    my $converter = build_convert(
+        method => 'bff2omop', in_textfile => 0, data => $data,
+        ohdsi_db => 1, path_to_ohdsi_db => test_ohdsi_db_dir(),
+    );
+    for my $run (1, 2) {
+        my $tables = $converter->bff2omop;
+        for my $table (qw(CONDITION_OCCURRENCE OBSERVATION PROCEDURE_OCCURRENCE MEASUREMENT DRUG_EXPOSURE)) {
+            my $key = lc($table) . '_id';
+            # Exposures and features share the OBSERVATION table.
+            my $expected = $table eq 'OBSERVATION' ? '[1,2,3,4]' : '[1,2]';
+            is(encode_json([map { $_->{$key} } @{$tables->{$table}}]), $expected,
+                "run $run: $key is numeric and unique across people");
+        }
+    }
+};
+
 subtest 'one summary per run even without a conversion report' => sub {
     my $data = [ map { +{ id => $_, sex => { id => 'NCIT:C16576', label => 'Female' } } }
         qw(SUBJ-A SUBJ-B SUBJ-A) ];

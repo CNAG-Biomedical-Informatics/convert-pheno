@@ -203,9 +203,11 @@ sub _dataset_document {
     my ( @rows, %sequence );
     for my $row_index ( 0 .. $#groups ) {
         my $row = $groups[$row_index];
-        my $current_group_oid = attr( $row, 'ItemGroupOID' );
+        my $current_group_oid = attr( $row, 'ItemGroupOID' ) // '';
+        die "Dataset-XML input <$label> contains an ItemGroupData row without ItemGroupOID at row "
+          . ( $row_index + 1 ) . "\n" unless length $current_group_oid;
         die "Dataset-XML input <$label> contains multiple ItemGroupOID values <$group_oid> and <$current_group_oid>\n"
-          unless defined $current_group_oid && $current_group_oid eq $group_oid;
+          unless $current_group_oid eq $group_oid;
 
         my $sequence = attribute_by_namespace(
             $row,

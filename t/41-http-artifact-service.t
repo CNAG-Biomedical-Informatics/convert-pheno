@@ -90,6 +90,9 @@ sub rejects_request {
 
 subtest 'invalid requests identify the field to correct' => sub {
     for my $case (
+        ['non-object body',   [],                                       qr/JSON object/],
+        ['unknown field',     {inputs => {}},                           qr/'inputs'/],
+        ['options type',      {options => []},                          qr/'options'/],
         ['missing input',     {},                                       qr/'input'/],
         ['missing data',      {input => {}},                            qr/input.data/],
         ['extra input key',   {input => {data => [], path => 'x'}},      qr/'path'/],
@@ -98,6 +101,8 @@ subtest 'invalid requests identify the field to correct' => sub {
         ['unknown output',    {output => {directory => 'x'}},            qr/'directory'/],
         ['entities type',     {output => {entities => 'individuals'}},  qr/'entities'/],
         ['empty selection',   {output => {entities => []}},             qr/at least one/i],
+        ['null entity',       {output => {entities => [undef]}},        qr/Unsupported BFF entity/],
+        ['structured entity', {output => {entities => [{}]}},           qr/Unsupported BFF entity/],
         ['unsupported entity',{output => {entities => ['variants']}},   qr/variants/],
         ['metadata type',     {output => {derived_entity_overrides => []}}, qr/derived_entity_overrides/],
     ) {
@@ -105,19 +110,33 @@ subtest 'invalid requests identify the field to correct' => sub {
         rejects_request( sub { execute('pxf2bff', $request) }, $message, $name );
     }
     for my $case (
-        [search => 'automatic'], [separator => []], [min_text_similarity_score => -0.01],
+        [search => 'automatic'], [search => []], [search => undef], [separator => []], [separator => undef],
+        [min_text_similarity_score => -0.01], [levenshtein_weight => []], [levenshtein_weight => undef],
         [min_text_similarity_score => 1.01], [levenshtein_weight => 'high'],
+        [levenshtein_weight => 'NaN'], [test => 'false'], [test => undef],
     ) {
         my ($name, $value) = @$case;
         rejects_request( sub { execute_files('csv2bff', {options => {$name => $value}}, {}) },
             qr/\Q$name\E/, "invalid $name rejected before reading files" );
     }
+    for my $value ([], undef, -1, 0.5, '9' x 400) {
+        rejects_request( sub { execute('omop2bff', {options => {max_lines_sql => $value}}) },
+            qr/max_lines_sql/, 'participant limit must be a non-negative integer' );
+    }
+    for my $value ([undef], [[]]) {
+        rejects_request( sub { execute('omop2bff', {options => {omop_tables => $value}}) },
+            qr/OMOP input tables/, 'table names must be defined scalars' );
+    }
+    eval { execute('unknown', {}) };
+    my $error = $@;
+    ok( is_service_error($error) && $error->status == 404, 'unknown routes return 404, not a conversion error' );
 };
 
 subtest 'CSV uploads require one source file and its mapping' => sub {
     my $source = uploaded_file('t/fixtures/csv/in/csv_data.csv');
     my $mapping = uploaded_file('t/fixtures/csv/in/csv_mapping.yaml');
     for my $case (
+        ['ungrouped files', [$source], qr/grouped by role/],
         ['missing mapping', {source => [$source]}, qr/'mapping'.*missing/],
         ['missing source', {mapping => [$mapping]}, qr/'source'.*missing/],
         ['duplicate source', {source => [$source, $source]}, qr/'source'.*at most 1/],
@@ -125,10 +144,23 @@ subtest 'CSV uploads require one source file and its mapping' => sub {
         ['unknown role', {unknown => [$source]}, qr/role 'unknown'/],
         ['file list required', {source => $source}, qr/'source'.*array/],
         ['invalid file', {source => [{}]}, qr/'source'.*invalid file/],
+        ['not a file descriptor', {source => ['file']}, qr/'source'.*invalid file/],
+        ['missing filename', {source => [{path => $source->{path}}]}, qr/'source'.*invalid file/],
+        ['invalid filename', {source => [{%$source, filename => []}]}, qr/'source'.*invalid file/],
+        ['directory upload', {source => [uploaded_file('t/fixtures/csv/in')]}, qr/'source'.*invalid file/],
     ) {
         my ($name, $files, $message) = @$case;
         rejects_request( sub { execute_files('csv2bff', {}, $files) }, $message, $name );
     }
+    my $files = {source => [$source], mapping => [$mapping]};
+    for my $workspace (undef, $source->{path}) {
+        eval { execute_files('csv2bff', {options => {term_audit => 'tsv'}}, $files, {workspace => $workspace}) };
+        my $error = $@;
+        ok(is_service_error($error) && $error->status == 500 && $error->message =~ /workspace/,
+            'a missing audit workspace is a server error, not a problem with the CSV');
+    }
+    my $result = execute_files('csv2bff', {options => {separator => ',', term_audit => 'none'}}, $files);
+    ok(!exists $result->{meta}{terminologyAudit}, 'disabling the audit needs no workspace');
 };
 
 sub zip_directory {
@@ -382,6 +414,22 @@ my $openehr  = load_json('t/fixtures/openehr/in/gecco_personendaten_patient.json
 my $omop_req = load_json('t/fixtures/http-omop-request.json');
 my $omop     = $omop_req->{input}{data};
 
+subtest 'JSON-LD file delivery matches the in-memory conversion' => sub {
+    my $dir = Path::Tiny->tempdir;
+    $dir->child('notes.txt')->spew_utf8('not an output');
+    $dir->child('staging')->mkpath;
+    my $request = {input => {data => [$bff->[0]]}};
+    my $response = execute('bff2jsonld', $request, { directory => "$dir" });
+    is(scalar @{$response->{artifacts}}, 1, 'unrelated files and directories are not delivered');
+    my $file = $response->{artifacts}[0];
+    is($file->{filename}, 'result.jsonld', 'JSON-LD file has the expected extension');
+    is($file->{mediaType}, 'application/ld+json', 'JSON-LD media type is preserved');
+    my $bytes = $dir->child($file->{filename})->slurp_raw;
+    is($file->{bytes}, length $bytes, 'metadata reports the number of bytes written');
+    my $inline = execute('bff2jsonld', $request);
+    is_deeply(decode_json($bytes), decode_json($inline->{artifacts}[0]{content}), 'both transports return the same document');
+};
+
 subtest 'a conversion report is an optional result, not a path supplied by the client' => sub {
     for my $route (qw(omop2bff openehr2bff openehr2omop csv2omop bff2omop bff2pxf omop2pxf
         pxf2bff datasetjson2bff datasetxml2bff fhir2bff cbioportal2bff i2b22bff pcornet2bff sentinel2bff)) {
@@ -469,6 +517,12 @@ for my $route (@routes) {
             "$route returns serialized artifact content" );
         like( $artifact->{filename}, qr/\.(?:json|jsonld|csv)\z/,
             "$route returns a download filename" );
+        if ($route =~ /2jsonld\z/) {
+            is( $catalog_by_id{$route}{maturity}, 'experimental', "$route flags the export" );
+            is( $artifact->{mediaType}, 'application/ld+json', "$route declares the linked-data media type" );
+            my $records = JSON::XS->new->decode($artifact->{content});
+            is( $records->[0]{'@context'}{'@version'}, 1.1, "$route embeds the context in the download" );
+        }
     }
 }
 
@@ -532,5 +586,78 @@ eval {
     1;
 } or $option_error = $@;
 is( $option_error->status, 422, 'route-inapplicable option is rejected' );
+
+subtest 'desktop and external clients get actionable conversion errors' => sub {
+    my $root = tempdir(CLEANUP => 1);
+    my $empty = path($root,'private.csv');
+    $empty->touch;
+    my $parts = {
+        source => [uploaded_file("$empty", 'study.csv')],
+        mapping => [uploaded_file('t/fixtures/csv/in/csv_mapping.yaml')],
+    };
+    eval { execute_files('csv2bff', {options => {separator => ','}}, $parts) };
+    my $error = $@;
+    ok( is_service_error($error) && $error->status == 422 && $error->code eq 'conversion_error',
+        'missing input header is a conversion error' );
+    like( $error->message, qr/study\.csv/, 'the user sees their filename' );
+    unlike( $error->message, qr/\Q$root\E/, 'no private upload location' );
+    rejects_request( sub { execute_files('csv2bff', {}, { %$parts,
+        mapping => [uploaded_file($root)] }, {native => 1}) },
+        qr/invalid file/, 'a directory can never be a mapping' );
+    rejects_request( sub { execute_files('csv2bff', {}, { %$parts,
+        source => [uploaded_file($root)] }, {native => 1}) },
+        qr/invalid file/, 'a directory cannot supply a CSV source' );
+    local $ENV{CONVERT_PHENO_OHDSI_DB_DIR} = $root;
+    for my $request ( ['bff2omop', {}], ['omop2bff', {ohdsi_db => JSON::XS::true}] ) {
+        eval { execute($request->[0], { options => $request->[1], input => {data => {}} }) };
+        my $missing = $@;
+        ok( is_service_error($missing) && $missing->status == 503 && $missing->code eq 'resource_unavailable',
+            'unavailable vocabulary is not treated as an invalid payload' );
+    }
+    my $result = execute('omop2bff', { input => { data => $omop } });
+    is( $result->{artifacts}[0]{filename}, 'individuals.json', 'provided CONCEPT table does not need OHDSI' );
+};
+
+subtest 'delivery writes the selected report, not a second implicit copy' => sub {
+    for my $audit (qw(tsv none)) {
+        my $out = tempdir(CLEANUP => 1);
+        my $response = execute('bff2omop', {
+            input => { data => $bff }, options => { term_audit => $audit, conversion_report => JSON::XS::true },
+        }, { native => 1, directory => $out, workspace => $out, report_examples => 1 });
+        my @names = map { $_->{filename} } @{$response->{artifacts}};
+        ok( scalar(grep { $_ eq 'PERSON.csv' } @names), 'OMOP tables delivered' );
+        is_deeply( [sort grep { !/\.csv$/ } @names], [ 'conversion-report.json', ($audit eq 'tsv' ? 'term-audit.tsv' : ()) ],
+            "in-memory OMOP delivery with audit=$audit" );
+    }
+};
+
+subtest 'request metadata is applied only to the requested export' => sub {
+    my $request = {
+        input => {data => $pxf},
+        output => {entities => ['datasets'],
+            derived_entity_overrides => {datasets => {id => 'study-A', name => 'Study A'}}},
+    };
+    my $first = execute('pxf2bff', $request)->{artifacts};
+    is_deeply([map {$_->{filename}} @$first], ['datasets.json'], 'only the requested collection is exposed');
+    my $dataset = decode_json($first->[0]{content})->[0];
+    is_deeply([@$dataset{qw(id name)}], ['study-A', 'Study A'], 'the request sets the identifier and name');
+    delete $request->{output}{derived_entity_overrides};
+    my $second = execute('pxf2bff', $request)->{artifacts};
+    is(decode_json($second->[0]{content})->[0]{id}, 'dataset-1', 'no metadata leaks into the next request');
+};
+
+subtest 'an empty structured file is not a successful Desktop export' => sub {
+    no warnings 'redefine';
+    local *Convert::Pheno::HTTP::Service::execute_file_conversion = sub {
+        my ($convert, $args) = @_;
+        path($args->{out_file})->touch;
+    };
+    for my $route (qw(pxf2bff pxf2jsonld)) {
+        my $out = tempdir(CLEANUP => 1);
+        rejects_request(sub {
+            execute($route, {input => {data => $pxf}}, {native => 1, directory => $out});
+        }, qr/empty structured output file .*\.json(?:ld)?>/, "$route does not offer a zero-byte file");
+    }
+};
 
 done_testing;

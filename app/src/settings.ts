@@ -1,7 +1,7 @@
 export type ThemeChoice = 'system' | 'light' | 'dark'
-export type Settings = { theme: ThemeChoice; explorer: boolean; inspector: boolean; tasks: boolean }
+export type Settings = { theme: ThemeChoice; explorer: boolean; inspector: boolean; tasks: boolean; checkUpdates: boolean }
 const KEY = 'convert-pheno.desktop.settings'
-export const defaults: Settings = { theme: 'system', explorer: true, inspector: true, tasks: true }
+export const defaults: Settings = { theme: 'system', explorer: true, inspector: true, tasks: true, checkUpdates: false }
 export function readSettings(): Settings {
   try {
     const value = JSON.parse(localStorage.getItem(KEY) || '{}')
@@ -10,6 +10,7 @@ export function readSettings(): Settings {
       explorer: typeof value.explorer === 'boolean' ? value.explorer : defaults.explorer,
       inspector: typeof value.inspector === 'boolean' ? value.inspector : defaults.inspector,
       tasks: typeof value.tasks === 'boolean' ? value.tasks : defaults.tasks,
+      checkUpdates: value.checkUpdates === true,
     }
   } catch { return { ...defaults } }
 }

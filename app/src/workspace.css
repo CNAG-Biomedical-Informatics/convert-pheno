@@ -353,6 +353,19 @@
 .desk-modal td .cell-link:hover { text-decoration:underline; }
 .desk-modal .cell-link svg { width:13px; height:13px; }
 .about-dialog { width:min(440px,94vw); }
+.desk-modal.update-dialog { width:min(465px,94vw); }
+.update-versions { display:flex; align-items:center; gap:20px; margin:16px 0 12px; color:var(--desk-muted); }
+.update-versions span { display:grid; gap:4px; font-size:12px; }
+.update-versions strong { color:var(--desk-ink); font-size:19px; font-variant-numeric:tabular-nums; }
+.update-versions span:last-child strong { color:var(--desk-accent); }
+.update-dialog progress { display:block; width:100%; margin-bottom:12px; }
+.update-actions { margin-top:18px; display:flex; gap:10px; align-items:center; justify-content:flex-end; }
+.update-actions .cell-link, .desktop-status .update-notice {
+  display:inline-flex; align-items:center; gap:5px; background:none; border:none; padding:0;
+  color:var(--desk-accent); font-weight:600; font-size:12px;
+}
+.update-actions .cell-link { margin-right:auto; }
+.update-notice svg { width:13px; height:13px; }
 .about-identity { display:flex; align-items:center; gap:16px; padding:16px 0; border-bottom:1px solid var(--desk-line); }
 .about-identity strong { font-size:16px; }
 .about-identity p { margin:4px 0 0; }

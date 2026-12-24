@@ -3,9 +3,11 @@ package Convert::Pheno::PXF::ToBFF::Biosamples;
 use strict;
 use warnings;
 use Convert::Pheno::Audit::Phenopacket qw(check_pxf_biosample);
+use Convert::Pheno::PXF::ToBFF::Individuals qw(map_pxf_procedure map_pxf_measurement);
 use autodie;
 
 use Exporter 'import';
+use Storable qw(dclone);
 
 use Convert::Pheno::Utils::Default qw(get_defaults);
 
@@ -77,7 +79,7 @@ sub map_pxf_to_biosample {
       if exists $biosample{tumorProgression};
     $mapped->{measurements} = _map_measurements( $biosample{measurements} )
       if exists $biosample{measurements};
-    $mapped->{obtentionProcedure} = _map_procedure( $biosample{procedure} )
+    $mapped->{obtentionProcedure} = map_pxf_procedure( $biosample{procedure} )
       if exists $biosample{procedure};
 
     my $extra = _build_info_payload( \%biosample );
@@ -161,6 +163,8 @@ sub _map_phenotypic_features {
         $mapped{featureType} = delete $mapped{type} if exists $mapped{type};
 
         if ( exists $mapped{evidence} && ref( $mapped{evidence} ) eq 'ARRAY' ) {
+            # The original evidence is also retained in info.phenopacket.
+            $mapped{evidence} = dclone($mapped{evidence});
             for my $evidence ( @{ $mapped{evidence} } ) {
                 next unless ref($evidence) eq 'HASH';
                 $evidence->{reference}{notes} = delete $evidence->{reference}{description}
@@ -185,41 +189,13 @@ sub _map_measurements {
     for my $measurement ( @{$measurements} ) {
         next unless ref($measurement) eq 'HASH';
 
-        my %mapped = %{$measurement};
-        $mapped{assayCode}        = delete $mapped{assay} if exists $mapped{assay};
-        $mapped{measurementValue} = delete $mapped{value} if exists $mapped{value};
-        $mapped{measurementValue} = delete $mapped{complexValue}
-          if !exists $mapped{measurementValue} && exists $mapped{complexValue};
-        $mapped{observationMoment} = delete $mapped{timeObserved}
-          if exists $mapped{timeObserved};
-        $mapped{procedure} = _map_procedure( $mapped{procedure} )
-          if exists $mapped{procedure};
-
-        push @mapped, \%mapped;
+        my $mapped = map_pxf_measurement($measurement);
+        $mapped->{observationMoment} = delete $mapped->{timeObserved}
+          if exists $mapped->{timeObserved};
+        push @mapped, $mapped;
     }
 
     return \@mapped;
-}
-
-sub _map_procedure {
-    my ($procedure) = @_;
-    return unless ref($procedure) eq 'HASH';
-
-    my %mapped = %{$procedure};
-    $mapped{procedureCode} = delete $mapped{code} if exists $mapped{code};
-
-    if ( exists $mapped{performed} ) {
-        my $performed = delete $mapped{performed};
-
-        if ( ref($performed) eq 'HASH' ) {
-            $mapped{ageAtProcedure} = $performed->{age}
-              if exists $performed->{age};
-            $mapped{dateOfProcedure} = substr( $performed->{timestamp}, 0, 10 )
-              if exists $performed->{timestamp};
-        }
-    }
-
-    return \%mapped;
 }
 
 sub _build_info_payload {

@@ -1,8 +1,8 @@
 import { useId, useLayoutEffect, useRef, type ReactNode } from 'react'
 import { X } from 'lucide-react'
 
-export default function Modal({title,children,onClose,className='',suspended=false}: {
-  title:string; children:ReactNode; onClose:()=>void; className?:string; suspended?:boolean
+export default function Modal({title,children,onClose,className='',suspended=false,closable=true}: {
+  title:string; children:ReactNode; onClose:()=>void; className?:string; suspended?:boolean; closable?:boolean
 }) {
   const titleId = useId()
   const dialog = useRef<HTMLDialogElement>(null)
@@ -17,8 +17,8 @@ export default function Modal({title,children,onClose,className='',suspended=fal
     }
   },[suspended])
   return <dialog aria-modal="true" aria-labelledby={titleId} className={'desk-modal '+className}
-    onCancel={event=>{event.preventDefault();onClose()}} ref={dialog}>
-    <header><h2 id={titleId}>{title}</h2><button aria-label={'Close '+title} title="Close" onClick={onClose}><X aria-hidden="true"/></button></header>
+    onCancel={event=>{event.preventDefault();if(closable) onClose()}} ref={dialog}>
+    <header><h2 id={titleId}>{title}</h2>{closable && <button aria-label={'Close '+title} title="Close" onClick={onClose}><X aria-hidden="true"/></button>}</header>
     {children}
   </dialog>
 }

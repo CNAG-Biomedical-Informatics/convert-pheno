@@ -64,16 +64,16 @@ sub load_mapping_document {
         duplicate_keys => 0,
     );
 
-    my $mapping = eval { $loader->load_string($content) };
+    my @documents = eval { $loader->load_string($content) };
     if ( my $error = $@ ) {
         chomp $error;
         die "Cannot parse mapping file <$filepath>: $error\n";
     }
 
     die "Mapping file <$filepath> must contain one object\n"
-      unless ref($mapping) eq 'HASH';
+      unless @documents == 1 && ref($documents[0]) eq 'HASH';
 
-    return $mapping;
+    return $documents[0];
 }
 
 sub assert_mapping_version {
@@ -101,8 +101,8 @@ sub compile_mapping {
     die "A record profile is required to compile the mapping\n"
       unless defined $record_profile && length $record_profile;
 
-    _validate_target($mapping);
     _validate_source_profile( $mapping, $record_profile );
+    _validate_target($mapping);
 
     # Built-in source mappings accept metadata overlays without exposing their
     # structural conversion rules. SDTM compiles terminology selectors, while
@@ -333,34 +333,39 @@ sub _deep_merge {
     my ( $defaults, $overrides ) = @_;
     my $merged = dclone($defaults);
 
+    # A single assignment is exclusive. A per-value dictionary, however,
+    # can use an inherited query for values that have not been reviewed.
+    if ( exists $overrides->{term} ) {
+        delete @{$merged}{qw(terms query)};
+    }
+    elsif ( exists $overrides->{terms} || exists $overrides->{query} ) {
+        delete $merged->{term};
+    }
+
     for my $key ( keys %{$overrides} ) {
-        if ( !defined $overrides->{$key} ) {
+        my ( $base, $rule ) = ( $merged->{$key}, $overrides->{$key} );
+        if ( !defined $rule ) {
             delete $merged->{$key};
         }
-        elsif (
-            ref( $merged->{$key} ) eq 'HASH'
-            && ref( $overrides->{$key} ) eq 'HASH'
-          )
-        {
-            # A fixed query replaces a dynamic one. Aliases for labels must
-            # not become identifier aliases when a rule switches columns.
-            if ( $key eq 'query' ) {
-                my ( $base, $rule ) = ( $merged->{$key}, $overrides->{$key} );
-                if ( exists $base->{literal} || exists $rule->{literal}
-                    || ( exists $rule->{column}
-                        && $rule->{column} ne ( $base->{column} // 'label' ) ) )
-                {
-                    $merged->{$key} = _clone($rule);
-                    next;
-                }
-            }
-            $merged->{$key} = _deep_merge(
-                $merged->{$key},
-                $overrides->{$key},
-            );
+        elsif ( ref($base) ne 'HASH' || ref($rule) ne 'HASH' ) {
+            $merged->{$key} = _clone($rule);
+        }
+        elsif ( $key eq 'terms' || $key eq 'aliases' ) {
+            # Dictionary keys are source data, not mapping instructions.
+            $merged->{$key} = { %$base, %{ dclone($rule) } };
+        }
+        elsif ( $key eq 'query' ) {
+            my $replace = exists $base->{literal} || exists $rule->{literal}
+              || ( exists $rule->{column} && $rule->{column} ne ( $base->{column} // 'label' ) );
+            $merged->{$key} = $replace ? dclone($rule) : _deep_merge( $base, $rule );
+        }
+        elsif ( $key eq 'referenceRange' || exists $rule->{from}
+            || exists $rule->{sourceField} || exists $rule->{literal} ) {
+            # A scalar has one source. Never combine a literal and a column.
+            $merged->{$key} = dclone($rule);
         }
         else {
-            $merged->{$key} = _clone( $overrides->{$key} );
+            $merged->{$key} = _deep_merge( $base, $rule );
         }
     }
     return $merged;
@@ -492,8 +497,9 @@ sub _validate_target {
     die "The mapping must declare <target.model: beacon> and <target.schemaVersion>.\n"
       unless ref($target) eq 'HASH';
 
-    die "Unsupported mapping target model <$target->{model}>; expected <beacon>.\n"
-      unless defined $target->{model} && lc( $target->{model} ) eq 'beacon';
+    my $model = $target->{model} // q{};
+    die "Unsupported mapping target model <$model>; expected <beacon>.\n"
+      unless lc($model) eq 'beacon';
 
     require_beacon_version( $target->{schemaVersion} );
 
@@ -577,7 +583,10 @@ sub _collect_source_fields {
           if exists $source->{primaryKey} && !ref( $source->{primaryKey} );
     }
 
-    _collect_source_fields( $_, $out, $node_optional ) for values %{$node};
+    for my $key ( keys %{$node} ) {
+        next if $key eq 'aliases' || $key eq 'terms';
+        _collect_source_fields( $node->{$key}, $out, $node_optional );
+    }
     return;
 }
 

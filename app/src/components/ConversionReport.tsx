@@ -1,9 +1,20 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { ArrowRight, BookOpen, ChevronDown, Columns3, Database, FileJson, Files, Info, ListChecks, Network, Rows3, Save, Table2, TriangleAlert } from 'lucide-react'
-import type { Conversion, ConversionReport as Report, MappingCheck, RecordCount, ReportDetail, ReportDetails, ReportExample, ReportExamples, ReportStage, ReviewScope, TerminologyAuditRow } from '../types'
+import type { BeaconInput, Conversion, ConversionReport as Report, MappingCheck, RecordCount, ReportDetail, ReportDetails, ReportExample, ReportExamples, ReportStage, ReviewScope, TerminologyAuditRow } from '../types'
 import { getReportExamples } from '../api'
 import { decisionReason, fieldLabel } from '../terminology'
 import DataTable from './DataTable'
+
+export function BeaconInputVersion({input}: {input: BeaconInput}) {
+  const source = input.inputVersionSource
+  const version = 'inputVersion' in input ? input.inputVersion : 'v2'
+  const reason = source === 'mixed' ? 'mixed layouts'
+    : source === 'undetermined' ? 'version unspecified'
+    : source === 'selected' ? 'user-specified'
+    : source === 'metadata' ? 'declared in metadata'
+    : 'inferred from ' + source
+  return <span>Input: Beacon {version} ({reason})</span>
+}
 
 type Props = {
   report: Report
@@ -486,12 +497,13 @@ export default function ConversionReport({report, routes, onSave, onReview, deta
       return <section key={stage.stage} className="report-stage" data-stage={stage.stage} aria-label={step ? step + '. ' + name : name}>
         {step && <span className="report-step" aria-hidden="true">{step}</span>}
         <header data-step={step}><RecordFlow rows={stage.records} route={route} name={name}/></header>
-        {(stage.omop?.inputVersion || stage.omop?.outputVersion || stage.beacon?.outputVersion) &&
+        {(stage.omop?.inputVersion || stage.omop?.outputVersion || stage.beacon) &&
           <p className="report-versions">
+            {stage.beacon && 'inputVersionSource' in stage.beacon && <BeaconInputVersion input={stage.beacon}/>}
             {stage.omop?.inputVersion && <span>OMOP input: {stage.omop.declaredInputVersion ?? 'version not declared'}
               {stage.omop.inputVersion !== stage.omop.declaredInputVersion && ' (read as ' + stage.omop.inputVersion + ')'}</span>}
             {stage.omop?.outputVersion && <span>OMOP output: {stage.omop.outputVersion}</span>}
-            {stage.beacon?.outputVersion && <span>Beacon output: {stage.beacon.outputVersion}</span>}
+            {stage.beacon && 'outputVersion' in stage.beacon && <span>Beacon output: {stage.beacon.outputVersion}</span>}
           </p>}
         {report.stages.length === 1 && stage.stage !== report.conversion && <p>Only this step was checked.</p>}
         {rows.map(item =>

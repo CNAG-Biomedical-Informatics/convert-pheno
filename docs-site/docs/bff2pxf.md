@@ -54,7 +54,7 @@ a Beacon `_visit` could not be carried over.
 | Source field | Target field | Notes |
 | --- | --- | --- |
 | `phenotypicFeatures.featureType` | `phenotypicFeatures.type` | Renamed |
-| `phenotypicFeatures.excluded` | `phenotypicFeatures.excluded` | Direct; defaults to `false` when absent |
+| `phenotypicFeatures.excluded` | `phenotypicFeatures.excluded` | Falls back to the legacy `negated` flag, then `false` |
 | `phenotypicFeatures.onset` | `phenotypicFeatures.onset` | Wrapped back into a Phenopackets time element |
 | `phenotypicFeatures.resolution` | `phenotypicFeatures.resolution` | Wrapped back into a Phenopackets time element |
 | `phenotypicFeatures.evidence` | `phenotypicFeatures.evidence[]` | Beacon object is emitted as a one-item array |
@@ -66,6 +66,7 @@ a Beacon `_visit` could not be carried over.
 | --- | --- | --- |
 | <BffPath path="measurements.assayCode" /> | `measurements.assay` | Renamed |
 | <BffPath path="measurements.measurementValue" legacy="measures.measurementValue.quantity" /> | `measurements.value.quantity` | Numeric quantity arm of the Phenopackets value |
+| <BffPath path="measurements._operator" /> and numeric value | `measurements.description` | Phenopackets has no separate operator field. The description retains the comparison, e.g. `Result: >4` |
 | <BffPath path="measurements.measurementValue" /> ontology term | `measurements.value.ontologyClass` | Bare Beacon `id`/`label` is wrapped in the Phenopackets value arm |
 | <BffPath path="measurements.measurementValue.typedQuantities" /> | `measurements.complexValue.typedQuantities` | Used for complex values |
 | <BffPath path="measurements.measurementValue.typedQuantities.quantityType" /> | `measurements.complexValue.typedQuantities.type` | Inner key renamed |
@@ -98,6 +99,7 @@ a Beacon `_visit` could not be carried over.
 | Source field | Target field | Notes |
 | --- | --- | --- |
 | `diseases.diseaseCode` | `diseases.term` | Renamed |
+| `diseases.excluded` | `diseases.excluded` | Uses `negated` if `excluded` is missing. Omitted if neither is set. |
 | `diseases.ageOfOnset` | `diseases.onset` | Wrapped back into a Phenopackets time element |
 
 ### medicalActions

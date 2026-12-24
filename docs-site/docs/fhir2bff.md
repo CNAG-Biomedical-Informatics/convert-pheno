@@ -24,7 +24,7 @@ plus source-derived `datasets` and `cohorts`.
 | `Patient.id`, fallback `Patient.identifier[].value` | `id` | A stable identifier is required |
 | `Patient.gender` | `sex` | Supported FHIR administrative gender values use Beacon-compatible NCIT defaults; unsupported or absent values use unknown sex |
 | `Patient.birthDate` | `info.phenopacket.dateOfBirth` | A full date becomes a UTC midnight timestamp for later PXF conversion |
-| `Patient.deceasedDateTime` | `info.phenopacket.vitalStatus` | Sets `DECEASED` and retains `timeOfDeath.timestamp` |
+| `Patient.deceasedDateTime` | `info.phenopacket.vitalStatus` | Sets `DECEASED` and keeps the supplied date or timestamp. Invalid dates and records that also specify `deceasedBoolean` are rejected. |
 | `Patient.deceasedBoolean` | `info.phenopacket.vitalStatus.status` | Maps to `DECEASED` or `ALIVE` |
 | US Core ethnicity extension | `ethnicity` | Uses the extension coding and display/text when present |
 | `patient-birthPlace` extension | `geographicOrigin` | Two- or three-letter country values use `ISO3166-1:`; other values use a source-derived FHIR term |
@@ -49,7 +49,8 @@ plus source-derived `datasets` and `cohorts`.
 | `Observation.code` | <BffPath path="measurements[].assayCode" /> | Maps the assay coding or text |
 | `Observation.component[]` | additional <BffPath path="measurements[]" /> | Each component with a usable code and value becomes a separate measure |
 | `valueQuantity` | <BffPath path="measurements[].measurementValue" legacy="measures[].measurementValue.quantity" /> | Numeric value and coded/display unit are retained |
-| `referenceRange[].low/high` | <BffPath path="measurements[].measurementValue.referenceRange" /> | Retained when both bounds are numeric |
+| `valueQuantity.comparator` | <BffPath path="measurements[]._operator" /> | Keeps comparisons such as `<` in `<4` separate from the numeric value |
+| `referenceRange[].low/high` | <BffPath path="measurements[].measurementValue.referenceRange" legacy="measures[].measurementValue.quantity.referenceRange" /> | Both bounds must be numeric. Each component uses its own range, not the panel's. |
 | `valueCodeableConcept` | <BffPath path="measurements[].measurementValue" /> | Retained as a categorical ontology term |
 | `valueInteger`, `valueDecimal` | <BffPath path="measurements[].measurementValue" legacy="measures[].measurementValue.quantity" /> | Numeric value is retained with a not-available unit fallback when no unit exists |
 | `valueBoolean`, `valueString`, `valueCode`, `valueDateTime`, `valueDate` | <BffPath path="measurements[].measurementValue" /> | Retained as a source-derived FHIR term |

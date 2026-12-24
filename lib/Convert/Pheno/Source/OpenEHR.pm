@@ -7,6 +7,7 @@ use Convert::Pheno::IO::FileIO qw(io_yaml_or_json);
 use Convert::Pheno::Mapping::Shared qw(get_info);
 use Convert::Pheno::OpenEHR::ToBFF qw(
   extract_openehr_compositions
+  has_openehr_patient_context
   resolve_openehr_embedded_patient_id
   resolve_openehr_patient_id
 );
@@ -103,7 +104,7 @@ sub _group_documents_by_patient {
 
 sub _split_document_by_patient {
     my ( $converter, $document ) = @_;
-    return ($document) if _document_has_patient_context($document);
+    return ($document) if has_openehr_patient_context($document);
 
     my $compositions = extract_openehr_compositions($document);
     return ($document)
@@ -137,22 +138,6 @@ sub _split_document_by_patient {
             compositions => $by_patient{$_},
         }
     } @order;
-}
-
-sub _document_has_patient_context {
-    my ($document) = @_;
-    return 0 unless ref($document) eq 'HASH';
-
-    return 1
-      if ref( $document->{patient} ) eq 'HASH'
-      && defined $document->{patient}{id}
-      && length $document->{patient}{id};
-
-    return 1
-      if ref( $document->{ehr_status} ) eq 'HASH'
-      && exists $document->{ehr_status}{subject};
-
-    return 0;
 }
 
 sub _normalize_documents {

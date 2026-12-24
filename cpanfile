@@ -20,10 +20,10 @@ requires 'IO::Socket::SSL';
 requires 'Types::Standard';
 requires 'File::ShareDir::ProjectDistDir';
 requires 'Hash::Fold';
-requires 'JSONLD';
 requires 'Devel::Size';
 requires 'DateTime::Format::ISO8601';
-requires 'IO::Uncompress::Unzip';
+# Older readers can carry bytes from a skipped ZIP entry into the next table.
+requires 'IO::Uncompress::Unzip', '2.103';
 requires 'Excel::Writer::XLSX', '>= 1.12';
 
 # t

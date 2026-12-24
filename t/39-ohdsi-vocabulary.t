@@ -4,6 +4,8 @@ use warnings;
 
 use lib qw(./lib ../lib t/lib);
 use File::Temp qw(tempdir);
+use DBI;
+use Test::Exception;
 use Test::More;
 use Test::ConvertPheno qw(build_convert test_ohdsi_db_dir);
 use Convert::Pheno::DB::SQLite qw(
@@ -255,6 +257,48 @@ subtest 'exact label evidence never changes the assigned OMOP concept' => sub {
     ok( !defined $conflict->{best_candidate_id}, 'conflicting mappings produce no preferred suggestion' );
     like( $conflict->{mapping_path}, qr/First target .*Second target/, 'lists both alternatives for review' );
     close_connections_SQLite($instance);
+};
+
+subtest 'identity conflicts and large sets of review suggestions never decide a mapping' => sub {
+    my $tmp = tempdir(CLEANUP => 1);
+    my $instance = build_convert(method => 'bff2omop', term_audit_file => "$tmp/audit.tsv");
+    my $lookup = sub {
+        my ($term) = @_;
+        return resolve_standard_concept({self => $instance, term => $term, mapping_type => 'test',
+            domains => [undef, '', 'Procedure'], relationship => 'Maps to'});
+    };
+    throws_ok { resolve_standard_concept({}) } qr/requires a converter/, 'needs a converter';
+    throws_ok { resolve_standard_concept({self => $instance}) } qr/expected OMOP domain/, 'no unrestricted lookup';
+    throws_ok { $lookup->('Test') } qr/open ohdsi.db/, 'needs an open database';
+
+    my $dbh = DBI->connect('dbi:SQLite:dbname=:memory:', '', '', {RaiseError => 1});
+    $instance->{dbh}{ohdsi} = $dbh;
+    $dbh->do('CREATE TABLE OHDSI_table (concept_id INTEGER, vocabulary_id, id, label, domain_id, standard_concept, invalid_reason)');
+    $dbh->do('CREATE TABLE OHDSI_maps_to (source_concept_id INTEGER, target_concept_id INTEGER, relationship_id, invalid_reason)');
+    my $add = $dbh->prepare(q{INSERT INTO OHDSI_table VALUES (?, 'Example Vocabulary', ?, ?, 'Procedure', ?, ?)});
+    $add->execute(1, 'P', 'Same', 'S', '');
+    $add->execute(2, 'P', 'Same', 'S', '');
+    $add->execute(3, 'X', 'Obsolete', 'S', 'D');
+    $add->execute(4, 'Y', 'Ambiguous map', '', '');
+    for my $n (1..26) {
+        $add->execute(100 + $n, "A$n", 'Common', '', 'D');
+        $add->execute(200 + $n, "T$n", "Target $n", 'S', '');
+        $dbh->do(q{INSERT INTO OHDSI_maps_to VALUES (4, ?, 'Maps to', '')}, undef, 200 + $n);
+    }
+    my $duplicate = $lookup->({id => 'Example_Vocabulary:P', label => 'Target 1'});
+    is($duplicate->{decision_reason}, 'identifier_ambiguous', 'no label rescue when the code is ambiguous');
+    is($duplicate->{concept_id}, 0, 'does not select the first standard concept');
+    is($lookup->({id => 'OHDSI:3'})->{source_concept_id}, 3, 'inactive standard retained only as a source');
+    is($lookup->({id => 'OHDSI:not-a-number'})->{concept_id}, 0, 'invalid numeric reference');
+    is($lookup->({id => ':X'})->{concept_id}, 0, 'an empty prefix is not a vocabulary');
+    is($lookup->('Common')->{concept_id}, 0, 'no inference from the first 25 labels');
+    is($lookup->('Ambiguous map')->{concept_id}, 0, 'no automatic selection between many mapped targets');
+    $instance->finalize_term_audit;
+    my %rows = map { $_->{lookup_query} => $_ } @{$instance->term_audit_review->{rows}};
+    like($rows{Common}{mapping_path}, qr/more matches omitted/, 'truncated search is marked');
+    like($rows{'Ambiguous map'}{mapping_path}, qr/Target 25 .*more options omitted/, 'displayed options have a limit');
+    unlike($rows{'Ambiguous map'}{mapping_path}, qr/Target 26 /, 'only 25 shown');
+    $dbh->disconnect;
 };
 
 done_testing;

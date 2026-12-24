@@ -12,6 +12,10 @@ listed below. For example, OMOP-CDM 5.5 can produce either Beacon 2.0.0 or 2.3.0
 
 <VersionTable />
 
+Only [Beacon](bff#bff-as-input) and [OMOP-CDM](omop-cdm#omop-as-input) have
+an optional **input version** setting (`-iv` in the CLI). CDISC-ODM, Dataset-JSON
+and Dataset-XML declare their versions in the files themselves.
+
 Older [OMOP 5.3 exports](omop-cdm#omop-as-input) are read using the 5.4 layout.
 Convert-Pheno does not write 5.3 tables.
 
@@ -28,7 +32,7 @@ even when it goes through [BFF](mapping-steps) internally.
 
 <small>\* These inputs have been tested with fewer independent datasets.</small>
 
-For [inspection](conversion-recipes#inspection-outputs), BFF and PXF can also
-be exported as CSV, flattened JSON or YAML, and JSON-LD or YAML-LD.
+BFF and PXF also support [flattened CSV, JSON or YAML](conversion-recipes#inspection-outputs)
+and experimental [JSON-LD or YAML-LD export](json-ld).
 
 See [CLI conversion commands](conversion-recipes) for examples by input format.

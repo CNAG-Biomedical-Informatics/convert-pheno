@@ -666,4 +666,41 @@ SKIP: {
     }
 }
 
+subtest 'requested SPECIMEN is not evidence the source contains that table' => sub {
+    my $root = tempdir( CLEANUP => 1 );
+    my $sql = File::Spec->catfile( $root, 'study.sql' );
+    open my $fh, '>:raw', $sql or die $!;
+    print {$fh} join "\n",
+      'COPY study.person (person_id, gender_concept_id, birth_datetime) FROM stdin;',
+      "1\t8532\t1970-01-01 00:00:00", '\.',
+      'COPY study.concept (concept_id, concept_name, concept_code, vocabulary_id) FROM stdin;',
+      "8532\tFemale\tF\tGender", '\.', '';
+    close $fh or die $!;
+    my $run = sub {
+        my ($out, $stream, @sources) = @_;
+        my $convert = build_convert(
+            in_files => \@sources, method => 'omop2bff', entities => [qw(individuals biosamples)],
+            omop_tables => ['MEASUREMENT'], stream => $stream, collect_report => 1,
+            out_dir => $out, test => 1, sep => ';',
+        );
+        return $stream ? $convert->omop2bff : $convert->_run_bundle_view;
+    };
+    my %files = mimic_specimen_fixture_files();
+    for my $stream (0, 1) {
+        for my $inputs ( [$sql], [@files{qw(concept person)}] ) {
+            my $out = tempdir( DIR => $root, CLEANUP => 1 );
+            eval { $run->($out, $stream, @$inputs) };
+            like( $@, qr/requires the OMOP table <SPECIMEN>/, "missing table rejected with stream=$stream" );
+            ok( !-e File::Spec->catfile($out, 'biosamples.json'), 'no misleading empty biosample output' );
+        }
+    }
+    open $fh, '>>:raw', $sql or die $!;
+    print {$fh} "COPY study.specimen (person_id, specimen_id) FROM stdin;\n\\.\n";
+    close $fh or die $!;
+    my $out = tempdir( DIR => $root, CLEANUP => 1 );
+    $run->($out, 1, $sql);
+    is_deeply( load_json_lines(File::Spec->catfile($out, 'biosamples.json')), [],
+        'a real empty SPECIMEN table is accepted even when not explicitly selected' );
+};
+
 done_testing();

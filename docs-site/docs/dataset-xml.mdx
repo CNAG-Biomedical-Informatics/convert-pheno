@@ -3,15 +3,7 @@ title: CDISC Dataset-XML
 sidebar_label: Dataset-XML
 ---
 
-import useBaseUrl from '@docusaurus/useBaseUrl';
-
-export const DatasetXmlFormatImage = () => (
-  <img
-    src={useBaseUrl('/img/dataset-xml-format.svg')}
-    alt="Dataset-XML domains resolved through Define-XML and grouped by USUBJID before conversion"
-    className="convertFormatDiagram"
-  />
-);
+import DocFigure from '@site/src/components/DocFigure';
 
 **Category:** Clinical-trial dataset exchange
 
@@ -28,10 +20,11 @@ and Define-XML versions, but not every Dataset-XML generator.
   <div><span>Processing</span><strong>Resolved and grouped in memory</strong></div>
 </div>
 
-<figure className="convertFormatFigure">
-<DatasetXmlFormatImage />
-<figcaption>Define-XML supplies the domain and column metadata referenced by Dataset-XML</figcaption>
-</figure>
+<DocFigure
+  src="/img/dataset-xml-format.svg"
+  alt="Dataset-XML domains resolved through Define-XML and grouped by USUBJID before conversion"
+  caption="Define-XML describes the domains and columns referenced in Dataset-XML."
+/>
 
 ## What You Need
 

@@ -4,14 +4,7 @@ sidebar_label: REDCap
 ---
 
 import useBaseUrl from '@docusaurus/useBaseUrl';
-
-export const RedcapFormatImage = () => (
-  <img
-    src={useBaseUrl('/img/redcap-format.svg')}
-    alt="REDCap data, dictionary and mapping inputs producing a normalized record"
-    className="convertFormatDiagram"
-  />
-);
+import DocFigure from '@site/src/components/DocFigure';
 
 **Category:** Electronic data capture (EDC) platform
 
@@ -34,10 +27,11 @@ output. Independent validation across diverse REDCap projects remains ongoing.
   <div><span>Notes</span><strong>Keep exports as UTF-8 text files</strong></div>
 </div>
 
-<figure className="convertFormatFigure">
-<RedcapFormatImage />
-<figcaption>Project data and dictionary metadata are interpreted through the user mapping</figcaption>
-</figure>
+<DocFigure
+  src="/img/redcap-format.svg"
+  alt="REDCap data, dictionary and mapping inputs producing a normalized record"
+  caption="The data dictionary explains the codes. The mapping file assigns the fields."
+/>
 
 ## REDCap As Input
 
@@ -52,14 +46,13 @@ project files:
 Export all records and fields. Gzip-compressed CSV inputs are accepted. A
 REDCap CDISC-ODM export follows the separate [CDISC-ODM](cdisc-odm) route.
 
-<details className="convertSetupDetails">
+<details>
 <summary>REDCap export settings</summary>
 
 1. In REDCap, choose the report or project export containing all required
    records and fields.
-2. Select **CSV / Microsoft Excel (raw data)**. Raw coded values can be decoded
-   using the REDCap data dictionary; a labels export does not provide the same
-   stable mapping contract.
+2. Select **CSV / Microsoft Excel (raw data)**. Convert-Pheno uses the data
+   dictionary to look up the label for each code.
 
 <figure className="redcapExportFigure redcapExportFigure--narrow">
   <img

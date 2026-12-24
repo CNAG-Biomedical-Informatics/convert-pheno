@@ -4,14 +4,7 @@ sidebar_label: OMOP-CDM
 ---
 
 import useBaseUrl from '@docusaurus/useBaseUrl';
-
-export const OmopFormatImage = () => (
-  <img
-    src={useBaseUrl('/img/omop-format.svg')}
-    alt="Representative OMOP table joins through person and concept identifiers"
-    className="convertFormatDiagram"
-  />
-);
+import DocFigure from '@site/src/components/DocFigure';
 
 export const OmopCsvExampleDownloads = () => (
   <a href={useBaseUrl('/examples/omop/omop-export.zip')} download>Download the OMOP example (ZIP)</a>
@@ -31,10 +24,11 @@ live OMOP database**, and it can write the supported OMOP-CDM tables as CSV.
   <div><span>Notes</span><strong>`--stream` for large OMOP-to-BFF runs</strong></div>
 </div>
 
-<figure className="convertFormatFigure">
-<OmopFormatImage />
-<figcaption>Representative OMOP tables joined through person and concept identifiers</figcaption>
-</figure>
+<DocFigure
+  src="/img/omop-format.svg"
+  alt="Representative OMOP table joins through person and concept identifiers"
+  caption="OMOP clinical tables use person IDs to link events and concept IDs to identify terms."
+/>
 
 Supported directions are:
 

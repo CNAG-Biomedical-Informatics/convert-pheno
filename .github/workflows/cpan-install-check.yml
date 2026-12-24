@@ -70,7 +70,7 @@ jobs:
           name: cpan-distribution
           path: distribution
       # Install the tarball, not a checkout or a hand-maintained dependency list.
-      # No patched Net::IDN::Encode, compiler overrides, force, or skipped tests.
+      # Use the standard toolchain and run dependency tests.
       - name: Install and test the distribution on Windows
         if: runner.os == 'Windows'
         shell: pwsh

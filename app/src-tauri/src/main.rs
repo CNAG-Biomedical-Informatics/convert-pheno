@@ -42,22 +42,40 @@ struct Engine {
 }
 impl Engine {
     fn stop(&self) {
-        let _ = self
-            .client
-            .post(format!("{}/api/shutdown", self.connection.url))
-            .bearer_auth(&self.connection.token)
-            .header("X-Convert-Pheno-Local", &self.local_token)
-            .send();
-        if let Ok(mut child) = self.child.lock() {
-            for _ in 0..20 {
-                if child.try_wait().ok().flatten().is_some() {
-                    return;
-                }
-                std::thread::sleep(Duration::from_millis(50));
-            }
-            let _ = child.kill();
-            let _ = child.wait();
+        let _ = self.shutdown(false);
+    }
+
+    fn shutdown(&self, only_if_idle: bool) -> Result<(), String> {
+        let mut child = self.child.lock().map_err(|_| "Cannot check the core engine.")?;
+        if child.try_wait().ok().flatten().is_some() {
+            return Ok(());
         }
+        let query = if only_if_idle { "?ifIdle=1" } else { "" };
+        let request = self
+            .client
+            .post(format!("{}/api/shutdown{query}", self.connection.url))
+            .bearer_auth(&self.connection.token)
+            .header("X-Convert-Pheno-Local", &self.local_token);
+        if only_if_idle {
+            // Never fall back to a forced shutdown if a conversion may still be running.
+            match request.send().map(|r| r.status()) {
+                Ok(status) if status.is_success() => {}
+                Ok(reqwest::StatusCode::CONFLICT) => return Err(
+                    "Wait for conversions and mapping previews to finish, then try again.".into()
+                ),
+                _ => return Err("Could not confirm the engine was idle. Update stopped.".into()),
+            }
+        } else {
+            let _ = request.send();
+        }
+        for _ in 0..20 {
+            if child.try_wait().ok().flatten().is_some() {
+                return Ok(());
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        let _ = child.kill();
+        child.wait().map(|_| ()).map_err(|_| "Could not stop the core engine.".into())
     }
     fn json(&self, response: reqwest::blocking::Response) -> Result<Value, String> {
         let ok = response.status().is_success();
@@ -534,6 +552,7 @@ fn open_external(url: String) -> Result<(), String> {
         "https://cnag-biomedical-informatics.github.io/convert-pheno/",
         "https://cnag-biomedical-informatics.github.io/convert-pheno/terminology-search",
         "https://github.com/CNAG-Biomedical-Informatics/convert-pheno",
+        "https://github.com/CNAG-Biomedical-Informatics/convert-pheno/releases/latest",
         "https://drive.google.com/drive/folders/1-5Ywf-hhwb8bX1sRNV2Tf3EjH4TCaC8P?usp=sharing",
     ]
     .contains(&url.as_str())
@@ -896,6 +915,8 @@ fn main() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_clipboard_manager::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(release_check::Updates::default())
         .setup(|app| {
             app.manage(ExitApproval(AtomicBool::new(false)));
             app.manage(start_engine(app)?);
@@ -912,15 +933,6 @@ fn main() {
             Ok(())
         })
         .on_menu_event(|app, event| {
-            if event.id().as_ref() == "updates" {
-                let app = app.clone();
-                tauri::async_runtime::spawn_blocking(move || {
-                    let message = release_check::check(env!("CARGO_PKG_VERSION"))
-                        .unwrap_or_else(|error| format!("Could not check for updates. {error}\n\nTry again later or visit the GitHub repository from Help."));
-                    app.dialog().message(message).title("Convert-Pheno updates").blocking_show();
-                });
-                return;
-            }
             let _ = app.emit("desktop-menu", event.id().as_ref());
         })
         .on_window_event(|window, event| {
@@ -934,6 +946,9 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             project_file,
             finish_quit,
+            release_check::check_for_updates,
+            release_check::install_update,
+            release_check::cancel_update,
             confirm_action,
             connection,
             select_paths,

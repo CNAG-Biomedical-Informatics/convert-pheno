@@ -292,7 +292,12 @@ post '/api/shutdown' => sub {
     my $local = $ENV{CONVERT_PHENO_LOCAL_TOKEN};
     return render_error($c,403,'local_access_denied','Native shutdown is not authorized')
       unless $local && secure_compare($c->req->headers->header('X-Convert-Pheno-Local') || '',$local);
-    $jobs->shutdown;
+    if ($c->param('ifIdle')) {
+        return render_error($c,409,'engine_busy','Wait for conversions and mapping previews to finish')
+          unless $jobs->shutdown_if_idle;
+    } else {
+        $jobs->shutdown;
+    }
     $c->render(json => {ok => Mojo::JSON->true});
     Mojo::IOLoop->timer(0.2 => sub { Mojo::IOLoop->stop });
 };

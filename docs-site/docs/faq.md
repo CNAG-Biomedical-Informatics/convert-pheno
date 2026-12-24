@@ -224,7 +224,8 @@ Gzip support is available for these file families:
 
 | File family | Typical use | Read `.gz` | Write `.gz` | Notes |
 | --- | --- | --- | --- | --- |
-| JSON / YAML structured files | `BFF`, `PXF`, `JSON-LD`, flattened `JSON/YAML`, mapping files, schema files | Yes | Yes | Implemented through the shared JSON/YAML I/O layer for `.json`, `.yaml`, `.yml`, `.jsonld`, `.yamlld`, `.ymlld` and their `.gz` variants |
+| JSON / YAML structured files | `BFF`, `PXF`, mapping and schema files | Yes | Yes | Use `.json.gz`, `.yaml.gz` or `.yml.gz` for compressed files. |
+| [Linked data](json-ld) | JSON-LD and YAML-LD exports | N/A | Yes | Use `.jsonld.gz`, `.yamlld.gz` or `.ymlld.gz`. |
 | CSV / TSV / TXT tabular inputs | `csv2*`, `redcap2*`, REDCap dictionary files | Yes | N/A | Input readers accept `.csv.gz`, `.tsv.gz` and `.txt.gz` |
 | SQL dumps | `omop2*` from `.sql` dumps | Yes | N/A | OMOP SQL input accepts `.sql.gz` |
 | Streamed OMOP output | `omop2bff --stream` | N/A | Yes | CLI restricts streamed OMOP output to `json` or `json.gz` |

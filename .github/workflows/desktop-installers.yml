@@ -35,7 +35,18 @@ jobs:
         with:
           fetch-depth: 0
 
-      - uses: dtolnay/rust-toolchain@1.86.0
+      - name: Require updater credentials for stable builds
+        if: github.event_name == 'push'
+        shell: bash
+        env:
+          CONFIGURED: ${{ vars.CONVERT_PHENO_UPDATER_PUBLIC_KEY != '' && secrets.TAURI_SIGNING_PRIVATE_KEY != '' && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD != '' }}
+        run: |
+          if [[ "$CONFIGURED" != true ]]; then
+            echo "::error::Configure the Desktop updater key pair and password before tagging. See app/README.md."
+            exit 1
+          fi
+
+      - uses: dtolnay/rust-toolchain@1.90.0
 
       - uses: actions/setup-node@v6
         with:
@@ -73,14 +84,6 @@ jobs:
         with:
           perl-version: '5.42'
           distribution: strawberry
-
-      # Net::IDN::Encode 2.500 uses a Perl C API removed in Perl 5.38.
-      # Remove this step once https://github.com/cfaerber/Net-IDN-Encode/pull/11
-      # is included in a CPAN release.
-      - name: Install Windows Net::IDN::Encode compatibility patch
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: cpanm --verbose --notest https://github.com/ernix/Net-IDN-Encode/archive/3ebe6f2e239b470efcb64a044edc8202798188af.tar.gz
 
       - name: Install Perl dependencies
         run: cpanm --notest --configure-timeout 300 --installdeps .
@@ -174,8 +177,9 @@ jobs:
       - name: Build installer
         working-directory: app
         env:
+          CONVERT_PHENO_UPDATER_PUBLIC_KEY: ${{ github.event_name == 'push' && vars.CONVERT_PHENO_UPDATER_PUBLIC_KEY || '' }}
           CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: ${{ runner.os == 'Windows' && '-C target-feature=+crt-static' || '' }}
-        run: npm run tauri build -- --bundles ${{ matrix.bundle }}
+        run: npm run tauri build -- --bundles ${{ matrix.bundle }} -- --locked
 
       - name: Inspect Linux package
         if: runner.os == 'Linux'
@@ -240,6 +244,17 @@ jobs:
               raise SystemExit('Packaged desktop startup failed')
           PY
 
+          # Tauri installs an app bundle, not a DMG. Archive the same app we
+          # verified and launched, without AppleDouble metadata files.
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            archive="${image%.dmg}.app.tar.gz"
+            COPYFILE_DISABLE=1 tar -czf "$archive" -C "$mount_dir" "$(basename "$app_bundle")"
+            mkdir "$RUNNER_TEMP/extracted-update"
+            tar -xzf "$archive" -C "$RUNNER_TEMP/extracted-update"
+            codesign --verify --deep --strict "$RUNNER_TEMP/extracted-update/$(basename "$app_bundle")"
+            shasum -a 256 "$archive" > "$archive.sha256"
+          fi
+
       - name: Install and inspect Windows package
         if: runner.os == 'Windows'
         working-directory: app
@@ -283,6 +298,7 @@ jobs:
             app/src-tauri/target/release/bundle/appimage/convert-pheno-*.AppImage
             app/src-tauri/target/release/bundle/appimage/*.sha256
             app/src-tauri/target/release/bundle/dmg/convert-pheno-*.dmg
+            app/src-tauri/target/release/bundle/dmg/convert-pheno-*.app.tar.gz
             app/src-tauri/target/release/bundle/dmg/*.sha256
             app/src-tauri/target/release/bundle/nsis/convert-pheno-*-setup.exe
             app/src-tauri/target/release/bundle/nsis/*.sha256
@@ -303,21 +319,18 @@ jobs:
           path: release-assets
           merge-multiple: true
 
-      - name: Verify and publish inspected installers
+      - name: Verify inspected files
         env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASE_EVENT: ${{ github.event_name }}
-          RELEASE_TAG: ${{ github.ref_name }}
           PLATFORMS: ${{ inputs.platforms }}
         shell: bash
         run: |
-          version="$(tr -d '\r\n' < VERSION)"
           mapfile -t installers < <(find release-assets -type f \
-            \( -name '*.AppImage' -o -name '*.dmg' -o -name '*-setup.exe' \) \
+            \( -name '*.AppImage' -o -name '*.dmg' -o -name '*-setup.exe' -o -name '*.app.tar.gz' \) \
             -print | sort)
           mapfile -t sidecars < <(find release-assets -type f -name '*.sha256' -print | sort)
           mapfile -t downloaded < <(find release-assets -type f -print | sort)
           expected=5
+          [[ "$GITHUB_EVENT_NAME" != push ]] || expected=7
           [[ "$PLATFORMS" != windows ]] || expected=1
           [[ "$PLATFORMS" != macos-linux ]] || expected=4
           test "${#installers[@]}" -eq "$expected"
@@ -329,9 +342,6 @@ jobs:
           # Artifact downloads retain bundle subdirectories. Stage the flat
           # layout users download, rejecting duplicate filenames with ln.
           mkdir publish
-          checksum_file=publish/SHA256SUMS
-          assets=()
-          : > "$checksum_file"
           for installer in "${installers[@]}"; do
             sidecar="$installer.sha256"
             test -f "$sidecar"
@@ -340,11 +350,39 @@ jobs:
             test "${recorded_digest,,}" = "$actual_digest"
             name="$(basename "$installer")"
             ln "$installer" "publish/$name"
-            assets+=("publish/$name")
-            printf '%s  %s\n' "$actual_digest" "$name" >> "$checksum_file"
           done
-          (cd publish && sha256sum --check SHA256SUMS)
-          assets+=("$checksum_file")
+
+      - uses: actions/setup-node@v6
+        if: github.event_name == 'push'
+        with:
+          node-version: 24
+      - name: Prepare update signer
+        if: github.event_name == 'push'
+        working-directory: app
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y minisign
+          npm ci --ignore-scripts --no-audit --no-fund
+          node --test scripts/sign-updates.test.mjs
+      - name: Sign and verify updates
+        if: github.event_name == 'push'
+        env:
+          CONVERT_PHENO_UPDATER_PUBLIC_KEY: ${{ vars.CONVERT_PHENO_UPDATER_PUBLIC_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: node app/scripts/sign-updates.mjs publish "$GITHUB_REF_NAME"
+
+      - name: Publish inspected files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_EVENT: ${{ github.event_name }}
+          RELEASE_TAG: ${{ github.ref_name }}
+          PLATFORMS: ${{ inputs.platforms }}
+        shell: bash
+        run: |
+          version="$(tr -d '\r\n' < VERSION)"
+          (cd publish && sha256sum -- * > SHA256SUMS && sha256sum --check SHA256SUMS)
+          assets=(publish/*)
           if [[ "$RELEASE_EVENT" == push ]]; then
             if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
               test "$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" = true
@@ -353,7 +391,7 @@ jobs:
               gh release create "$RELEASE_TAG" "${assets[@]}" \
                 --repo "$GITHUB_REPOSITORY" --verify-tag --draft \
                 --title "Convert-Pheno $version" \
-                --notes "Desktop installers and SHA256SUMS for Convert-Pheno $version. Review platform tests and release notes before publishing."
+                --notes "Desktop installers, signed updates and SHA256SUMS for Convert-Pheno $version. Review platform tests and release notes before publishing."
             fi
             exit 0
           fi

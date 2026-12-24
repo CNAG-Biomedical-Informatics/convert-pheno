@@ -3,15 +3,7 @@ title: Sentinel CDM
 sidebar_label: Sentinel CDM
 ---
 
-import useBaseUrl from '@docusaurus/useBaseUrl';
-
-export const SentinelFormatImage = () => (
-  <img
-    src={useBaseUrl('/img/sentinel-format.svg')}
-    alt="Exported Sentinel CDM tables grouped by patient before conversion to BFF, PXF, or OMOP-CDM"
-    className="convertFormatDiagram"
-  />
-);
+import DocFigure from '@site/src/components/DocFigure';
 
 **Category:** Distributed health-data network CDM
 
@@ -28,10 +20,11 @@ outside those fixtures may need further mapping work.
   <div><span>Processing</span><strong>Grouped by `PATID` in memory</strong></div>
 </div>
 
-<figure className="convertFormatFigure">
-<SentinelFormatImage />
-<figcaption>Data-partner tables are joined to DEMOGRAPHIC by PATID before target conversion</figcaption>
-</figure>
+<DocFigure
+  src="/img/sentinel-format.svg"
+  alt="Exported Sentinel CDM tables grouped by patient before conversion to BFF, PXF, or OMOP-CDM"
+  caption="PATID links each clinical record to the DEMOGRAPHIC table."
+/>
 
 ## What You Need
 

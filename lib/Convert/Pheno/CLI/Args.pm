@@ -80,6 +80,28 @@ sub _path_key {
     return $^O eq 'MSWin32' || $^O eq 'darwin' ? lc $key : $key;
 }
 
+sub _check_output_paths {
+    my ( $data, $outputs, $log, $usage_error ) = @_;
+    my %reserved;
+    for my $path (@$outputs) {
+        $usage_error->("Use a separate filename for each output; <$path> is used more than once")
+          if $reserved{_path_key($path)}++;
+    }
+
+    # A log is written before reading the inputs. Neither it nor a report
+    # may replace an input, an output, or another report, even with -O.
+    for my $path ( @$data{qw(in_file mapping_file schema_file redcap_dictionary define_xml exposures_file)},
+        @{ $data->{in_files} || [] } ) {
+        $reserved{_path_key($path)} = 1 if defined $path;
+    }
+    for my $extra ( ['--log', $log], ['--term-audit', $data->{term_audit_file}],
+        ['--conversion-report', $data->{conversion_report_file}] ) {
+        my ( $flag, $path ) = @$extra;
+        next unless defined $path;
+        $usage_error->("Use a separate filename for $flag") if $reserved{_path_key($path)}++;
+    }
+}
+
 sub build_cli_request {
     my (%arg) = @_;
     my $argv           = $arg{argv} || [];
@@ -491,7 +513,7 @@ sub build_cli_request {
         },
         {
             condition => sub { ( $out_csv || $out_jsonf || $out_jsonld ) && ( !$in_bff && !$in_pxf ); },
-            message   => "Sorry, <--ocsv>, <--ojsonf> and <--ojsonf> are only compatible with <--ibff> or <--ipxf>\n",
+            message   => "The flags <--ocsv>, <--ojsonf> and <--ojsonld> are only compatible with <--ibff> or <--ipxf>\n",
         },
         {
             condition => sub { $out_omop_selected && !$ohdsi_db },
@@ -508,15 +530,15 @@ sub build_cli_request {
 
     my @entity_list =
       @entities_args
-      ? map { uc($_) eq 'ALL' ? () : $_ } grep { length } map { s/^\s+|\s+$//gr } @entities_args
+      ? map { s/^\s+|\s+$//gr } @entities_args
       : ('individuals');
 
-    @entity_list = ('individuals') unless @entity_list;
-
     my %supported_entities = map { $_ => 1 } qw(individuals biosamples datasets cohorts);
+    my %requested;
     for my $entity (@entity_list) {
-        $usage_error->("Unsupported entity <$entity> in --entities")
+        $usage_error->("Unsupported entity <$entity> in --entities. Name each entity: individuals, biosamples, datasets or cohorts")
           unless $supported_entities{$entity};
+        $usage_error->("Duplicate entity <$entity> in --entities") if $requested{$entity}++;
     }
 
     $usage_error->("The flag <--entities> is only valid with BFF output")
@@ -701,20 +723,17 @@ sub build_cli_request {
         my $file = _resolve_output_path( $out_dir, $conversion_report );
         $usage_error->("Please select an existing directory for --conversion-report")
           unless -d dirname($file) && !-d $file;
-        my @reserved = ( $resolved_in_file, @{ $data{in_files} || [] }, $mapping_file,
-            $schema_file, $term_audit_file, values %output_name_overrides );
-        push @reserved, $log_file if defined $log;
-        if ( @entities_args ) {
-            push @reserved, map { $output_name_overrides{$_} // catfile($out_dir, "$_.json") } @entity_list;
-        }
-        else {
-            push @reserved, $out_file;
-        }
-        my $key = _path_key($file);
-        $usage_error->("Use a separate filename for --conversion-report")
-          if grep { defined $_ && _path_key($_) eq $key } @reserved;
         $data{collect_report} = 1;
         $data{conversion_report_file} = $file;
+    }
+    if ( @out_name_specs || defined $log || defined $term_audit || defined $conversion_report ) {
+        my @outputs = ($out_file);
+        if ( @entities_args || $out_omop_selected ) {
+            my $suffix = $out_omop_selected ? '.csv' : '.json';
+            @outputs = map { $output_name_overrides{$_} // catfile($out_dir, $_ . $suffix) }
+              ( $out_omop_selected ? @omop_supported_tables : @entity_list );
+        }
+        _check_output_paths( \%data, \@outputs, defined $log ? $log_file : undef, $usage_error );
     }
     $data{default_vital_status} = $default_vital_status if defined $default_vital_status;
     $data{debug}                = $debug if defined $debug;

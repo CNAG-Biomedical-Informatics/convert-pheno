@@ -197,7 +197,7 @@
   </g>
   <text class="output-title" x="932" y="96">Beacon v2 Models (BFF)</text>
   <text class="output-detail" x="932" y="122">individuals &#183; biosamples &#183; datasets &#183; cohorts</text>
-  <text class="output-detail" x="932" y="145">Single file or entity-aware collections</text>
+  <text class="output-detail" x="932" y="145">One file per selected collection</text>
 
   <g filter="url(#soft-shadow)">
     <rect class="card" x="838" y="190" width="410" height="82" rx="10"/>
@@ -215,7 +215,7 @@
   <rect class="icon-surface" x="858" y="301" width="54" height="54" rx="14"/>
   <g class="icon-line"><ellipse cx="885" cy="313" rx="16" ry="6"/><path d="M869 313V341C869 344 876 347 885 347S901 344 901 341V313M869 326C869 329 876 332 885 332S901 329 901 326"/></g>
   <text class="output-title" x="932" y="322">OMOP-CDM tables</text>
-  <text class="output-detail" x="932" y="346">Validated CSV tables for database loading</text>
+  <text class="output-detail" x="932" y="346">One CSV file per table</text>
 
   <g filter="url(#soft-shadow)">
     <rect class="card" x="838" y="384" width="410" height="82" rx="10"/>

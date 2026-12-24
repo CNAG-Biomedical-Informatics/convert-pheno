@@ -8,7 +8,8 @@ use Convert::Pheno::Operations qw(version_option);
 
 our @EXPORT_OK = qw(
   DEFAULT_BEACON_VERSION beacon_versions require_beacon_version
-  resolve_beacon_version beacon_output_adapter adapt_beacon_bundle normalize_bff_individual
+  resolve_beacon_version beacon_output_adapter adapt_beacon_bundle adapt_beacon_report normalize_bff_individual
+  inspect_beacon_input
 );
 use constant DEFAULT_BEACON_VERSION => version_option('beacon', 'output_version')->{default};
 
@@ -56,8 +57,67 @@ sub adapt_beacon_bundle {
     return $bundle;
 }
 
-# Files need not identify their schema. Accept both spellings without
-# inferring a version or modifying any of the caller's records.
+# Checks run on the internal records. Only the final Beacon stage has
+# public field names; keep check references intact for Desktop examples.
+sub adapt_beacon_report {
+    my ( $stage, $version ) = @_;
+    $stage->{beacon} = { outputVersion => $version };
+    for my $item ( @{ $stage->{records} }, @{ $stage->{checks} } ) {
+        if ( $version eq '2.0.0' ) {
+            $item->{target} =~ s/^(?:individuals\.)?\Kmeasurements\b/measures/;
+        }
+        elsif ( $version eq '2.3.0' ) {
+            $item->{target} =~ s/^(?:individuals\.|biosamples\.)?measurements\.measurementValue\K\.quantity\b//;
+            $item->{target} =~ s/^(?:diseases\.ageOfOnset|treatments\.ageAtOnset)\K\.age\b//;
+        }
+    }
+}
+
+# Only infer the input version from a field unique to one supported layout.
+# Both versions call the collection "measurements" in biosamples.
+my %INPUT_FIELD = ('2.0.0' => 'measures', '2.3.0' => 'measurements');
+my %FIELD_VERSIONS;
+for my $version (@{ version_option('beacon', 'input_version')->{values} }) {
+    push @{ $FIELD_VERSIONS{$INPUT_FIELD{$version}} }, $version;
+}
+
+sub inspect_beacon_input {
+    my ($input, $requested) = @_;
+    my $records = ref($input) eq 'ARRAY' ? $input : [$input];
+    my %evidence;
+    for my $i (0 .. $#$records) {
+        my $record = $records->[$i];
+        my $number = $i + 1;
+        die "Beacon record $number must be an object.\n" unless ref($record) eq 'HASH';
+        my $info = $record->{info};
+        my $origin = ref($info) eq 'HASH' ? $info->{convertPheno} : undef;
+        my $declared = ref($origin) eq 'HASH' ? $origin->{beaconSchemaVersion} : undef;
+        if (defined $declared) {
+            die "Beacon record $number declares an unsupported beaconSchemaVersion.\n"
+              unless !ref($declared) && exists $INPUT_FIELD{$declared};
+            die "Beacon record $number declares $declared but the selected input version is $requested.\n"
+              if defined $requested && $declared ne $requested;
+            $evidence{$declared} = 'metadata';
+        }
+
+        my @fields = grep { exists $record->{$_} } keys %FIELD_VERSIONS;
+        next unless @fields;
+        die "Beacon record $number has both measures and measurements. Supply only one collection.\n"
+          if @fields > 1;
+        my $field = $fields[0];
+        my $expected = $requested // $declared;
+        die "Beacon record $number uses $field. Beacon $expected expects $INPUT_FIELD{$expected}.\n"
+          if defined $expected && $field ne $INPUT_FIELD{$expected};
+        my $versions = $FIELD_VERSIONS{$field};
+        $evidence{$versions->[0]} //= $field if @$versions == 1;
+    }
+    return {inputVersion => $requested, inputVersionSource => 'selected'} if defined $requested;
+    return {inputVersionSource => 'undetermined'} unless %evidence;
+    return {inputVersionSource => 'mixed'} if keys(%evidence) > 1;
+    my ($version) = keys %evidence;
+    return {inputVersion => $version, inputVersionSource => $evidence{$version}};
+}
+
 sub normalize_bff_individual {
     my ($self, $record) = @_;
     return $record if $self->{method_ori} && $self->{method_ori} ne $self->{method};

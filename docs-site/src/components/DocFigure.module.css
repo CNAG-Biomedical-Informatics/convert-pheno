@@ -1,0 +1,98 @@
+.figure {
+  max-width: 100%;
+}
+
+.thumbnail {
+  display: block;
+  position: relative;
+  margin-inline: auto;
+  border: 1px solid var(--cp-line);
+  border-radius: var(--ifm-global-radius);
+  cursor: zoom-in;
+}
+
+.figure:has(figcaption) {
+  max-width: 45rem;
+}
+
+.thumbnail:hover,
+.thumbnail:focus-visible {
+  border-color: var(--ifm-color-primary);
+}
+
+.figure .thumbnail img,
+.figure .viewport img {
+  margin: 0;
+  width: 100%;
+  border-radius: inherit;
+}
+
+.thumbnail svg {
+  position: absolute;
+  top: 0.4rem;
+  right: 0.4rem;
+  width: 1.65rem;
+  padding: 0.23rem;
+  border: 1px solid var(--cp-line);
+  border-radius: 0.3rem;
+  background: var(--ifm-background-surface-color);
+  color: var(--ifm-color-primary);
+}
+
+.figure:has(figcaption) .thumbnail svg {
+  top: calc(100% + 0.5rem);
+  right: 0;
+}
+
+.figure figcaption {
+  min-height: 1.65rem;
+  margin-top: 0.6rem;
+  padding-inline: 1.85rem;
+}
+
+.dialog {
+  padding: 0;
+  width: min(94vw, 1440px);
+  max-width: none;
+  max-height: 94vh;
+  border: 1px solid var(--cp-line);
+  border-radius: var(--ifm-global-radius);
+  background: var(--ifm-background-surface-color);
+}
+
+.dialog::backdrop {
+  background: rgb(5 22 31 / 68%);
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 3rem;
+  padding-inline: 0.85rem;
+  font-size: 0.94rem;
+}
+
+.bar button {
+  padding: 0.25rem 0.8rem;
+  border: 1px solid var(--cp-control-border);
+  border-radius: 0.3rem;
+  background: var(--cp-wash);
+  color: var(--cp-ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+.viewport {
+  max-height: calc(94vh - 3.2rem);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.figure .viewport img {
+  min-width: 68rem;
+}
+
+.figure .viewport img[src$='.svg'] {
+  min-width: 45rem;
+}

@@ -488,7 +488,7 @@ Ontology queries can come from different places:
 | `query: { from: value }` | Search by label (the default) |
 | `query: { from: value, column: id }` | Look up the recorded code exactly and read its label |
 | `query: { from: field }` | Search using the source column name |
-| `query: { from: fieldNote }` | Search using the REDCap dictionary field note |
+| `query: { from: fieldNote }` | Search the REDCap field note, the Dataset-JSON column label or the Define-XML item description. For SDTM, a missing description falls back to the variable name. |
 | `query: Hemoglobin Measurement` | Search a fixed label |
 | `query: { literal: 'NCIT:C28397', column: id }` | Look up a fixed identifier |
 | `term: { id: 'NCIT:C28397', label: Asthma }` | Assign the same term to all rows that satisfy the rule |
@@ -547,9 +547,10 @@ treatments:
 Both rules inherit `Milligram`. The aspirin rule also inherits the oral route;
 the infliximab rule replaces only that route with the intravenous route.
 
-The merge is recursive: rule values override matching defaults, while
-unmentioned defaults remain in place. Arrays are replaced rather than joined,
-and setting an optional property to `null` removes its inherited value.
+If a rule reads a column instead of using a fixed value, the column wins.
+Likewise, `terms` replaces a fixed `term`, but keeps an inherited `query`
+for values not in the dictionary. Set an optional property to `null` to
+remove it. Arrays are replaced rather than joined.
 Defaults apply only to target properties and only within their section;
 `sourceField`, `optional`, and `when` always remain visible on each rule.
 

@@ -6,7 +6,7 @@ into local assets; Tauri loads those assets without a frontend HTTP server.
 
 ## Development
 
-Install the repository's Perl dependencies, Node.js dependencies, Rust, and the
+Install the repository's Perl dependencies, Node.js 24, Rust 1.90 and the
 native Tauri build prerequisites for your platform. Then, from this directory:
 
 ```sh
@@ -132,10 +132,10 @@ For CSV or REDCap to Beacon or Phenopackets, select Evidence > Search & edit
 mapping on an editable value in the latest run. Apply the change to the draft,
 then select Check & rerun. In Outputs, choose Compare with original run.
 
-Help includes About Convert-Pheno and Check for Updates. Update checks contact
-GitHub only when requested, send no conversion data, and never install anything.
-The check compares the desktop version with the latest stable version tag;
-it does not guarantee a packaged desktop installer is available for each platform.
+Use **Help > Check for Updates** to check GitHub for a published Desktop release.
+**Settings > Desktop updates** can also check once at startup (off by default).
+No conversion data is sent. Only **Install and restart** downloads an update.
+Source builds and unsigned compatibility builds link to the manual installers.
 
 On Linux systems without a `/dev/dri` graphics device, such as some virtual
 machines, the desktop automatically uses WebKit software compositing. An explicit
@@ -169,19 +169,68 @@ npm test
 cargo test --manifest-path src-tauri/Cargo.toml --offline
 ```
 
-Unsigned test installers are built manually with the `Build desktop test
-installers` GitHub Actions workflow. It packages a private Perl runtime and the
-engine resources, relocation-tests that runtime, and produces short-lived
-AppImage, DMG, and NSIS artifacts. These pre-release packages do not depend on a
-system Perl. The default `macos-linux` run publishes the inspected installers
-and checksums together as a GitHub prerelease once all four jobs pass. Choose
-`windows` to run Windows packaging diagnostics independently; that run retains
-successful packages as workflow artifacts and does not publish a release.
+## Signed Desktop updates
 
-The workflow builds Linux x86_64 and ARM64, macOS Apple Silicon and Intel, and
-Windows x86_64 packages. The macOS package uses an ad-hoc signature and the
-Windows package is unsigned; public distribution still requires the respective
-Developer ID/notarization and Authenticode release credentials.
+The **Build desktop installers** workflow packages the core engine and runtime.
+Manual runs build compatibility prereleases without production keys. A stable
+tag builds all five platforms into a **draft**. Only publishing the release as
+the latest stable release makes it visible to Desktop. Use a manual installer
+to upgrade from 0.36 or earlier.
+
+### One-time setup for maintainers
+
+Use the existing Convert-Pheno key if one exists. Otherwise, from `app/`, run:
+
+```sh
+mkdir -p -m 700 ~/.tauri/convert-pheno
+npm run tauri signer generate -- -w ~/.tauri/convert-pheno/convert-pheno.key
+```
+
+Choose a nonempty password. Back up the key and password securely outside
+the checkout. Do not generate a fresh key for each release: installed copies
+trust the public key embedded when they were built. If the private key is
+lost, those users will need a manual install.
+
+In the repository's **Settings > Secrets and variables > Actions**, set:
+
+| Type | Name | Value |
+|---|---|---|
+| Variable | `CONVERT_PHENO_UPDATER_PUBLIC_KEY` | Contents of `convert-pheno.key.pub` |
+| Secret | `TAURI_SIGNING_PRIVATE_KEY` | Contents of `convert-pheno.key`, not a path |
+| Secret | `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | Signing password |
+
+Alternatively, use GitHub CLI. Enter the signing password at the last prompt:
+
+```sh
+repo=CNAG-Biomedical-Informatics/convert-pheno
+key=~/.tauri/convert-pheno/convert-pheno.key
+gh variable set CONVERT_PHENO_UPDATER_PUBLIC_KEY --repo "$repo" < "$key.pub"
+gh secret set TAURI_SIGNING_PRIVATE_KEY --repo "$repo" < "$key"
+gh secret set TAURI_SIGNING_PRIVATE_KEY_PASSWORD --repo "$repo"
+```
+
+### Before publishing
+
+The installer jobs embed only the public key. The collector signs the final
+AppImages and Windows setup file, plus an archive of each inspected Mac app.
+It verifies every signature, filename and Desktop version before writing
+`latest.json`. This [Tauri signature](https://v2.tauri.app/plugin/updater/)
+is separate from Apple notarization and Windows Authenticode.
+
+1. Check that the tag matches `VERSION` and the manifest uses the corresponding
+   Desktop version (for example, tag `1.01` means `1.1.0`).
+2. Check the draft for five installers, two Mac `.app.tar.gz` files,
+   `latest.json` and `SHA256SUMS`. Compare the eight listed hashes with
+   GitHub's asset digests. The signatures are inside the manifest.
+3. Test upgrades on each OS, including cancellation and an unsaved project.
+   The updater must not interrupt a conversion, mapping preview or database
+   installation. After restart, check the installed version and run history.
+
+For an offline signing check, install `minisign` and run
+`node --test scripts/sign-updates.test.mjs` from `app/`. It generates and
+removes disposable keys. It neither contacts GitHub nor installs an update.
+
+## Terminology resources
 
 `ohdsi.db` remains an optional external download because it is approximately
 3.2 GB. In Resources, Download and install streams it from Google Drive into a

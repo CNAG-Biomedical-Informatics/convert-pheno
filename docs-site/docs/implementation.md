@@ -6,7 +6,13 @@ slug: /implementation
 
 ## Components
 
-`Convert-Pheno` exposes several interfaces around one conversion implementation. The [CLI](use-as-a-command-line-interface), [Perl module](use-as-a-module), and Mojolicious HTTP(s) API call the Perl core. The native [desktop application](graphical-interface), available from Convert-Pheno 0.35, starts a private loopback instance of that API and a local worker queue. The Python binding reaches the same core through a small JSON subprocess bridge. Mapping and conversion behavior are therefore not reimplemented by each interface.
+[Desktop](graphical-interface), the [CLI](use-as-a-command-line-interface)
+and the [HTTP API](use-as-an-api) use the same conversion engine.
+Desktop starts the API on your computer and queues conversions in the background.
+The CLI calls the engine directly.
+
+The engine is a [Perl module](use-as-a-module). The Python binding starts
+a local process and exchanges data with the module as JSON.
 
 ```mermaid
 %%{init: {'theme':'neutral'}}%%
@@ -27,24 +33,17 @@ graph TB
   style E fill: #FFFF33, stroke: #FFFF33
   style F fill: #FFFF33, stroke: #FFFF33
 ```
-<figcaption>Diagram showing Convert-Pheno implementation</figcaption>
+<figcaption>The CLI, modules and API implementations share the same conversion code.</figcaption>
 
-:::tip[Which one should I use?]
-Most users should start with the [CLI](use-as-a-command-line-interface). From version 0.35, the [desktop application](graphical-interface) provides a native interface for interactive conversions. The [module](use-as-a-module) and [HTTP(s) APIs](use-as-an-api) are intended for developers embedding conversions in other software.
+For new HTTP clients, use the **Mojolicious API**. It accepts JSON and
+file uploads. The FastAPI example supports only JSON and is planned for
+deprecation. This does not affect the Python binding.
 
-:::
-:::note[API scope]
-The Mojolicious HTTP(s) API accepts both self-contained JSON and registry-defined multipart uploads and is the supported server for new integrations. The smaller FastAPI reference server intentionally exposes only JSON-capable routes and is retained temporarily before future deprecation. This does not affect the Python module binding. Streaming and large inputs remain CLI or module workflows.
-
-:::
 ## Software architecture
 
-All interfaces use the same conversion core. A shared route registry keeps the
-CLI, Perl module, Python binding, Mojolicious API, and desktop application aligned on which
-conversions are available. The desktop application reads the public portion of this
-registry instead of maintaining a separate conversion matrix.
-
-A conversion follows four main steps:
+The [conversion registry](https://github.com/CNAG-Biomedical-Informatics/convert-pheno/blob/main/share/schema/public-conversions.json)
+lists the inputs, outputs and options for each conversion. Desktop uses this
+list to show the options that apply to the selected files.
 
 1. **Select the route.** The requested input and output determine which
    conversion steps are needed.
@@ -61,6 +60,6 @@ For BFF output, `-obff FILE` writes one `individuals` collection. Use
 `-obff --entities ... --out-dir ...` when separate `individuals`, `biosamples`,
 `datasets`, or `cohorts` files are needed.
 
-File output is staged before replacing an existing destination, reducing the
-risk of leaving a partial file after an error. Large supported OMOP input
-routes can also use streaming to limit memory use.
+Convert-Pheno writes files to temporary locations before replacing existing
+files. For large OMOP exports, [streaming](omop-cdm#memory-and-streaming)
+can reduce memory use.

@@ -10,7 +10,7 @@ use Exporter 'import';
 use Convert::Pheno::Utils::Default qw(get_defaults);
 use Convert::Pheno::Mapping::Shared;
 
-our @EXPORT_OK = qw(map_pxf_to_individual);
+our @EXPORT_OK = qw(map_pxf_to_individual map_pxf_procedure map_pxf_measurement);
 
 my $DEFAULT = get_defaults();
 
@@ -47,9 +47,6 @@ sub _map_diseases {
             $disease{ageOfOnset}  = _map_time_element_value( $disease{onset} )
               if exists $disease{onset};
 
-            for (qw/excluded negated/) {
-                $disease{$_} = $disease{$_} if exists $disease{$_};
-            }
 
             for (qw/term onset/) {
                 delete $disease{$_} if exists $disease{$_};
@@ -241,7 +238,11 @@ sub _map_evidence {
 
     if ( ref($evidence) eq 'ARRAY' ) {
         # Beacon v2 individuals still models evidence as a single object.
-        $mapped->{info}{phenopacket}{evidence} = $evidence;
+        my $info = $mapped->{info} || {};
+        $mapped->{info} = {
+            %$info,
+            phenopacket => { %{ $info->{phenopacket} || {} }, evidence => $evidence },
+        };
     }
 
     return $mapped;
@@ -252,16 +253,10 @@ sub _normalize_evidence {
     return unless ref($evidence) eq 'HASH';
 
     my %mapped = %{$evidence};
-    $mapped{reference} = { %{ $mapped{reference} } }
-      if exists $mapped{reference}
-      && ref( $mapped{reference} ) eq 'HASH';
-
-    if ( exists $mapped{reference}
-        && ref( $mapped{reference} ) eq 'HASH'
-        && exists $mapped{reference}{description}
-        && !exists $mapped{reference}{notes} )
-    {
-        $mapped{reference}{notes} = delete $mapped{reference}{description};
+    if ( ref( $mapped{reference} ) eq 'HASH' ) {
+        my %ref = %{ $mapped{reference} };
+        $ref{notes} = delete $ref{description} if exists $ref{description} && !exists $ref{notes};
+        $mapped{reference} = \%ref;
     }
 
     return \%mapped;
@@ -272,10 +267,11 @@ sub _merge_info_hash {
     return unless ref($source) eq 'HASH';
 
     for my $key ( keys %{$source} ) {
-        if ( exists $target->{$key}
-            && ref( $target->{$key} ) eq 'HASH'
+        if ( ref( $target->{$key} ) eq 'HASH'
             && ref( $source->{$key} ) eq 'HASH' )
         {
+            # The procedure is a shallow copy. Detach just the branch being merged.
+            $target->{$key} = { %{ $target->{$key} } };
             _merge_info_hash( $target->{$key}, $source->{$key} );
             next;
         }
@@ -323,28 +319,22 @@ sub _map_info {
 sub _map_interventions_or_procedures {
     my ( $phenopacket, $individual ) = @_;
 
-    if ( exists $phenopacket->{medicalActions} ) {
-        for my $action ( @{ $phenopacket->{medicalActions} } ) {
-            if ( exists $action->{procedure} ) {
-                my %procedure = %{ $action->{procedure} };
-                $procedure{procedureCode} =
-                  exists $action->{procedure}{code}
-                  ? $action->{procedure}{code}
-                  : $DEFAULT->{ontology_term};
-
-                if ( exists $procedure{performed} ) {
-                    my $mapped_performed =
-                      _map_procedure_performed( delete $procedure{performed} );
-                    _merge_info_hash( \%procedure, $mapped_performed )
-                      if defined $mapped_performed;
-                }
-
-                delete $procedure{code} if exists $procedure{code};
-
-                push @{ $individual->{interventionsOrProcedures} }, \%procedure;
-            }
-        }
+    for my $action ( @{ $phenopacket->{medicalActions} || [] } ) {
+        my $procedure = map_pxf_procedure( $action->{procedure} ) or next;
+        push @{ $individual->{interventionsOrProcedures} }, $procedure;
     }
+}
+
+sub map_pxf_procedure {
+    my ($source) = @_;
+    return unless ref($source) eq 'HASH';
+    my %procedure = %{$source};
+    $procedure{procedureCode} = delete $procedure{code} // $DEFAULT->{ontology_term};
+    if ( exists $procedure{performed} ) {
+        my $performed = _map_procedure_performed( delete $procedure{performed} );
+        _merge_info_hash( \%procedure, $performed ) if defined $performed;
+    }
+    return \%procedure;
 }
 
 sub _map_karyotypicSex {
@@ -359,29 +349,30 @@ sub _map_karyotypicSex {
 sub _map_measurements {
     my ( $phenopacket, $individual ) = @_;
 
-    if ( exists $phenopacket->{measurements} ) {
-        for my $measurement ( @{ $phenopacket->{measurements} } ) {
-            my %measure = %{$measurement};
-
-            $measure{assayCode} = $measure{assay};
-
-            $measure{complexValue} = map_complexValue( $measure{complexValue} )
-              if exists $measure{complexValue};
-
-            $measure{measurementValue} =
-                exists $measure{value}        ? $measure{value}
-              : exists $measure{complexValue} ? $measure{complexValue}
-              :                                   $DEFAULT->{value};
-            $measure{observationMoment} = _map_time_element_value( $measure{timeObserved} )
-              if exists $measure{timeObserved};
-
-            for (qw/assay value complexValue/) {
-                delete $measure{$_} if exists $measure{$_};
-            }
-
-            push @{ $individual->{measurements} }, \%measure;
-        }
+    for my $measurement ( @{ $phenopacket->{measurements} || [] } ) {
+        my $measure = map_pxf_measurement($measurement);
+        $measure->{measurementValue} = $DEFAULT->{value} unless exists $measure->{measurementValue};
+        $measure->{observationMoment} = _map_time_element_value( $measure->{timeObserved} )
+          if exists $measure->{timeObserved};
+        push @{ $individual->{measurements} }, $measure;
     }
+}
+
+sub map_pxf_measurement {
+    my ($source) = @_;
+    my %measure = %{$source};
+    $measure{assayCode} = delete $measure{assay} if exists $measure{assay};
+    $measure{procedure} = map_pxf_procedure( $measure{procedure} ) if exists $measure{procedure};
+    if ( exists $measure{value} ) {
+        my $value = delete $measure{value};
+        $measure{measurementValue} = ref($value) eq 'HASH' && exists $value->{ontologyClass}
+          ? $value->{ontologyClass} : $value;
+    }
+    elsif ( exists $measure{complexValue} ) {
+        $measure{measurementValue} = map_complexValue( $measure{complexValue} );
+    }
+    delete $measure{complexValue};
+    return \%measure;
 }
 
 sub _map_phenotypic_features {
@@ -448,6 +439,7 @@ sub _map_treatments {
                 delete $treatment{agent} if exists $treatment{agent};
 
                 if ( exists $treatment{doseIntervals} ) {
+                    $treatment{doseIntervals} = [ map { +{ %$_ } } @{ $treatment{doseIntervals} } ];
                     for ( @{ $treatment{doseIntervals} } ) {
                         unless ( exists $_->{quantity} ) {
                             $_->{quantity} = $DEFAULT->{quantity};
@@ -472,7 +464,7 @@ sub map_complexValue {
     $mapped{typedQuantities} = [
         map {
             my %quantity = %{$_};
-            $quantity{quantityType} = delete $quantity{type};
+            $quantity{quantityType} = delete $quantity{type} if exists $quantity{type};
             \%quantity;
         } @{ $complexValue->{typedQuantities} }
     ];

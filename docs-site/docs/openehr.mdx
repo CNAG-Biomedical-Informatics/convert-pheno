@@ -3,15 +3,7 @@ title: openEHR
 sidebar_label: openEHR
 ---
 
-import useBaseUrl from '@docusaurus/useBaseUrl';
-
-export const OpenEhrFormatImage = () => (
-  <img
-    src={useBaseUrl('/img/openehr-format.svg')}
-    alt="openEHR compositions grouped by patient into normalized clinical content"
-    className="convertFormatDiagram"
-  />
-);
+import DocFigure from '@site/src/components/DocFigure';
 
 **Category:** EHR interoperability and information modelling
 
@@ -28,10 +20,11 @@ deployments may require additional mapping work.
   <div><span>Required context</span><strong>Patient identifier and administrative gender</strong></div>
 </div>
 
-<figure className="convertFormatFigure">
-<OpenEhrFormatImage />
-<figcaption>Canonical compositions are grouped by patient and normalized into clinical arrays</figcaption>
-</figure>
+<DocFigure
+  src="/img/openehr-format.svg"
+  alt="openEHR compositions grouped by patient into normalized clinical content"
+  caption="Compositions for the same patient contribute to one Beacon individual."
+/>
 
 ## What You Need
 

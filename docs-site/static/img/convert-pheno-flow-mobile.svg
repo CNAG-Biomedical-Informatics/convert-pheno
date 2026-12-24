@@ -144,7 +144,7 @@
   <g class="icon-line"><ellipse cx="58" cy="1026" rx="12" ry="4"/><path d="M46 1026V1047C46 1050 51 1052 58 1052S70 1050 70 1047V1026M46 1037C46 1040 51 1042 58 1042S70 1040 70 1037"/></g>
   <text class="output-title" x="88" y="1031">OMOP-CDM</text>
   <text class="output-title" x="88" y="1049">tables</text>
-  <text class="output-detail" x="38" y="1084">Validated CSV tables</text>
+  <text class="output-detail" x="38" y="1084">One CSV file per table</text>
 
   <g filter="url(#soft-shadow)"><rect class="card" x="245" y="1001" width="215" height="112" rx="9"/><rect class="accent-inspect" x="245" y="1001" width="6" height="112" rx="3"/></g>
   <rect class="icon-surface" x="263" y="1017" width="40" height="40" rx="10"/>

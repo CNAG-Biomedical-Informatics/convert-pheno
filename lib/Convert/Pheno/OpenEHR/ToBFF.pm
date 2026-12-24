@@ -10,11 +10,13 @@ use JSON::PP ();
 use Convert::Pheno::Context;
 use Convert::Pheno::Model::Bundle;
 use Convert::Pheno::Utils::Default qw(get_defaults);
+use Convert::Pheno::Utils::Scalar qw(decimal_number);
 
 our @EXPORT_OK = qw(
   do_openehr2bff
   run_openehr_to_bundle
   extract_openehr_compositions
+  has_openehr_patient_context
   resolve_openehr_embedded_patient_id
   resolve_openehr_patient_id
 );
@@ -137,76 +139,51 @@ sub _validate_compositions {
     return 1;
 }
 
+sub _patient_id {
+    my ($data) = @_;
+    return unless ref($data->{patient}) eq 'HASH';
+    return _extract_identifier_value($data->{patient}{id});
+}
+
+sub _status_subject_id {
+    my ($data) = @_;
+    return unless ref($data->{ehr_status}) eq 'HASH';
+    return _extract_party_proxy_external_ref_id($data->{ehr_status}{subject});
+}
+
+# A document ID can identify the export rather than a person. Only an
+# explicit, usable patient context takes precedence over per-composition IDs.
+sub has_openehr_patient_context {
+    my ($data) = @_;
+    return ref($data) eq 'HASH' && (defined _patient_id($data) || defined _status_subject_id($data));
+}
+
 sub resolve_openehr_patient_id {
     my ( $self, $data, $compositions ) = @_;
-
-    $compositions ||= extract_openehr_compositions($data);
-
     if ( ref($data) eq 'HASH' ) {
-        return $data->{patient}{id}
-          if exists $data->{patient}
-          && ref( $data->{patient} ) eq 'HASH'
-          && defined $data->{patient}{id}
-          && length $data->{patient}{id};
-
-        return $data->{id}
-          if defined $data->{id} && !ref( $data->{id} ) && length $data->{id};
-
-        my $ehr_status_subject_id = _extract_party_proxy_external_ref_id( $data->{ehr_status}{subject} )
-          if exists $data->{ehr_status} && ref( $data->{ehr_status} ) eq 'HASH';
-        return $ehr_status_subject_id
-          if defined $ehr_status_subject_id && length $ehr_status_subject_id;
-
-        my $ehr_id = _extract_identifier_value( $data->{ehr_id} );
-        return $ehr_id if defined $ehr_id && length $ehr_id;
+        my $id = _patient_id($data)
+          // (!ref($data->{id}) ? _extract_identifier_value($data->{id}) : undef)
+          // _status_subject_id($data)
+          // _extract_identifier_value($data->{ehr_id});
+        return $id if defined $id;
     }
-
-    if ( ref($compositions) eq 'ARRAY' ) {
-        for my $composition ( @{$compositions} ) {
-            my $subject_id = _find_party_self_external_ref_id($composition);
-            return $subject_id if defined $subject_id && length $subject_id;
-        }
-    }
-
-    return;
+    return _find_party_self_external_ref_id($compositions // extract_openehr_compositions($data));
 }
 
 sub resolve_openehr_embedded_patient_id {
     my ( $data, $compositions ) = @_;
-
-    $compositions ||= extract_openehr_compositions($data);
-
     if ( ref($data) eq 'HASH' ) {
-        my $ehr_status_subject_id = _extract_party_proxy_external_ref_id( $data->{ehr_status}{subject} )
-          if exists $data->{ehr_status} && ref( $data->{ehr_status} ) eq 'HASH';
-        return $ehr_status_subject_id
-          if defined $ehr_status_subject_id && length $ehr_status_subject_id;
+        my $id = _status_subject_id($data);
+        return $id if defined $id;
     }
-
-    if ( ref($compositions) eq 'ARRAY' ) {
-        for my $composition ( @{$compositions} ) {
-            my $subject_id = _find_party_self_external_ref_id($composition);
-            return $subject_id if defined $subject_id && length $subject_id;
-        }
-    }
-
-    return;
+    return _find_party_self_external_ref_id($compositions // extract_openehr_compositions($data));
 }
 
 sub _extract_identifier_value {
     my ($value) = @_;
-    return unless defined $value;
-
-    return $value
-      if !ref($value) && length $value;
-
-    return $value->{value}
-      if ref($value) eq 'HASH'
-      && defined $value->{value}
-      && !ref( $value->{value} )
-      && length $value->{value};
-
-    return;
+    $value = $value->{value} if ref($value) eq 'HASH';
+    return unless defined $value && !ref($value) && $value =~ /\S/;
+    return "$value";
 }
 
 sub _extract_party_proxy_external_ref_id {
@@ -223,7 +200,7 @@ sub _find_party_self_external_ref_id {
     if ( ref($node) eq 'HASH' ) {
         if ( ( $node->{_type} || '' ) eq 'PARTY_SELF' ) {
             my $id = _extract_party_proxy_external_ref_id($node);
-            return $id if defined $id && length $id;
+            return $id if defined $id;
         }
 
         for my $value ( values %{$node} ) {
@@ -264,13 +241,8 @@ sub _find_gender_code {
     return unless defined $node;
 
     if ( ref($node) eq 'HASH' ) {
-        if ( exists $node->{name}
-            && ref( $node->{name} ) eq 'HASH'
-            && defined $node->{name}{value}
-            && _matches_administrative_gender_name( $node->{name}{value} )
-            && exists $node->{value}
+        if ( _matches_administrative_gender_name( _node_name($node) )
             && ref( $node->{value} ) eq 'HASH'
-            && exists $node->{value}{defining_code}
             && ref( $node->{value}{defining_code} ) eq 'HASH'
             && defined $node->{value}{defining_code}{code_string} )
         {
@@ -421,23 +393,25 @@ sub _map_lab_measure {
          _find_first_element_value( $node, 'Test result name', 'Test name', 'Analyte name' )
       || _find_first_named_cluster_code( $node, 'Result group' )
       || _term_from_text( _node_name($node), $node );
+    return unless defined $assay;
 
     my $quantity = _find_first_quantity_value( $node, $report, 'Result value', 'Temperatur' );
     my $time     = _find_first_datetime_value($node);
 
-    return unless defined $assay && defined $quantity;
+    return unless defined $quantity;
 
     return _measure( $node, $assay, $quantity, $time, $report );
 }
 
 sub _map_temperature_measure {
     my ( $node, $report ) = @_;
+    my $assay = _term_from_text( _node_name($node), $node ) or return;
     my $quantity = _find_first_quantity_value( $node, $report, 'Temperatur' );
     my $time     = _find_first_datetime_value($node);
 
     return unless defined $quantity;
 
-    return _measure( $node, _term_from_text( _node_name($node), $node ), $quantity, $time, $report );
+    return _measure( $node, $assay, $quantity, $time, $report );
 }
 
 sub _measure {
@@ -463,16 +437,15 @@ sub _measure {
 sub _map_phenotypic_feature {
     my ($node, $report) = @_;
 
-    my $feature_name =
-         _find_first_text_value( $node, 'Bezeichnung des Symptoms oder Anzeichens.' )
-      || _node_name($node);
-    return unless defined $feature_name;
+    my $name = _find_first_element_value( $node, 'Bezeichnung des Symptoms oder Anzeichens.' );
+    my $feature_name = $name ? $name->{label} : _node_name($node);
+    my $type = _term_from_text( $feature_name, $node ) or return;
 
     my $presence = _find_first_element_value( $node, 'Vorhanden?' );
     my $excluded = _excluded_from_presence($presence);
 
     my $feature = {
-        featureType => _term_from_text( $feature_name, $node ),
+        featureType => $type,
         _info       => {
             openEHR => $node,
         },
@@ -515,7 +488,7 @@ sub _map_procedure {
     my $body_site = _find_first_element_value( $node, 'Body site' );
     $procedure->{bodySite} = $body_site if defined $body_site;
 
-    my $date = _extract_date( $node->{time}{value} );
+    my $date = _extract_date( ($node->{time} || {})->{value} );
     $procedure->{dateOfProcedure} = $date if defined $date;
 
     return $procedure;
@@ -552,38 +525,12 @@ sub _find_first_element_value {
         sub {
             my ($cursor) = @_;
             return if defined $found;
-            return unless ref($cursor) eq 'HASH';
             return unless ( $cursor->{_type} || '' ) eq 'ELEMENT';
 
             my $name = _node_name($cursor);
             return unless defined $name && $wanted{$name};
 
             $found = _term_from_value( $cursor->{value}, $cursor );
-        }
-    );
-
-    return $found;
-}
-
-sub _find_first_text_value {
-    my ( $node, @names ) = @_;
-    my %wanted = map { $_ => 1 } @names;
-    my $found;
-
-    _walk_nodes(
-        $node,
-        sub {
-            my ($cursor) = @_;
-            return if defined $found;
-            return unless ref($cursor) eq 'HASH';
-            return unless ( $cursor->{_type} || '' ) eq 'ELEMENT';
-
-            my $name = _node_name($cursor);
-            return unless defined $name && $wanted{$name};
-            return unless ref( $cursor->{value} ) eq 'HASH';
-            return unless defined $cursor->{value}{value};
-
-            $found = $cursor->{value}{value};
         }
     );
 
@@ -600,7 +547,6 @@ sub _find_first_quantity_value {
         sub {
             my ($cursor) = @_;
             return if defined $found && !$report;
-            return unless ref($cursor) eq 'HASH';
             return unless ( $cursor->{_type} || '' ) eq 'ELEMENT';
 
             my $name = _node_name($cursor);
@@ -616,7 +562,7 @@ sub _find_first_quantity_value {
             }
             $found = _quantity_from_dv_quantity( $cursor->{value} );
             if ( $report && $found ) {
-                $report->copied( 'DV_QUANTITY.magnitude', 'measurements.measurementValue.quantity.value',
+                $report->quantity( 'DV_QUANTITY.magnitude', 'measurements.measurementValue.quantity.value',
                     $cursor->{value}{magnitude}, $found->{value} );
                 $report->copied( 'DV_QUANTITY.units', 'measurements.measurementValue.quantity.unit.label',
                     $cursor->{value}{units}, ( $found->{unit} || {} )->{label} );
@@ -636,9 +582,8 @@ sub _find_first_named_cluster_code {
         sub {
             my ($cursor) = @_;
             return if defined $found;
-            return unless ref($cursor) eq 'HASH';
             return unless ( $cursor->{_type} || '' ) eq 'CLUSTER';
-            return unless defined _node_name($cursor) && _node_name($cursor) eq $cluster_name;
+            return unless (_node_name($cursor) // '') eq $cluster_name;
 
             if ( ref( $cursor->{items} ) eq 'ARRAY' ) {
                 for my $item ( @{ $cursor->{items} } ) {
@@ -665,8 +610,6 @@ sub _find_first_datetime_value {
         sub {
             my ($cursor) = @_;
             return if defined $found;
-            return unless ref($cursor) eq 'HASH';
-
             if ( exists $cursor->{time}
                 && ref( $cursor->{time} ) eq 'HASH'
                 && defined $cursor->{time}{value} )
@@ -690,32 +633,15 @@ sub _find_first_datetime_value {
 
 sub _term_from_value {
     my ( $value, $source_node ) = @_;
-    return unless defined $value;
-
-    if ( ref($value) eq 'HASH' ) {
-        if ( defined $value->{value} ) {
-            my %term = ( label => $value->{value} );
-            my $id = _term_id_from_defining_code( $value->{defining_code} );
-            $id ||= _synthetic_term_id( $value->{value}, $source_node );
-            $term{id} = $id if defined $id;
-            return \%term;
-        }
-        return;
-    }
-
-    return {
-        id    => _synthetic_term_id( $value, $source_node ),
-        label => $value,
-      }
-      if !ref($value) && length $value;
-    return;
+    return _term_from_text($value, $source_node) unless ref($value) eq 'HASH';
+    return _term_from_text($value->{value}, $source_node, $value->{defining_code});
 }
 
 sub _term_from_text {
-    my ( $text, $source_node ) = @_;
-    return unless defined $text && length $text;
+    my ( $text, $source_node, $code ) = @_;
+    return unless defined $text && !ref($text) && $text =~ /\S/;
     return {
-        id    => _synthetic_term_id( $text, $source_node ),
+        id    => _term_id_from_defining_code($code) // _synthetic_term_id( $text, $source_node ),
         label => $text,
     };
 }
@@ -723,14 +649,20 @@ sub _term_from_text {
 sub _term_id_from_defining_code {
     my ($code) = @_;
     return unless ref($code) eq 'HASH';
-    return unless defined $code->{code_string};
+    my $id = $code->{code_string};
+    return unless defined $id && !ref($id) && $id =~ /\S/;
     return unless ref( $code->{terminology_id} ) eq 'HASH';
-    return unless defined $code->{terminology_id}{value};
 
     my $terminology = $code->{terminology_id}{value};
-    return if $terminology eq 'local' || $terminology eq 'openehr';
+    return unless defined $terminology && !ref($terminology) && $terminology =~ /\S/;
+    return if $terminology =~ /\A(?:local|openehr)\z/i;
 
-    return $terminology . ':' . $code->{code_string};
+    return $terminology . ':' . $id;
+}
+
+sub _magnitude {
+    my ( $value, $field ) = @_;
+    return decimal_number( $value, $field ) // die "Expected a number in <$field>.\n";
 }
 
 sub _quantity_from_dv_quantity {
@@ -738,7 +670,7 @@ sub _quantity_from_dv_quantity {
     return unless ref($value) eq 'HASH';
     return unless defined $value->{magnitude};
 
-    my %quantity = ( value => $value->{magnitude} );
+    my %quantity = ( value => _magnitude( $value->{magnitude}, 'DV_QUANTITY.magnitude' ) );
     $quantity{unit} = { label => $value->{units} }
       if defined $value->{units} && length $value->{units};
 
@@ -747,14 +679,16 @@ sub _quantity_from_dv_quantity {
         if ( ref( $value->{normal_range}{lower} ) eq 'HASH'
             && defined $value->{normal_range}{lower}{magnitude} )
         {
-            $range{low} = $value->{normal_range}{lower}{magnitude};
+            $range{low} = _magnitude( $value->{normal_range}{lower}{magnitude},
+                'DV_QUANTITY.normal_range.lower.magnitude' );
             $range{unit} = { label => $value->{normal_range}{lower}{units} }
               if defined $value->{normal_range}{lower}{units};
         }
         if ( ref( $value->{normal_range}{upper} ) eq 'HASH'
             && defined $value->{normal_range}{upper}{magnitude} )
         {
-            $range{high} = $value->{normal_range}{upper}{magnitude};
+            $range{high} = _magnitude( $value->{normal_range}{upper}{magnitude},
+                'DV_QUANTITY.normal_range.upper.magnitude' );
             $range{unit} = { label => $value->{normal_range}{upper}{units} }
               if defined $value->{normal_range}{upper}{units} && !exists $range{unit};
         }
@@ -766,35 +700,20 @@ sub _quantity_from_dv_quantity {
 
 sub _excluded_from_presence {
     my ($presence) = @_;
-    return unless defined $presence && ref($presence) eq 'HASH';
-
-    return JSON::PP::true() if defined $presence->{label}
-      && $presence->{label} =~ /Nicht vorhanden/i;
-    return JSON::PP::false() if defined $presence->{label}
-      && ( $presence->{label} =~ /Vorhanden/i || $presence->{label} =~ /Present/i );
-
+    return unless $presence;
+    # "Not present" and "possibly present" both contain "present".
+    my $label = $presence->{label};
+    return JSON::PP::true()  if $label =~ /\A\s*(?:nicht\s+vorhanden|not\s+present|absent)\s*\z/i;
+    return JSON::PP::false() if $label =~ /\A\s*(?:vorhanden|present)\s*\z/i;
     return;
 }
 
 sub _synthetic_term_id {
     my ( $text, $source_node ) = @_;
-    return unless defined $text && length $text;
-
-    my @parts = ('openEHR');
-    if ( ref($source_node) eq 'HASH' ) {
-        push @parts, $source_node->{archetype_node_id}
-          if defined $source_node->{archetype_node_id} && length $source_node->{archetype_node_id};
-        push @parts, $source_node->{_type}
-          if defined $source_node->{_type} && length $source_node->{_type};
-        if ( ref( $source_node->{name} ) eq 'HASH'
-            && defined $source_node->{name}{value}
-            && length $source_node->{name}{value} )
-        {
-            push @parts, _normalize_term_id_component( $source_node->{name}{value} );
-        }
-    }
+    my @parts = ('openEHR', @$source_node{qw(archetype_node_id _type)});
+    my $name = _node_name($source_node);
+    push @parts, _normalize_term_id_component($name) if defined $name && length $name;
     push @parts, _normalize_term_id_component($text);
-
     return join ':', grep { defined && length } @parts;
 }
 

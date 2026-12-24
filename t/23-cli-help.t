@@ -4,8 +4,9 @@ use warnings;
 
 use lib qw(./lib ../lib t/lib);
 use File::Spec;
+use File::Temp qw(tempdir);
 use Test::More;
-use Test::ConvertPheno qw(cli_script_path test_ohdsi_db_dir test_tmpdir);
+use Test::ConvertPheno qw(cli_script_path run_command_capture test_ohdsi_db_dir test_tmpdir);
 use Convert::Pheno::CLI::Args qw(build_cli_request);
 
 my $tmpdir = test_tmpdir();
@@ -337,6 +338,15 @@ is( parse_cli_request('--man')->{action},     'man',     'CLI parser returns the
 is( parse_cli_request('--version')->{action}, 'version', 'CLI parser returns the version action' );
 
 my $sql = 't/fixtures/omop/5.4/in/omop_cdm_eunomia.sql';
+subtest 'application defaults and CLI overrides' => sub {
+    my $schema = 'share/schema/mapping-v2.json';
+    my $request = build_cli_request(argv => ['-i', 'omop', $sql, '-o', 'bff', 'converted.json', '-v'],
+        schema_file => $schema, stream => 1, ohdsi_db => 1);
+    is($request->{data}{out_dir}, '.', 'default output directory');
+    is_deeply([@{$request->{data}}{qw(stream ohdsi_db verbose)}], [1, 1, 1], 'uses supplied defaults and verbosity');
+    eval { build_cli_request(schema_file => $schema) };
+    like($@, qr/input/i, 'no arguments uses the built-in error handler');
+};
 is_deeply(
     parse_cli_request('-iomop', $sql, '-iv', '5.4', '-obff', 'individuals.json', '-ov', '2.0.0'),
     parse_cli_request('-iomop', $sql, '--input-version', '5.4', '-obff', 'individuals.json', '--output-version', '2.0.0'),
@@ -485,7 +495,114 @@ for my $output_type (qw(csv jsonf jsonld)) {
     );
 }
 
+subtest 'one package can be one directory or several files' => sub {
+    for my $case (
+        ['pcornet', 'pcornet/7.0/in'], ['sentinel', 'sentinel/in'], ['i2b2', 'i2b2/in'],
+    ) {
+        my ($type, $relative) = @$case;
+        my $directory = "t/fixtures/$relative";
+        my @files = sort glob "$directory/*.csv";
+        for my $package ([$directory], \@files) {
+            my $default = parse_cli_request('-i', $type, @$package);
+            is($default->{data}{method}, $type . '2bff', "omitting -o selects BFF for $type");
+            like($default->{data}{out_file}, qr/individuals\.json\z/, 'default file is individuals.json');
+            my $pxf = parse_cli_request('-i', $type, @$package, '-o', 'pxf', 'results.json');
+            is($pxf->{data}{method}, $type . '2pxf', "explicit PXF output for $type");
+            my $omop = parse_cli_request('-i', $type, @$package, '-o', 'omop', '--ohdsi-db');
+            is($omop->{data}{method}, $type . '2omop', "OMOP needs no positional filename for $type");
+        }
+        for my $bad ('missing.csv', 't/fixtures/csv/in/csv_mapping.yaml') {
+            like(parse_cli_error('-i', $type, $directory, $bad), qr/clinical CDM table files/,
+                "$type validates every member of an input package");
+        }
+    }
+};
+
+subtest 'mixed or incomplete file sets fail at the command line' => sub {
+    my $bad = 't/fixtures/csv/in/csv_mapping.yaml';
+    for my $case (
+        ['omop', $sql, qr/OMOP-CDM table files/],
+        ['dataset-json', 't/fixtures/dataset-json/1.1/in/dm.json', qr/Dataset-JSON/],
+        ['dataset-xml', $datasetxml_files[0], qr/Dataset-XML/],
+        ['fhir', 't/fixtures/fhir/r4/in/patient-bundle.json', qr/FHIR R4/],
+    ) {
+        my ($type, $source, $error) = @$case;
+        for my $extra ($bad, 'not-present.json') {
+            like(parse_cli_error('-i', $type, $source, $extra), $error, "$type rejects $extra");
+        }
+    }
+};
+
+my $packet = 't/fixtures/pxf/2.0.0/in/pxf.json';
+my @entities = ('-ipxf', $packet, '-obff', '--entities', 'individuals', 'biosamples');
+my $folder = File::Spec->catdir(tempdir(CLEANUP => 1), 'folder.json');
+mkdir $folder or die "Cannot make temporary directory: $!";
 my @cli_error_cases = (
+    [ 'an override cannot overwrite another requested entity', qr/separate filename/,
+        @entities, '--out-name', 'individuals=./biosamples.json', '-O' ],
+    [ 'OMOP aliases cannot overwrite a default table', qr/separate filename/,
+        '-ipxf', $packet, '-oomop', '--ohdsi-db', '--out-name', 'person=MEASUREMENT.csv' ],
+    [ 'duplicated entities would open the same output twice', qr/duplicate entity/i,
+        @entities, 'individuals' ],
+    [ 'two explicit table names must differ', qr/separate filename/,
+        '-ipxf', $packet, '-oomop', '--ohdsi-db', '--out-name', 'person=bundle.csv',
+        '--out-name', 'observation=./bundle.csv' ],
+    [ 'a log must not replace the primary output', qr/separate filename/,
+        '-ipxf', $packet, '-obff', 'one.json', '--log', 'one.json' ],
+    [ 'a report is a file, not a directory', qr/existing directory/,
+        @entities, '--conversion-report', $folder ],
+    [ 'the terminology audit cannot replace a table', qr/separate filename for --term-audit/,
+        '-ipxf', $packet, '-oomop', '--ohdsi-db', '--out-name', 'person=review.tsv', '--term-audit', 'review.tsv' ],
+    [ 'explicit output selection is necessary with a positional target', qr/also select BFF/,
+        '-ipxf', $packet, '--entities', 'biosamples', '--out-dir', $tmpdir, $tmpdir ],
+    [ 'extra path after entity outputs', qr/Unexpected extra positional/,
+        @entities, '--out-dir', $tmpdir, 'extra.json' ],
+    [ 'a directory alone does not select an output type', qr/Unexpected extra positional/,
+        '-ipxf', $packet, '--entities', 'biosamples', '--out-dir', $tmpdir, 'extra.json' ],
+    [ 'requires explicit entity names instead of silently dropping ALL', qr/Unsupported entity <ALL>/,
+        '-ipxf', $packet, '-obff', '--entities', 'ALL' ],
+    [ 'empty entity list never silently selects individuals', qr/--entities/, '-ipxf', $packet, '-obff', '--entities', '  ' ],
+    [ 'entities require BFF output selection', qr/please select BFF output/, '-ipxf', $packet, '--entities', 'individuals' ],
+    [ 'entities use a directory rather than a single output file', qr/please omit the file/,
+        '-ipxf', $packet, '-obff', 'one.json', '--entities', 'individuals' ],
+    [ 'entities cannot be combined with OMOP output', qr/only valid with BFF output/,
+        '-ipxf', $packet, '-oomop', '--ohdsi-db', '--entities', 'individuals' ],
+    [ 'single-file outputs do not accept names of other files', qr/requires either entity-aware/,
+        '-ipxf', $packet, '-obff', 'one.json', '--out-name', 'individuals=other.json' ],
+    [ 'cannot use the same path for a log and a conversion report', qr/separate filename/,
+        @entities, '--log', 'log.json', '--conversion-report', 'log.json' ],
+    [ 'OMOP cannot be converted into itself', qr/Unsupported conversion|cannot|only compatible|not supported/,
+        '-i', 'omop', $sql, '-o', 'omop', '--ohdsi-db' ],
+    [ 'cohorts cannot be appended to a streamed output', qr/not supported with <--stream>/,
+        '-iomop', $sql, '-obff', '--entities', 'individuals', 'cohorts', '--stream' ],
+    [ 'explicit Define-XML path must exist', qr/accompanying Define-XML/,
+        '-idataset-xml', @datasetxml_files, '--define-xml', 'missing.xml', '-obff', 'out.json' ],
+    [ 'requires an OMOP input', qr/provide omop input file/i, '-i', 'omop' ],
+    [ 'requires a single document', qr/provide an input file/i, '-i', 'pxf' ],
+    [ 'requires the selected output filename for tables', qr/followed by one output path/,
+        '-i', 'omop', $sql, '-o', 'bff' ],
+    [ 'requires the selected output filename for documents', qr/provide an output file/i,
+        '-i', 'pxf', $packet, '-o', 'bff' ],
+    [ 'rejects extra arguments', qr/Unexpected extra positional/, '-i', 'pxf', $packet, 'extra.json' ],
+    [ 'rejects mixed output styles', qr/either the generic/, '-i', 'pxf', $packet, '-o', 'bff', '-obff', 'a.json' ],
+    [ 'checks the OMOP BFF output extension', qr/only supports output files/, '-iomop', $sql, '-obff', 'output.csv' ],
+    [ 'checks the OMOP PXF output extension', qr/only supports output files/, '-iomop', $sql, '-opxf', 'output.csv' ],
+    [ 'does not stream derived datasets', qr/not supported with <--stream>/,
+        '-iomop', $sql, '-obff', '--entities', 'datasets', '--stream' ],
+    [ 'does not combine a PXF output with datasetId', qr/only supported for BFF output/,
+        '-iomop', $sql, '-opxf', 'out.json', '--include-dataset-id' ],
+    [ 'rejects biosamples for Sentinel', qr/not supported by conversion/,
+        '-isentinel', 't/fixtures/sentinel/in', '-obff', '--entities', 'biosamples' ],
+    [ 'rejects whitespace as a filename', qr/provide a filename/, @entities, '--out-name', 'individuals= ' ],
+    [ 'rejects a name for an unknown entity', qr/Unsupported entity/, @entities, '--out-name', 'unknown=out.json' ],
+    [ 'rejects a name for an unknown table', qr/Unsupported OMOP table/,
+        '-ipxf', $packet, '-oomop', '--ohdsi-db', '--out-name', 'unknown=out.csv' ],
+    [ 'report cannot be written in a missing directory', qr/existing directory/,
+        @entities, '--conversion-report', 'missing/report.json' ],
+    [ 'report cannot replace a default entity output', qr/separate filename/,
+        @entities, '--conversion-report', 'biosamples.json' ],
+    [ 'report cannot replace a renamed entity', qr/separate filename/,
+        @entities, '--out-name', 'individuals=people.json', '--conversion-report', 'people.json' ],
     [ 'rejects --default-vital-status without PXF output',
         qr/--default-vital-status> is only valid with PXF output/,
         '-ipxf', 't/fixtures/pxf/2.0.0/in/pxf.json', '-obff', 'individuals.json',
@@ -523,10 +640,10 @@ my @cli_error_cases = (
     [ 'rejects streaming for non-OMOP input',
         qr/<--stream> is only valid with <-iomop> and <-obff>/,
         '-ipxf', 't/fixtures/pxf/2.0.0/in/pxf.json', '-obff', 'output.json', '--stream' ],
-    [ 'rejects unsupported openEHR to CSV output',
-        qr/<--ocsv>.*only compatible with <--ibff> or <--ipxf>/,
+    (map { [ "rejects unsupported openEHR to $_ output",
+        qr/<--o$_>.*only compatible with <--ibff> or <--ipxf>/,
         '-i', 'openehr', 't/fixtures/openehr/in/gecco_personendaten_patient.json',
-        '-o', 'csv', 'unsupported.csv' ],
+        '-o', $_, "unsupported.$_" ] } qw(csv jsonf jsonld)),
     [ 'rejects reporting on a route with no field checks',
         qr/does not support --conversion-report/,
         '-ipxf', 't/fixtures/pxf/2.0.0/in/pxf.json', '-ocsv', 'output.csv', '--conversion-report', 'stats.json' ],
@@ -574,6 +691,16 @@ for my $case (@cli_error_cases) {
 }
 
 my $cli = cli_script_path();
+
+subtest 'mixed OMOP inputs cannot produce a partial export' => sub {
+    my $out = File::Spec->catfile($tmpdir, 'mixed-omop.json');
+    my ($exit, undef, $error) = run_command_capture(command => [
+        $^X, '-Ilib', $cli, '-iomop', $sql, 't/fixtures/omop/5.4/in/PERSON.csv', '-obff', $out,
+    ]);
+    isnt($exit, 0, 'conversion fails');
+    like($error, qr/^Error: An OMOP SQL dump must be the only input/m, 'one focused CLI error');
+    ok(!-e $out, 'no partial output');
+};
 plan skip_all => "convert-pheno CLI not found at $cli" unless -f $cli;
 
 my $help = qx{$^X $cli --help 2>&1};

@@ -56,9 +56,11 @@ for my $limit (1..4) {
         is(scalar keys %pids, $limit, 'distinct live worker processes overlap');
         is(scalar keys %{$jobs->{active}}, $limit, 'scheduler fills exactly the configured slots');
         is($jobs->status($runs[-1]{id})->{status}, 'queued', 'extra conversion waits');
+        ok(!$jobs->shutdown_if_idle, 'an update leaves running and queued conversions alone');
         ok(!-f path($root, $runs[-1]{id}, 'worker-ready'), 'queued worker has not started');
         path($root, $_->{id}, 'release')->touch for @runs[0..$limit-1];
         until_ready(sub { -f path($root, $runs[-1]{id}, 'worker-ready') });
+        ok(!$jobs->shutdown_if_idle, 'an update also waits for the last worker');
         ok(keys(%{$jobs->{active}}) <= $limit, 'starting queued work respects limit');
         path($root, $runs[-1]{id}, 'release')->touch;
         until_ready(sub { !keys %{$jobs->{active}} });
@@ -80,13 +82,19 @@ for my $limit (1..4) {
             ok(!-f path($root, $run->{id}, 'publication.json'), 'publication journal is cleared');
         }
         is(scalar keys %folders, scalar @runs, 'same destination parent has isolated output folders');
-        $jobs->shutdown;
+        ok($jobs->shutdown_if_idle, 'the engine can stop for an update once idle');
+        eval { $jobs->submit({}) };
+        like($@, qr/job service has stopped/, 'a stopped engine cannot accept another job');
     };
 }
 
 subtest 'live limits, cancellation, failure and shutdown' => sub {
     my $root = tempdir(CLEANUP => 1);
     $jobs = Convert::Pheno::HTTP::Jobs->new(root => $root, worker => $worker);
+    for my $settings (undef, {jobs => 1}) {
+        eval { $jobs->update_settings($settings) };
+        like($@, qr/maxConcurrentJobs/, 'malformed settings are not applied');
+    }
     for my $bad (undef, 0, -1, 1.5, 5, 17, 'four', [], JSON::XS::true) {
         ok(!eval {$jobs->update_settings({maxConcurrentJobs => $bad}); 1}, 'invalid limit rejected');
     }
@@ -96,6 +104,8 @@ subtest 'live limits, cancellation, failure and shutdown' => sub {
     my @runs = map {$jobs->submit({conversion => 'pxf2bff', input => {files => {source => [$input->{id}]}},
         options => $options, output => $output})} 1..7;
     until_ready(sub { !grep {!-f path($root, $_->{id}, 'worker-ready')} @runs[0..3] });
+    eval { $jobs->delete_files($runs[1]{id}) };
+    like($@, qr/still finishing/, 'a live worker retains its directory');
     $jobs->update_settings({maxConcurrentJobs => 2});
     is(scalar keys %{$jobs->{active}}, 4, 'lowering limit leaves existing jobs alive');
     $jobs->cancel($runs[0]{id});
@@ -104,6 +114,11 @@ subtest 'live limits, cancellation, failure and shutdown' => sub {
     path($root, $runs[1]{id}, 'fail')->touch;
     path($root, $runs[1]{id}, 'release')->touch;
     until_ready(sub { $jobs->status($runs[1]{id})->{status} eq 'failed' });
+    for my $run (@runs[0, 1]) {
+        my $status = $jobs->status($run->{id});
+        ok($status->{finished},
+            "$status->{status} run has a finish time even when the worker could not write one");
+    }
     is(scalar keys %{$jobs->{active}}, 2, 'worker failure is isolated');
     is($jobs->status($runs[4]{id})->{status}, 'queued', 'queue waits while at lowered limit');
     $jobs->update_settings({maxConcurrentJobs => 3});
@@ -126,6 +141,37 @@ subtest 'live limits, cancellation, failure and shutdown' => sub {
     is($jobs->settings->{maxConcurrentJobs}, 3, 'preference survives service restart');
     $jobs->shutdown;
 };
+subtest 'a sample shares the worker limit and releases its slot on timeout' => sub {
+    my $root = tempdir(CLEANUP => 1);
+    $jobs = Convert::Pheno::HTTP::Jobs->new(root => $root, worker => $worker);
+    my $input = $jobs->register_file('t/fixtures/csv/in/csv_data.csv');
+    my $sample = {profile => 'csv', text => 'mappingVersion: 2',
+        source => $input->{id}, reportExamples => JSON::XS::false};
+    my @replies;
+    my $start = sub { $jobs->preview_mapping($sample, sub {push @replies, shift}) };
+    $start->();
+    my ($preview) = values %{$jobs->{active}};
+    my $dir = "$preview->{temp}";
+    until_ready(sub { -f path($dir, 'worker-ready') });
+    ok(!$jobs->shutdown_if_idle, 'mapping previews block updates even without a visible run');
+    eval { $start->() };
+    like($@, qr/Wait for a conversion/, 'a second preview cannot exceed the limit');
+    my $request = {conversion => 'pxf2bff', input => {data => {id => 'example'}}};
+    $jobs->submit($request) for 1..16;
+    eval { $jobs->submit($request) };
+    like($@, qr/queue is full/, 'the pending queue is bounded even during a preview');
+    is(scalar @{$jobs->cancel_pending}, 16, 'pending jobs cancel without touching the sample');
+    $preview->{deadline} = 0;
+    $jobs->poll;
+    $jobs->poll(wait => 1);
+    like($replies[0]{error}, qr/too long/, 'timed out sample explains why it stopped');
+    ok(!-d $dir, 'the temporary sample workspace is removed');
+    $start->();
+    $jobs->shutdown;
+    is(scalar @replies, 1, 'no late reply after shutdown');
+    is(scalar keys %{$jobs->{active}}, 0, 'shutdown also reaps a new preview');
+};
+
 subtest 'saved settings adapt to a smaller machine' => sub {
     my $root = tempdir(CLEANUP => 1);
     $jobs = Convert::Pheno::HTTP::Jobs->new(root => $root, worker => $worker);

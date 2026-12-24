@@ -30,10 +30,7 @@ sub detect_odm_document {
     die "CDISC-ODM input must contain one ODM root element\n"
       unless defined $root_key && ref($root) eq 'HASH';
 
-    my $namespace = $root->{'-xmlns'};
-    if ( !defined $namespace && $root_key =~ /\A([^:]+):ODM\z/ ) {
-        $namespace = $root->{ '-xmlns:' . $1 };
-    }
+    my $namespace = $root_key =~ /\A([^:]+):ODM\z/ ? $root->{"-xmlns:$1"} : $root->{'-xmlns'};
     die "CDISC-ODM root is missing its ODM namespace\n"
       unless defined $namespace && length $namespace;
 

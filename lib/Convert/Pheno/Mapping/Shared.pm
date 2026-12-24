@@ -21,8 +21,10 @@ use Convert::Pheno::Utils::Scalar qw(as_number);
 use Exporter 'import';
 use open qw(:std :encoding(UTF-8));
 
+our @EXPORT_OK = qw(ontology_iri_prefix);
+
 our @EXPORT =
-  qw(map_ontology_term dotify_and_coerce_number get_current_utc_iso8601_timestamp map_iso8601_date2timestamp map_iso8601_timestamp2date get_date_component map_reference_range map_reference_range_csv map_age_range map2redcap_dict map2ohdsi convert2boolean get_age_from_date_and_birthday get_date_at_age generate_random_alphanumeric_string allocate_surrogate_integer map_operator_concept_id map_info_field map_omop_visit_occurrence convert_date_to_iso8601 validate_format get_metaData get_info merge_omop_tables convert_label_to_days finalize_term_audit record_term_audit term_audit_review);
+  qw(map_ontology_term dotify_and_coerce_number get_current_utc_iso8601_timestamp map_iso8601_date2timestamp map_iso8601_timestamp2date get_date_component map_reference_range map_reference_range_csv map_age_range map2redcap_dict map2ohdsi convert2boolean get_age_from_date_and_birthday get_date_at_age generate_random_alphanumeric_string allocate_surrogate_integer map_info_field map_omop_visit_occurrence convert_date_to_iso8601 validate_format get_metaData get_info merge_omop_tables convert_label_to_days finalize_term_audit record_term_audit term_audit_review);
 
 my $DEFAULT = get_defaults();
 use constant DEVEL_MODE => 0;
@@ -232,11 +234,10 @@ sub map_ontology_term {
 
     # Cache lookup semantics as well as the query itself. Keeping the cache on
     # the converter prevents results leaking between API requests.
-    my $column_key = $column;
     my $result_key = $arg->{require_concept_id} ? 'with_concept_id' : 'term';
     my $cache =
-      ( $self->{_ontology_term_cache} ||= {} )->{$ontology}{$column_key}
-      {$result_key} ||= {};
+      ( $self->{_ontology_term_cache} ||= {} )->{$ontology}{$column}
+      {$effective_search}{$result_key} ||= {};
 
     # 3) Fast return on cache hit
     if ( exists $cache->{$query} ) {
@@ -595,36 +596,6 @@ sub generate_random_alphanumeric_string {
         map { ( 'a' .. 'z', 'A' .. 'Z', 0 .. 9 )[ rand 62 ] } 0 .. shift );
 }
 
-sub map_operator_concept_id {
-    my $arg  = shift;
-    my $id   = $arg->{operator_concept_id};
-    my $val  = $arg->{value_as_number};
-    my $unit = $arg->{unit};
-
-    # Define hash for possible values
-    my %operator_concept_id = ( 4172704 => 'GT', 4172756 => 'LT' );
-
-    #  4172703 => 'EQ';
-
-    # $hasref will be used for return
-    my $hashref = undef;
-
-    # Only for GT || LT
-    if ( exists $operator_concept_id{$id} ) {
-        $hashref = {
-            unit => $unit,
-            map { $_ => undef } qw(low high)
-        };    # Initialize low,high to undef
-        if ( $operator_concept_id{$id} eq 'GT' ) {
-            $hashref->{high} = dotify_and_coerce_number($val);
-        }
-        else {
-            $hashref->{low} = dotify_and_coerce_number($val);
-        }
-    }
-    return $hashref;
-}
-
 sub map_omop_visit_occurrence {
 
     # key eq 'visit_occurrence_id'
@@ -746,12 +717,8 @@ sub convert_date_to_iso8601 {
         return "$3-$2-$1";
     }
 
-    # Optionally, handle any other unexpected format gracefully
-    warn "Invalid date format: $date";
-}
-
-sub is_multidimensional {
-    return ref shift ? 1 : 0;
+    warn "Invalid date format: expected YYYY-MM-DD, YYYY.MM.DD or DD.MM.YYYY. Treating the date as missing.\n";
+    return undef;
 }
 
 sub validate_format {
@@ -764,31 +731,14 @@ sub validate_format {
 sub get_info {
     my $self = shift;
 
-    # Detecting the number of logical CPUs across different OSes
-    my $os = $^O;
-    my $threadshost = 1;
-
-    if ( lc($os) eq 'darwin' ) {
-        my $out = qx{/usr/sbin/sysctl -n hw.logicalcpu 2>/dev/null};
-        chomp $out;
-        $threadshost = $1 if defined $out && $out =~ /(\d+)/;
-    }
-    elsif ( lc($os) eq 'freebsd' ) {
-        my $out = qx{sysctl -n hw.ncpu 2>/dev/null};
-        chomp $out;
-        $threadshost = $1 if defined $out && $out =~ /(\d+)/;
-    }
-    elsif ( $os eq 'MSWin32' ) {
-        my $out = $ENV{NUMBER_OF_PROCESSORS};
-        $threadshost = $1 if defined $out && $out =~ /(\d+)/;
-    }
-    else {
-        my $out = qx{/usr/bin/nproc 2>/dev/null};
-        chomp $out;
-        $threadshost = $1 if defined $out && $out =~ /(\d+)/;
-    }
-
-    $threadshost = 0 + $threadshost;    # coercing it to be a number
+    # Optional host metadata must not change the caller's exit status.
+    local $?;
+    my $out =
+        $^O eq 'MSWin32' ? $ENV{NUMBER_OF_PROCESSORS}
+      : $^O eq 'darwin'  ? qx{/usr/sbin/sysctl -n hw.logicalcpu 2>/dev/null}
+      : $^O eq 'freebsd' ? qx{sysctl -n hw.ncpu 2>/dev/null}
+      :                    qx{/usr/bin/nproc 2>/dev/null};
+    my $threadshost = ( $out // '' ) =~ /\A\s*([1-9][0-9]*)\s*\z/ ? 0 + $1 : 1;
 
     return {
         user => $ENV{'LOGNAME'}
@@ -803,6 +753,29 @@ sub get_info {
         version             => $Convert::Pheno::VERSION,
         defined $self->{_beacon_version} ? ( beaconSchemaVersion => $self->{_beacon_version} ) : (),
     };
+}
+
+# In the absence of a packet-specific declaration, expand only documented
+# namespaces and code forms. A CURIE alone does not establish a web address.
+my $obo = 'http://purl.obolibrary.org/obo/';
+my %ontology_prefixes = (
+    ( map { $_ => [ $obo . $_ . '_', qr/[0-9]+/ ] }
+      qw(HP MONDO UBERON GAZ CHEBI GENO ECO PATO NCBITaxon CL DOID GO SO UO) ),
+    NCIT     => [ $obo . 'NCIT_',                            qr/C[0-9]+/ ],
+    OMIM     => [ 'https://www.omim.org/entry/',             qr/[0-9]{6}/ ],
+    LOINC    => [ 'https://loinc.org/',                      qr/(?:LA)?[0-9]+-[0-9]/ ],
+    ICD10    => [ 'https://icd.who.int/browse10/2019/en#/',  qr/[A-Z][0-9]{2}(?:\.[0-9A-Z]+)?/ ],
+    SNOMED   => [ 'http://snomed.info/id/',                  qr/[1-9][0-9]{5,17}/ ],
+    SNOMEDCT => [ 'http://snomed.info/id/',                  qr/[1-9][0-9]{5,17}/ ],
+    OHDSI    => [ 'https://athena.ohdsi.org/search-terms/terms/', qr/[1-9][0-9]*/ ],
+);
+
+sub ontology_iri_prefix {
+    my ( $prefix, $code ) = @_;
+    return unless exists $ontology_prefixes{$prefix};
+    my ( $iri, $pattern ) = @{ $ontology_prefixes{$prefix} };
+    return if defined $code && $code !~ /\A$pattern\z/;
+    return $iri;
 }
 
 sub get_metaData {
@@ -820,23 +793,23 @@ sub get_metaData {
             url             => 'https://icd.who.int/browse10/2019/en#',
             version         => '2019',
             namespacePrefix => 'ICD10',
-            iriPrefix       => 'https://icd.who.int/browse10/2019/en#/'
+            iriPrefix       => ontology_iri_prefix('ICD10')
         },
         {
             id              => 'ncit',
             name            => 'NCI Thesaurus',
             url             => 'http://purl.obolibrary.org/obo/ncit.owl',
-            version         => '22.03d',
+            version         => '22.06d',
             namespacePrefix => 'NCIT',
-            iriPrefix       => 'http://purl.obolibrary.org/obo/NCIT_'
+            iriPrefix       => ontology_iri_prefix('NCIT')
         },
         {
             id              => 'athena-ohdsi',
             name            => 'Athena-OHDSI',
             url             => 'https://athena.ohdsi.org',
-            version         => 'v5.3.1',
+            version         => 'v5.0 29-AUG-22',
             namespacePrefix => 'OHDSI',
-            iriPrefix       => 'http://www.fakeurl.com/OHDSI_'
+            iriPrefix       => ontology_iri_prefix('OHDSI')
         },
         {
             id              => 'hp',
@@ -844,7 +817,7 @@ sub get_metaData {
             url             => 'http://purl.obolibrary.org/obo/hp.owl',
             version         => '2023-04-05',
             namespacePrefix => 'HP',
-            iriPrefix       => 'http://purl.obolibrary.org/obo/HP_'
+            iriPrefix       => ontology_iri_prefix('HP')
         },
         {
             id              => 'omim',
@@ -852,16 +825,7 @@ sub get_metaData {
             url             => 'https://www.omim.org',
             version         => '2023-05-22',
             namespacePrefix => 'OMIM',
-            iriPrefix       => 'http://omim.org/entry/'
-        },
-        {
-            id   => 'cdisc-terminology',
-            name => 'CDISC Terminology',
-            url  =>
-'https://www.cdisc.org/standards/terminology/controlled-terminology',
-            version         => '2023-01-24',
-            namespacePrefix => 'CDISC',
-            iriPrefix       => 'http://www.fakeurl.com/CDISC_'
+            iriPrefix       => ontology_iri_prefix('OMIM')
         }
     ];
     return {

@@ -29,15 +29,6 @@ use Convert::Pheno::OMOP::ToBFF qw(do_omop2bff);
         return { occurrence_id => $arg->{visit_occurrence_id}, id => "visit-$arg->{visit_occurrence_id}" };
     };
 
-    local *Convert::Pheno::OMOP::ToBFF::Individuals::map_operator_concept_id = sub {
-        my ($arg) = @_;
-        return {
-            low  => -1,
-            high => $arg->{value_as_number},
-            unit => $arg->{unit},
-        };
-    };
-
     my $self = bless(
         {
             data_ohdsi_dict => {},

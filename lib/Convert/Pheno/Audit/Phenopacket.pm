@@ -44,9 +44,11 @@ sub check_phenopacket {
             ++$written if $item;
             $item ||= {};
             _term( $report, "$source.$from", "$target.$to", $entry->{$from}, $item->{$to} );
-            if ( $source eq 'phenotypicFeatures' || ( $source eq 'diseases' && exists $entry->{excluded} ) ) {
-                $report->copied( "$source.excluded", "$target.excluded",
-                    $entry->{excluded}, $item->{excluded}, 'Missing exclusion flag defaults to false' );
+            if ( $source eq 'phenotypicFeatures' || $source eq 'diseases' ) {
+                my $flag = !defined $entry->{excluded} && defined $entry->{negated} ? 'negated' : 'excluded';
+                $report->copied( "$source.$flag", "$target.excluded",
+                    $entry->{$flag}, $item->{excluded}, 'Missing exclusion flag defaults to false' )
+                  if $source eq 'phenotypicFeatures' || defined $entry->{$flag};
             }
             if ( defined $entry->{_visit} ) {
                 $report->check( 'relationship', "$source._visit", $target, 'unmapped',
@@ -68,10 +70,13 @@ sub check_pxf_individual {
     $report->records( 'Phenopackets', 'individuals', 1, 1 );
     $report->copied( 'subject.id', 'id', $subject->{id}, $bff->{id} );
     my $info = ( $bff->{info} || {} )->{phenopacket} || {};
-    for my $field (qw(dateOfBirth date_of_birth)) {
-        next unless defined $subject->{$field} || defined $pxf->{$field};
-        $report->copied( defined $subject->{$field} ? "subject.$field" : $field,
-            'info.phenopacket.dateOfBirth', $subject->{$field} // $pxf->{$field}, $info->{dateOfBirth} );
+    # Both spellings on the subject precede the legacy top-level fields.
+    for my $location ( [ $subject, 'subject.' ], [ $pxf, '' ] ) {
+        my ( $record, $prefix ) = @$location;
+        my $field = exists $record->{dateOfBirth} ? 'dateOfBirth' : 'date_of_birth';
+        next unless defined $record->{$field};
+        $report->copied( "$prefix$field", 'info.phenopacket.dateOfBirth',
+            $record->{$field}, $info->{dateOfBirth} );
         last;
     }
 
@@ -108,6 +113,10 @@ sub check_pxf_individual {
 
 sub _pxf_measurement {
     my ( $report, $source, $mapped ) = @_;
+    if ( ref $source->{procedure} eq 'HASH' && $source->{procedure}{code} ) {
+        _term( $report, 'measurements.procedure.code', 'measurements.procedure.procedureCode',
+            $source->{procedure}{code}, ( $mapped->{procedure} || {} )->{procedureCode} );
+    }
     my $out = $mapped->{measurementValue} || {};
     if ( !exists $source->{value} && !exists $source->{complexValue} ) {
         $report->check( 'field', 'measurements.value', 'measurements.measurementValue',
@@ -120,14 +129,14 @@ sub _pxf_measurement {
     if ( ref $value->{quantity} eq 'HASH' ) {
         my $q = $value->{quantity};
         my $result = $out->{quantity} || {};
-        $report->copied( 'measurements.value.quantity.value', 'measurements.measurementValue.quantity.value',
+        $report->quantity( 'measurements.value.quantity.value', 'measurements.measurementValue.quantity.value',
             $q->{value}, $result->{value} );
         _term( $report, 'measurements.value.quantity.unit', 'measurements.measurementValue.quantity.unit',
             $q->{unit}, $result->{unit} ) if $q->{unit};
     }
     if ( $value->{ontologyClass} ) {
-        _term( $report, 'measurements.value.ontologyClass', 'measurements.measurementValue.ontologyClass',
-            $value->{ontologyClass}, $out->{ontologyClass} );
+        _term( $report, 'measurements.value.ontologyClass', 'measurements.measurementValue',
+            $value->{ontologyClass}, $out );
     }
     if ( !exists $source->{value} && $source->{complexValue} ) {
         my $input = $source->{complexValue}{typedQuantities} || [];
@@ -170,6 +179,10 @@ sub _term {
 
 sub _measurement {
     my ( $report, $entry, $item ) = @_;
+    if ( ref $entry->{procedure} eq 'HASH' && $entry->{procedure}{procedureCode} ) {
+        _term( $report, 'measurements.procedure.procedureCode', 'measurements.procedure.code',
+            $entry->{procedure}{procedureCode}, ( $item->{procedure} || {} )->{code} );
+    }
     my $time = $item->{timeObserved};
     if ( defined $entry->{observationMoment} ) {
         $report->check( 'field', 'measurements.observationMoment', 'measurements.timeObserved',
@@ -200,7 +213,7 @@ sub _measurement {
     my $result = ref $item->{value} eq 'HASH' ? $item->{value} : {};
     if ( ref $value->{quantity} eq 'HASH' ) {
         my $quantity = $result->{quantity} || {};
-        $report->copied( 'measurements.measurementValue.quantity.value', 'measurements.value.quantity.value',
+        $report->quantity( 'measurements.measurementValue.quantity.value', 'measurements.value.quantity.value',
             $value->{quantity}{value}, $quantity->{value} );
         _term( $report, 'measurements.measurementValue.quantity.unit', 'measurements.value.quantity.unit',
             $value->{quantity}{unit}, $quantity->{unit} );

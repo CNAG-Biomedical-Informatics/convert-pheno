@@ -1,0 +1,10 @@
+{
+  "name": "convert-pheno-jsonld-check",
+  "private": true,
+  "scripts": {
+    "test": "node check.cjs"
+  },
+  "devDependencies": {
+    "jsonld": "9.0.0"
+  }
+}

@@ -71,7 +71,7 @@ export default function ConversionPanel({
           </select></label>
         </div>
         <p className="source-explanation"><strong>Expected input:</strong> {expected}</p>
-        {route.maturity && <p className="maturity">Source profile: {route.maturity}</p>}
+        {route.maturity && <p className="maturity">Conversion: {route.maturity}</p>}
         {!route.available && <div className="desktop-alert">{route.unavailableReason}<button onClick={onResources}>Open resources</button></div>}
       </section>
 

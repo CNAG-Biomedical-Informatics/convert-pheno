@@ -6,18 +6,7 @@ slug: /mapping-steps
 
 import Tabs from '@theme/Tabs';
 import TabItem from '@theme/TabItem';
-import useBaseUrl from '@docusaurus/useBaseUrl';
-
-export const SourceHandlingDiagram = () => {
-  const diagramUrl = useBaseUrl('/img/convert-pheno-source-handling.svg');
-
-  return (
-    <img
-      src={diagramUrl}
-      alt="Source data passes through route-specific mapping and may become target fields, retain provenance, be omitted, use defaults, or stop conversion"
-    />
-  );
-};
+import DocFigure from '@site/src/components/DocFigure';
 
 ## At a Glance
 
@@ -147,12 +136,11 @@ remain as provenance, do both, or be omitted. If a required target field cannot
 be built, the route may use a documented default, omit the affected item, or
 stop with an error.
 
-<figure className="convertDiagramFrame">
-<div className="convertDiagramScroller">
-<SourceHandlingDiagram />
-</div>
-<figcaption>Possible source-data outcomes during conversion. More than one outcome can apply to the same value.</figcaption>
-</figure>
+<DocFigure
+  src="/img/convert-pheno-source-handling.svg"
+  alt="A source value may be mapped, retained as provenance or omitted. Missing values may trigger a default or an error."
+  caption="A value can appear in both a mapped field and the original source data."
+/>
 
 Clinical data models do not represent every concept in the same way, so some
 conversions are lossy. Several BFF routes retain source context through the
@@ -448,14 +436,10 @@ source-derived FHIR identifiers rather than the mapping-file database search.
 See [FHIR to BFF](fhir2bff) for the exact policy.
 
 </details>
-<div className="convertNotePanel">
-  <p>
-    Mapping-file routes can resolve source labels with `--search exact`,
-    `--search mixed`, or `--search fuzzy`. The detailed scoring behavior,
-    precedence, audit columns, and threshold guidance are documented in
-    <a href="terminology-search">Terminology Search</a>.
-  </p>
-</div>
+
+For mappings that look up labels, [Terminology Search](terminology-search)
+explains the three search modes (`exact`, `mixed` and `fuzzy`) and how to
+read the audit.
 
 </details>
 ## Step 2: Conversion to the final model

@@ -58,24 +58,10 @@ sub _read {
     return $JSON->decode(path($file)->slurp_raw);
 }
 sub _id { sha1_sum(join ':', $$, rand(), time(), {}) }
-sub _resolved_path {
-    my ($value) = @_;
-    return unless defined $value;
-    $value = "$value";
-    my $resolved = abs_path($value);
-    if (!defined $resolved) {
-        my $candidate = path($value);
-        my $parent = abs_path("@{[$candidate->parent]}");
-        $resolved = defined($parent)
-          ? File::Spec->catfile($parent, $candidate->basename)
-          : File::Spec->rel2abs($value);
-    }
-    return File::Spec->canonpath($resolved);
-}
 sub _path_key {
     my ($value) = @_;
-    my $key = _resolved_path($value);
-    return unless defined $key;
+    # Resolving the stored path again would hide a redirected parent directory.
+    my $key = File::Spec->canonpath("$value");
     if ($^O eq 'MSWin32') {
         $key =~ tr{\\}{/};
         $key = lc $key;
@@ -85,6 +71,10 @@ sub _path_key {
 sub _same_path {
     my ($left, $right) = @_;
     return defined($left) && defined($right) && _path_key($left) eq _path_key($right);
+}
+sub _same_selection {
+    my ($file, $directory) = @_;
+    return ($directory ? -d $file : -f $file) && !-l $file && _same_path(abs_path("$file"), $file);
 }
 sub _worker_lock {
     my ($dir) = @_;
@@ -137,7 +127,8 @@ sub new {
     my ($class, %args) = @_;
     die "Job storage and worker executable are required\n" unless $args{root} && $args{worker};
     make_path($args{root}, { mode => 0700 });
-    my $self = bless { %args, root => _resolved_path($args{root}), queue => [], grants => {}, active => {} }, $class;
+    my $root = abs_path("$args{root}") or die "Cannot resolve job storage\n";
+    my $self = bless { %args, root => $root, queue => [], grants => {}, active => {} }, $class;
     # Recovery may rewrite run state, so only one supervisor may own this store.
     # Keep the handle open for its lifetime; do not unlink the lock file.
     open my $lock, '>>', path($self->{root}, '.supervisor.lock') or die "Cannot lock job storage\n";
@@ -155,11 +146,11 @@ sub new {
     # Preflight all runs before changing any state. A surviving child still owns
     # its run even if its former supervisor's store lock has been released.
     for my $dir (path($self->{root})->children) {
-        next unless $dir->basename =~ /\A[a-f0-9]{40}\z/ && -f "$dir/status.json";
+        next unless $dir->basename =~ /\A[a-f0-9]{40}\z/ && !-l $dir
+          && -f "$dir/status.json" && !-l "$dir/status.json";
         $worker_locks{"$dir"} = _worker_lock($dir);
     }
-    for my $dir (path($self->{root})->children) {
-        next unless -f "$dir/status.json";
+    for my $dir (keys %worker_locks) {
         my $status = eval { _read("$dir/status.json") } or next;
         $status = _recover_publication($dir, $status);
         if ($status->{status} =~ /\A(?:queued|running|cancelling)\z/) {
@@ -193,24 +184,24 @@ sub update_settings {
 
 sub register_file {
     my ($self, $file) = @_;
-    die "Select an existing file or directory\n" if !defined($file) || ref($file) || -l $file;
-    my $resolved = _resolved_path($file);
+    die "Select an existing file or directory\n" if !defined($file) || ref($file) || !length($file) || -l $file;
+    my $resolved = abs_path($file);
     die "Selected location is unavailable\n" unless $resolved && (-f $resolved || -d $resolved);
     my $id = _id();
-    $self->{grants}{$id} = $resolved;
+    my $directory = -d $resolved ? JSON::XS::true : JSON::XS::false;
+    $self->{grants}{$id} = {path => $resolved, directory => $directory};
     return { id => $id, filename => path($resolved)->basename,
-        directory => -d $resolved ? JSON::XS::true : JSON::XS::false,
-        bytes => -f $resolved ? -s $resolved : 0 };
+        directory => $directory, bytes => $directory ? 0 : -s $resolved };
 }
 
 sub resolve_grant {
     my ($self, $id) = @_;
     die "Unknown or expired file selection; select the file again\n"
       unless defined($id) && !ref($id) && exists $self->{grants}{$id};
-    my $file = $self->{grants}{$id};
+    my $grant = $self->{grants}{$id};
     die "Selected location changed or is no longer available\n"
-      unless !-l $file && -e $file && _same_path(abs_path($file), $file);
-    return $file;
+      unless _same_selection($grant->{path}, $grant->{directory});
+    return $grant->{path};
 }
 
 sub _review_inputs {
@@ -274,7 +265,7 @@ sub submit {
         die "Selected files must be an array\n" unless ref($input->{files}{$role}) eq 'ARRAY';
         $files{$role} = [map {
             my $file = $self->resolve_grant($_);
-            +{path => $file, filename => path($file)->basename};
+            +{%{$self->{grants}{$_}}, filename => path($file)->basename};
         } @{$input->{files}{$role}}];
     }
     my $review = exists $request->{reviewOf} ? $self->_review_inputs($request, \%files) : undef;
@@ -285,8 +276,8 @@ sub submit {
     $dir->mkpath({mode => 0700});
     my $status = { id => $id, conversion => $conversion, status => 'queued', created => time(),
         ($review ? (reviewOf => $request->{reviewOf}) : ()),
-        outputDirectory => _resolved_path($destination ? File::Spec->catdir($destination, 'convert-pheno-'.$id)
-          : File::Spec->catdir("$dir", 'outputs')),
+        outputDirectory => $destination ? File::Spec->catdir($destination, 'convert-pheno-'.$id)
+          : File::Spec->catdir("$dir", 'outputs'),
         options => $request->{options} || {}, output => $request->{output} || {},
         sources => [map { map { $_->{filename} } @$_ } values %files] };
     _write($dir->child('request.json'), { conversion => $conversion, files => \%files,
@@ -304,9 +295,9 @@ sub _directory {
     my ($self, $id) = @_;
     die "Unknown run\n" unless defined($id) && !ref($id) && $id =~ /\A[a-f0-9]{40}\z/;
     my $dir = path($self->{root}, $id);
-    die "Unknown run\n" unless -d $dir;
+    die "Unknown run\n" unless -d $dir && !-l $dir;
     my $lock = _metadata_lock($dir->child('status.json'), LOCK_SH);
-    die "Unknown run\n" unless -f $dir->child('status.json');
+    die "Unknown run\n" unless -f $dir->child('status.json') && !-l $dir->child('status.json');
     return $dir;
 }
 sub status {
@@ -339,14 +330,16 @@ sub delete_files {
     my $status = $self->status($id);
     die "Cancel this run and wait for it to stop before deleting files\n"
       unless $status->{status} =~ /\A(?:completed|failed|cancelled|interrupted)\z/;
-    die "Run folder has moved or is a symbolic link\n"
-      if -l $dir || !_same_path(abs_path($dir), $dir);
-    my $output = $status->{directory} || $status->{outputDirectory};
+    # outputDirectory is only a plan. A failed export may have collided
+    # with a folder owned by the user, even when that folder is empty.
+    my $output = $status->{directory};
     my $default = $dir->child('outputs');
+    die "Run folder contains unpublished outputs; deletion was not performed\n"
+      if -l $default || (-e $default && !_same_path($output, $default));
     if (defined $output && (-e $output || -l $output)) {
         # Only the published run subfolder is eligible, never its selected parent.
         die "Output folder has moved or is not owned by this run\n"
-          if -l $output || !-d $output || !_same_path(abs_path($output), $output)
+          if !_same_selection($output, 1)
           || (!_same_path($output, $default) && path($output)->basename ne "convert-pheno-$id")
           || !_same_path($output, $status->{outputDirectory});
         my %expected;
@@ -391,9 +384,9 @@ sub list {
     my ($self, %args)=@_;
     my $runs = [sort { $b->{created} <=> $a->{created} } map { $self->status($_->basename) }
         grep {
-            if ($_->basename =~ /\A[a-f0-9]{40}\z/ && -d $_) {
+            if ($_->basename =~ /\A[a-f0-9]{40}\z/ && -d $_ && !-l $_) {
                 my $lock = _metadata_lock($_->child('status.json'), LOCK_SH);
-                -f $_->child('status.json');
+                -f $_->child('status.json') && !-l $_->child('status.json');
             }
             else { 0 }
         } path($self->{root})->children];
@@ -517,7 +510,9 @@ sub poll {
             next;
         }
         my $dir = $self->_directory($active->{id});
-        my $status = $self->status($active->{id});
+        # Recovery needs the on-disk state, not the temporary 'running'
+        # status exposed to clients while a publication is being finalized.
+        my $status = _read($dir->child('status.json'));
         my $recovered = eval { _recover_publication($dir, $status) };
         if ($recovered) { $status = $recovered }
         else {
@@ -529,9 +524,10 @@ sub poll {
         if ($status->{status} =~ /\A(?:running|cancelling)\z/) {
             $status->{status} = $active->{cancelled} ? 'cancelled' : 'failed';
             $status->{message} = $active->{cancelled} ? 'Conversion cancelled' : 'Conversion worker stopped unexpectedly';
+            $status->{finished} = time();
             _write($dir->child('status.json'), $status);
         }
-        remove_tree($dir->child('staging')) if $status->{status} ne 'completed';
+        remove_tree($dir->child('staging')) if $recovered && $status->{status} ne 'completed';
         unlink $dir->child('request.json');
         delete $self->{active}{$id};
     }
@@ -569,6 +565,15 @@ sub cancel_pending {
     return [map { $self->cancel($_) } @pending];
 }
 
+# Check and stop in the same event-loop turn. An update must never cancel a
+# conversion submitted after Desktop last polled the run list, or a preview.
+sub shutdown_if_idle {
+    my ($self) = @_;
+    return 0 if @{$self->{queue}} || keys %{$self->{active}};
+    $self->shutdown;
+    return 1;
+}
+
 sub shutdown {
     my ($self)=@_;
     return if $self->{stopped};
@@ -591,7 +596,7 @@ sub artifact {
     my ($entry) = grep { $_->{id} eq $artifact } @{$status->{result}{artifacts} || []};
     die "Unknown output file\n" unless $entry;
     my $file = path($status->{directory},$entry->{filename});
-    die "Output file is missing or changed\n" if !-f $file || -l $file || -s $file != $entry->{bytes};
+    die "Output file is missing or changed\n" unless _same_selection($file, 0) && -s $file == $entry->{bytes};
     return ($file, $entry);
 }
 
@@ -672,7 +677,7 @@ sub perform {
             my $index = 0;
             for my $entry (@{$job->{files}{$role}}) {
                 my $file=$entry->{path};
-                die "Selected input is no longer available\n" if !-e $file || -l $file;
+                die "Selected input is no longer available\n" unless _same_selection($file, $entry->{directory});
                 die "An input changed since the reviewed run. Start a new conversion\n"
                   if $job->{expectedInputs} && !-f $file;
                 if (-d $file) {
@@ -699,14 +704,16 @@ sub perform {
         my $result=exists($job->{request}{input})
           ? execute($job->{conversion},$job->{request},$delivery)
           : execute_files($job->{conversion},$job->{request},$job->{files},$delivery);
-        my $final=path(_resolved_path($job->{destination}
-          ? path($job->{destination},'convert-pheno-'.$status->{id}) : $dir->child('outputs')));
-        die "Output destination already exists\n" if -e $final;
+        my $final = $job->{destination}
+          ? path($job->{destination},'convert-pheno-'.$status->{id}) : $dir->child('outputs');
+        die "Output destination changed or is no longer available\n"
+          if $job->{destination} && !_same_selection($job->{destination}, 1);
+        die "Output destination already exists\n" if -e $final || -l $final;
         if ($job->{destination}) {
             # Copy to a private sibling before the final rename so cross-volume
             # exports cannot expose a half-written run directory.
-            my $sibling=path(_resolved_path(path($job->{destination},'.convert-pheno-'.$status->{id})));
-            die "Output staging directory already exists\n" if -e $sibling;
+            my $sibling=path($job->{destination},'.convert-pheno-'.$status->{id});
+            die "Output staging directory already exists\n" if -e $sibling || -l $sibling;
             my $owner = _id();
             my $completed = {%$status, status=>'completed', result=>$result, directory=>"$final",
                 fingerprints=>\@fingerprints, engineVersion=>$Convert::Pheno::VERSION, finished=>time()};

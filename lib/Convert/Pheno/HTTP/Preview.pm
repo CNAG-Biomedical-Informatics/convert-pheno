@@ -42,7 +42,7 @@ sub file_preview {
     my ($file, $kind) = @_;
     my ($bytes, $truncated) = _file_prefix($file, 262144);
     my $data;
-    if (defined $kind && $kind eq 'json') {
+    if (defined $kind && ($kind eq 'json' || $kind eq 'jsonld')) {
         $data = eval { $JSON->decode($bytes) } unless $truncated;
         if (!defined($data) && ($truncated || $bytes =~ /\}\s*\n\s*\{/)) {
             # Arrays and streamed JSON may end partway through a record.

@@ -36,6 +36,19 @@ export async function installOhdsi(): Promise<string | null> {
   return invoke<string | null>('install_ohdsi')
 }
 export type DownloadProgress = { completedBytes: number; totalBytes: number }
+export type UpdateCheck = { latest: string; available: boolean; installable: boolean }
+export type UpdateProgress = DownloadProgress | 'installing'
+export function checkForUpdates(): Promise<UpdateCheck> {
+  return invoke('check_for_updates')
+}
+export function installUpdate(version: string, progress: (value: UpdateProgress) => void): Promise<void> {
+  const onProgress = new Channel<UpdateProgress>()
+  onProgress.onmessage = progress
+  return invoke('install_update', { version, onProgress })
+}
+export function cancelUpdate(): Promise<void> {
+  return invoke('cancel_update')
+}
 export async function downloadOhdsi(progress: (value: DownloadProgress) => void): Promise<string> {
   const onProgress = new Channel<DownloadProgress>()
   onProgress.onmessage = progress

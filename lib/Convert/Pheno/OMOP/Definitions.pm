@@ -4,11 +4,28 @@ use strict;
 use warnings;
 use Exporter 'import';
 use Convert::Pheno::Operations qw(version_option);
-our @EXPORT_OK = qw(omop_integer_id MAX_OMOP_INTEGER omop_headers_for omop_55_columns);
+our @EXPORT_OK = qw(omop_integer_id omop_calendar_date MAX_OMOP_INTEGER omop_headers_for omop_55_columns
+    measurement_operator measurement_operator_id);
 our @EXPORT =
   qw(@omop_array_tables @omop_essential_tables @omop_supported_tables @stream_ram_memory_tables);
 
 use constant MAX_OMOP_INTEGER => 2_147_483_647;
+
+# OMOP "Meas Value Operator" concepts qualify the reported result, not
+# the laboratory's reference range. Keep a single mapping for both directions.
+my %operator = (4171756 => '<', 4171754 => '<=', 4172703 => '=', 4171755 => '>=', 4172704 => '>');
+my %operator_id = map { $operator{$_} => 0 + $_ } keys %operator;
+
+sub measurement_operator {
+    # Hash keys stringify their argument. Do not change the original OMOP row.
+    my ($id) = @_;
+    return $operator{$id // ''};
+}
+
+sub measurement_operator_id {
+    my ($symbol) = @_;
+    return $operator_id{$symbol // ''};
+}
 
 sub omop_integer_id {
     my ($id) = @_;
@@ -19,6 +36,12 @@ sub omop_integer_id {
     return 0 + $id;
 }
 
+sub omop_calendar_date {
+    my ($moment) = @_;
+    return undef unless defined $moment && !ref($moment)
+        && $moment =~ /\A(\d{4}-\d{2}-\d{2})(?:T|\s|\z)/;
+    return $1;
+}
 
 our @omop_array_tables = qw(
   MEASUREMENT

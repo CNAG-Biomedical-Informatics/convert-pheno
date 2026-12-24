@@ -18,12 +18,13 @@ sub from_file {
         {
             sep_char  => $separator,
             binary    => 1,
-            auto_diag => 1,
+            auto_diag => 2,
         }
     );
 
     my $fh = _open_filehandle($filepath);
     my $headers = $csv->getline($fh);
+    die "Missing column header in <$filepath>\n" unless $headers && grep { length } @$headers;
     $csv->column_names(@$headers);
 
     my $rows = {};

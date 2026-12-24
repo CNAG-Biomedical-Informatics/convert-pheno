@@ -461,11 +461,19 @@ throws_ok(
     my $writer = Convert::Pheno::Audit::Terminology->new(
         path => $audit_file,
         config => { search => 'exact' },
+        review_focus => {
+            101 => { other => { ncit => 1 } },
+            102 => { site => { hp => 1 } },
+            103 => { site => { ncit => 1 } },
+            105 => { site => { ncit => 1 } },
+        },
     );
     for my $row ( 1 .. 105 ) {
         $writer->write_row(
             {
                 row               => $row,
+                source_field      => 'site',
+                ontology          => 'ncit',
                 source_value      => "value-$row",
                 match_status      => 'matched',
                 lookup_resolution => 'exact',
@@ -479,6 +487,10 @@ throws_ok(
     is( $review->{preview_rows}, 100,
         'review preview retains at most 100 rows per action' );
     ok( $review->{truncated}, 'review reports preview truncation' );
+    is_deeply([map { $_->{row} } @{$review->{rows}}[-2, -1]], [103, 105],
+        'reviewed matches replace ordinary preview rows, not each other');
+    is($review->{counts}{keep}, 105, 'the full count is unaffected by review focus');
+    is(scalar(split /\n/, slurp_file($audit_file)), 106, 'TSV contains the header and every decision');
 }
 
 {
@@ -493,5 +505,48 @@ throws_ok(
     like(slurp_zip_member($file, 'xl/sharedStrings.xml'), qr/Source text deliberately retained/, 'XLSX legend explains preservation');
     like(slurp_zip_member($file, 'xl/worksheets/sheet2.xml'), qr/<formula>\$P2="preserved"<\/formula>/, 'XLSX has a dedicated preservation color rule');
 }
+
+subtest 'unsearched assignments, label matches and source fallbacks are distinguishable' => sub {
+    my $self = bless { term_audit_file => temp_output_file(suffix => '.tsv', dir => $tmpdir) },
+        'Local::TermAudit';
+    my $term = {id => 'NCIT:C16576', label => 'Female'};
+    for my $decision (
+        {source_field => 'fixed', lookup_resolution => 'direct_term'},
+        {source_field => 'label', lookup_column => 'label'},
+        {source_field => 'fallback', lookup_resolution => 'fallback_source'},
+        {source_field => 'missing', lookup_column => 'label', term => undef},
+    ) {
+        record_term_audit({self => $self, ontology => 'ncit', term => $term, %$decision});
+    }
+    finalize_term_audit($self);
+    my %rows = map { $_->{source_field} => [@$_{qw(effective_search_mode decision_reason review_action)}] }
+        @{$self->{_term_audit_review}{rows}};
+    is_deeply(\%rows, {
+        fixed    => [qw(not_used direct_mapping keep)],
+        label    => [qw(exact exact_match keep)],
+        fallback => [qw(not_used source_fallback review_source_fallback)],
+        missing  => [qw(exact no_candidate resolve_or_accept_fallback)],
+    }, 'a term ID and label alone do not tell the reviewer how the term was obtained');
+};
+
+subtest 'audit writer limits and an empty workbook' => sub {
+    my $class = 'Convert::Pheno::Audit::Terminology';
+    for my $path (undef, '') {
+        throws_ok { $class->new(path => $path) } qr/output path is required/, 'rejects a missing output path';
+    }
+    is_deeply(scalar $class->columns, \@audit_columns, 'column list is available without opening a file');
+    my $file = temp_output_file(suffix => '.xlsx', dir => $tmpdir);
+    my $writer = $class->new(path => $file);
+    throws_ok { $writer->write_row([]) } qr/row must be a hash/, 'invalid decision rejected';
+    {
+        local $writer->{next_xlsx_row} = $writer->MAX_XLSX_DATA_ROWS + 1;
+        throws_ok { $writer->write_row({match_status => 'matched'}) } qr/use \.tsv\.gz/,
+            'suggests a lossless alternative beyond the Excel row limit';
+    }
+    $writer->close;
+    ok($writer->close, 'closing an already finalized report is harmless');
+    is($writer->review->{total_decisions}, 0, 'neither rejected input counted as a decision');
+    unlike(slurp_zip_member($file, 'xl/worksheets/sheet2.xml'), qr/<row r="2"/, 'no fabricated data row');
+};
 
 done_testing();

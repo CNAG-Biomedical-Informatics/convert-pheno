@@ -5,7 +5,7 @@ use warnings;
 use lib qw(./lib ../lib t/lib);
 use Test::More;
 
-use Convert::Pheno::BFF::DerivedEntities qw(execution_entities);
+use Convert::Pheno::BFF::DerivedEntities qw(execution_entities mapping_entity_overrides synthesize_bundle_entities);
 use Convert::Pheno::Context;
 use Convert::Pheno::Model::Bundle;
 use Convert::Pheno::OMOP::ToBFF qw(do_omop2bff run_omop_to_bundle map_participant extract_participant_biosamples);
@@ -271,5 +271,43 @@ use Convert::Pheno::PXF::ToBFF qw(do_pxf2bff run_pxf_to_bundle map_pxf_to_indivi
         'PXF wrapper passes cohort metadata without requiring a family'
     );
 }
+
+subtest 'derived entities combine study, mapping and run metadata in that order' => sub {
+    is_deeply(execution_entities(), ['individuals'], 'default output needs only individuals');
+    is_deeply(execution_entities([]), ['individuals'], 'empty selection falls back to individuals');
+    is_deeply(mapping_entity_overrides({}), {}, 'no project means no project defaults');
+    my $mapping = {project => {}, beacon => {
+        datasets => {defaults => {name => 'Mapping title', info => {tag => 'mapped'},
+            dataUseConditions => {duoDataUse => [{id => 'DUO:0000004'}]}}},
+        cohorts => {},
+    }};
+    my $options = {
+        source_derived_entity_overrides => {datasets => {id => 'study', name => 'Study', info => {site => 'A'}}},
+        mapping_file_derived_entity_overrides => mapping_entity_overrides($mapping),
+        derived_entity_overrides => {datasets => {description => 'Run title', info => {tag => 'run'}}},
+    };
+    my $context = Convert::Pheno::Context->from_self($options, {
+        source_format => 'pxf', target_format => 'beacon', entities => [qw(datasets cohorts)]});
+    my $bundle = Convert::Pheno::Model::Bundle->new({entities => execution_entities($context->entities)});
+    $bundle->add_entity(individuals => {id => 'one', info => undef, diseases => undef});
+    $bundle->add_entity(individuals => {id => 'two', info => {phenopacket => undef}});
+    $bundle->add_entity(individuals => {id => 'three', info => {phenopacket => {
+        genes => [], variants => undef, interpretations => [{id => 'variant'}],
+    }}});
+    synthesize_bundle_entities($options, $bundle, $context);
+    my $dataset = $bundle->primary_entity('datasets');
+    is_deeply([@$dataset{qw(id name description)}], ['study', 'Mapping title', 'Run title'],
+        'different metadata layers can each supply a field');
+    is_deeply($dataset->{info}, {individualCount => 3, sourceEntity => 'individuals', site => 'A', tag => 'run'},
+        'nested metadata merges without losing counts or provenance');
+    is_deeply([map {$_->{id}} @{$bundle->primary_entity('cohorts')->{cohortDataTypes}}], ['OBI:0000070'],
+        'interpretation, not an empty clinical array, contributes a cohort data type');
+    $dataset->{dataUseConditions}{duoDataUse}[0]{id} = 'changed';
+    is($options->{mapping_file_derived_entity_overrides}{datasets}{dataUseConditions}{duoDataUse}[0]{id},
+        'DUO:0000004', 'result does not alias a nested metadata array');
+    $options->{mapping_file_derived_entity_overrides}{datasets}{dataUseConditions}{duoDataUse}[0]{id} = 'changed';
+    is($mapping->{beacon}{datasets}{defaults}{dataUseConditions}{duoDataUse}[0]{id}, 'DUO:0000004',
+        'overrides do not alias the original mapping');
+};
 
 done_testing();

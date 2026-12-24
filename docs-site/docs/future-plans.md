@@ -5,17 +5,17 @@ sidebar_label: Future Plans
 
 # Future Plans
 
-The next change we plan to investigate is support for more than one version
-of the Beacon v2 schemas. Other work depends on the examples available for testing.
+Convert-Pheno reads and writes [two versions each of Beacon and OMOP-CDM](supported-formats#versions).
+The following questions guide our work on additional formats and mappings.
 
 <div className="roadmap-grid">
   <article className="roadmap-card roadmap-card--active">
     <span className="roadmap-kicker">Beacon v2</span>
-    <h2>Compare schema versions</h2>
-    <p>Check existing output against the 2.3.0 schemas, starting with identifiers and required fields. The aim is to let users choose a version while keeping 2.0.0 as the default.</p>
+    <h2>Check differences between versions</h2>
+    <p>Beacon 2.3.0 is now the default. We want to compare more examples with 2.0.0, especially measurements where the structure of the value and unit changed.</p>
   </article>
   <article className="roadmap-card roadmap-card--active">
-    <span className="roadmap-kicker">CDISC ODM</span>
+    <span className="roadmap-kicker">CDISC-ODM</span>
     <h2>Compare exports from different systems</h2>
     <p>Our first ODM mapping came from a REDCap export. Examples from OpenClinica and other systems would help us check how repeated visits and forms are recorded.</p>
   </article>

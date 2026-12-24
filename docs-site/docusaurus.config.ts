@@ -8,7 +8,7 @@ const logo = 'img/convert-pheno-mark.png';
 
 const config: Config = {
   title: 'Convert-Pheno Documentation',
-  tagline: 'Interconversion of standard data models for phenotypic data',
+  tagline: 'Convert clinical and phenotypic data between file formats',
   favicon: logo,
   url: 'https://cnag-biomedical-informatics.github.io',
   baseUrl: '/convert-pheno/',
@@ -56,14 +56,6 @@ const config: Config = {
       },
     ],
   ],
-  stylesheets: [
-    {
-      href: 'https://cdn.jsdelivr.net/npm/katex@0.16.22/dist/katex.min.css',
-      type: 'text/css',
-      integrity: 'sha384-5TcZemv2l/9On385z///+d7MSYlvIEw9FuZTIdZ14vJLqWphw7e7ZPuOiCHJcFCP',
-      crossorigin: 'anonymous',
-    },
-  ],
   themeConfig: {
     image: logo,
     colorMode: {
@@ -88,13 +80,13 @@ const config: Config = {
           position: 'left',
         },
         {
-          to: '/use-as-a-command-line-interface',
-          label: 'CLI',
+          to: '/graphical-interface',
+          label: 'Desktop',
           position: 'left',
         },
         {
-          to: '/graphical-interface',
-          label: 'Desktop',
+          to: '/use-as-a-command-line-interface',
+          label: 'CLI',
           position: 'left',
         },
         {
@@ -117,11 +109,15 @@ const config: Config = {
           items: [
             {
               label: 'Overview',
-              to: '/',
+              to: '/overview',
             },
             {
               label: 'Supported Formats',
               to: '/supported-formats',
+            },
+            {
+              label: 'Video tutorials',
+              to: '/video-tutorials',
             },
             {
               label: 'Troubleshooting',
@@ -139,6 +135,10 @@ const config: Config = {
             {
               label: 'CPAN',
               href: 'https://metacpan.org/pod/Convert::Pheno',
+            },
+            {
+              label: 'Cite Convert-Pheno',
+              to: '/citation',
             },
             {
               label: 'CNAG',

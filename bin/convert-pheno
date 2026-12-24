@@ -38,7 +38,10 @@ $Data::Dumper::Sortkeys = 1;
 
 # Error decoration belongs to the CLI process, not to module consumers.
 $SIG{__WARN__} = sub { warn "Warn: ", @_ };
-$SIG{__DIE__}  = sub { die "Error: ", @_ };
+$SIG{__DIE__}  = sub {
+    return if $^S;    # Leave exceptions caught by eval intact until the final rethrow.
+    die "Error: ", @_;
+};
 
 # Defining a few variables
 my $out_dir     = '.';
@@ -96,7 +99,7 @@ Common output flags:
   -oomop            OMOP-CDM CSV table output (use with --out-dir)
   -ocsv <file>      Flattened CSV (with -ibff or -ipxf)
   -ojsonf <file>    Flattened 1D JSON/YAML (with -ibff or -ipxf)
-  -ojsonld <file>   JSON-LD / YAML-LD (with -ibff or -ipxf)
+  -ojsonld <file>   JSON-LD / YAML-LD (experimental; with -ibff or -ipxf)
 
 Output behavior:
   --out-dir <dir>       Output directory (required for entity-aware BFF mode)
@@ -142,6 +145,7 @@ Mapping and search:
   --source-info|--no-source-info  Preserve or omit raw source provenance in BFF
                                   output [source-info]
   --input-version|-iv <version>   OMOP: 5.4 or 5.5 (auto-detect, otherwise 5.4)
+                                  BFF: 2.0.0 or 2.3.0 (optional; both are read)
   --output-version|-ov <version>  OMOP: 5.4 (default) or 5.5
                                   BFF: 2.3.0 (default) or 2.0.0
                                   Must agree with target.schemaVersion if mapped
@@ -341,6 +345,19 @@ sub convert {
         before_write => sub { ask_overwrite($_[0]) unless $overwrite; return 1 },
         on_write => sub { say BOLD GREEN "Writing <$_[0]> file\n", RESET if $verbose; return 1 },
     );
+
+    if ($verbose && $convert->beacon_input) {
+        my $input = $convert->beacon_input;
+        my $source = $input->{inputVersionSource};
+        my $version = $input->{inputVersion};
+        my $version_label = $version // 'v2';
+        my $reason = $source eq 'undetermined' ? 'version unspecified'
+          : $source eq 'mixed' ? 'mixed layouts'
+          : $source eq 'selected' ? 'user-specified'
+          : $source eq 'metadata' ? 'declared in metadata'
+          : "inferred from $source";
+        say "Input: Beacon $version_label ($reason)";
+    }
 
     # Finish
     print BOLD GREEN program_footer(), RESET if $verbose;

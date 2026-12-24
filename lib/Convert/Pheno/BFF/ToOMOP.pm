@@ -4,7 +4,7 @@ use strict;
 use warnings;
 use autodie;
 use feature qw(say);
-use Convert::Pheno::OMOP::Definitions qw(omop_integer_id);
+use Convert::Pheno::OMOP::Definitions qw(omop_integer_id omop_calendar_date measurement_operator_id);
 use Convert::Pheno::BFF::Schema qw(normalize_bff_individual);
 use Convert::Pheno::Utils::Scalar qw(quantity_value);
 use Convert::Pheno::Utils::Default qw(get_defaults);
@@ -14,12 +14,7 @@ use Convert::Pheno::Audit::OMOP qw(check_person check_event);
 use Exporter 'import';
 
 our @EXPORT = qw(do_bff2omop);
-my $DEFAULT                       = get_defaults();
-my $MEASUREMENT_ID_COUNT          = 0;
-my $DRUG_EXPOSURE_ID_COUNT        = 0;
-my $OBSERVATION_ID_COUNT          = 0;
-my $CONDITION_OCCURRENCE_COUNT    = 0;
-my $PROCEDURE_OCCURRENCE_ID_COUNT = 0;
+my $DEFAULT = get_defaults();
 
 # OMOP standard concept fields are domain-specific. An exact label in another
 # domain is not interchangeable, even when its text is identical.
@@ -288,7 +283,7 @@ sub _map_diseases {
         }
         my $cond;
 
-        $cond->{condition_occurrence_id} = ++$CONDITION_OCCURRENCE_COUNT;
+        $cond->{condition_occurrence_id} = ++$self->{_omop_ids}{rows}{CONDITION_OCCURRENCE};
 
         # We now call our generic inverse_map:
         (
@@ -355,7 +350,7 @@ sub _observation_value {
     $obs->{unit_source_concept_id} = $unit if defined $unit;
     $obs->{value_as_source_concept_id} = $value if defined $value;
     # A recorded date value is distinct from the visit date or onset.
-    my $date = _calendar_date($source->{value_as_date});
+    my $date = omop_calendar_date($source->{value_as_date});
     if ($date) {
         $obs->{value_as_date} = $date;
         delete $obs->{value_as_number} unless defined $event->{value}
@@ -372,7 +367,7 @@ sub _map_exposures {
     for my $exposure ( @{ $bff->{exposures} // [] } ) {
         my $obs;
 
-        $obs->{observation_id} = ++$OBSERVATION_ID_COUNT;
+        $obs->{observation_id} = ++$self->{_omop_ids}{rows}{OBSERVATION};
 
         # e.g., $exposure->{exposureCode} used in a generic mapping:
         (
@@ -382,8 +377,9 @@ sub _map_exposures {
           ) =
           inverse_map( 'exposure', $exposure->{exposureCode}, 'label', $self );
 
-        # Date
-        $obs->{observation_date} = $exposure->{date};
+        my $date = $exposure->{date};
+        $obs->{observation_date} = defined $date && length $date && $date ne '\N'
+          ? $date : $DEFAULT->{date};
 
         _observation_value( $self, $obs, $exposure, 'exposures' );
 
@@ -403,13 +399,6 @@ sub _map_exposures {
 }
 
 # A Beacon time element may be an age or a range rather than a calendar date.
-sub _calendar_date {
-    my ($moment) = @_;
-    return undef
-      unless defined $moment && !ref($moment) && $moment =~ /\A\d{4}-\d{2}-\d{2}(?:T|\s|\z)/;
-    return map_iso8601_timestamp2date($moment);
-}
-
 # Convert BFF phenotypicFeatures into additional OMOP OBSERVATION rows.
 sub _map_phenotypicFeatures {
     my ( $self, $bff, $omop_ref, $person_id ) = @_;
@@ -426,7 +415,7 @@ sub _map_phenotypicFeatures {
             next;
         }
 
-        $obs->{observation_id} = ++$OBSERVATION_ID_COUNT;
+        $obs->{observation_id} = ++$self->{_omop_ids}{rows}{OBSERVATION};
 
         # e.g., $feature->{featureType} used in a generic mapping:
         (
@@ -440,8 +429,8 @@ sub _map_phenotypicFeatures {
         # Phenopackets can supply either an age object or a timestamp.
         my $onset = $feature->{onset};
         my $source = _writes_55($self) ? _source_columns($feature, 'OBSERVATION') : {};
-        my $original = _calendar_date($source->{observation_date});
-        my $birth = _calendar_date(_date_of_birth($bff));
+        my $original = omop_calendar_date($source->{observation_date});
+        my $birth = omop_calendar_date(_date_of_birth($bff));
         if ( $original && $birth && ref($onset) eq 'HASH'
             && ($onset->{iso8601duration} // '') eq get_age_from_date_and_birthday({date => $original, birth_day => $birth}) ) {
             # OMOP to Beacon expresses onset in whole years. Prefer the
@@ -456,7 +445,7 @@ sub _map_phenotypicFeatures {
                 'phenotypicFeatures.onset', 'OBSERVATION.observation_date' );
         }
         else {
-            my $date = _calendar_date($onset);
+            my $date = omop_calendar_date($onset);
             $obs->{observation_date} = $date // $DEFAULT->{date};
             $self->{_report}->pair( 'field', 'phenotypicFeatures.onset', 'OBSERVATION.observation_date',
                 $onset, $obs->{observation_date},
@@ -503,8 +492,7 @@ sub _map_interventionsOrProcedures {
 
         my $procedure;
 
-        $procedure->{procedure_occurrence_id} =
-          ++$PROCEDURE_OCCURRENCE_ID_COUNT;
+        $procedure->{procedure_occurrence_id} = ++$self->{_omop_ids}{rows}{PROCEDURE_OCCURRENCE};
 
         (
             $procedure->{procedure_concept_id},
@@ -554,7 +542,7 @@ sub _measurement_date {
             $moment = $moment->{timestamp};
             $path .= '.timestamp';
         }
-        my $calendar_date = _calendar_date($moment);
+        my $calendar_date = omop_calendar_date($moment);
         next unless defined $calendar_date;
         $report->pair( 'field', $path, 'MEASUREMENT.measurement_date', $moment, $calendar_date,
             'transformed', 'Calendar date taken from timestamp' ) if $report;
@@ -578,7 +566,7 @@ sub _map_measurements {
     for my $measure ( @{ $bff->{measurements} // [] } ) {
 
         my $m;
-        $m->{measurement_id} = ++$MEASUREMENT_ID_COUNT;
+        $m->{measurement_id} = ++$self->{_omop_ids}{rows}{MEASUREMENT};
 
         (
             $m->{measurement_concept_id},
@@ -600,8 +588,12 @@ sub _map_measurements {
                   : undef;
 
                 if ( ref($quantity) eq 'HASH' ) {
-                    $m->{value_as_number} = quantity_value( $quantity->{value},
-                        'measurements.measurementValue.quantity.value' ) // $DEFAULT->{value};
+                    my $number = quantity_value( $quantity->{value}, 'measurements.measurementValue.quantity.value' );
+                    $m->{value_as_number} = $number // $DEFAULT->{value};
+                    if (defined $number && defined $measure->{_operator}) {
+                        $m->{operator_concept_id} = measurement_operator_id($measure->{_operator})
+                            // die "Unsupported measurement _operator. Use <, <=, =, >= or >.\n";
+                    }
                     if ( ref( $quantity->{referenceRange} ) eq 'HASH' ) {
                         $m->{range_low}  = $quantity->{referenceRange}{low};
                         $m->{range_high} = $quantity->{referenceRange}{high};
@@ -664,7 +656,7 @@ sub _map_treatments {
     for my $treatment ( @{ $bff->{treatments} // [] } ) {
         my $drug;
 
-        $drug->{drug_exposure_id} = ++$DRUG_EXPOSURE_ID_COUNT;
+        $drug->{drug_exposure_id} = ++$self->{_omop_ids}{rows}{DRUG_EXPOSURE};
 
         # TEMPORARY
         $drug->{drug_type_concept_id} = 0;
@@ -699,20 +691,15 @@ sub _map_treatments {
             and @{ $treatment->{doseIntervals} } )
         {
             my $interval = $treatment->{doseIntervals}[0]{interval} // {};
-            $interval_start = $interval->{start};
-            $interval_end   = $interval->{end};
+            $interval_start = omop_calendar_date($interval->{start});
+            $interval_end   = omop_calendar_date($interval->{end});
         }
 
         # Prefer explicit dose interval dates. If only one bound is present,
         # reuse it for both OMOP-required date fields.
         if ( $interval_start || $interval_end ) {
-            my $resolved_start = $interval_start // $interval_end;
-            my $resolved_end   = $interval_end   // $interval_start;
-
-            $drug->{drug_exposure_start_date} =
-              map_iso8601_timestamp2date($resolved_start);
-            $drug->{drug_exposure_end_date} =
-              map_iso8601_timestamp2date($resolved_end);
+            $drug->{drug_exposure_start_date} = $interval_start // $interval_end;
+            $drug->{drug_exposure_end_date}   = $interval_end // $interval_start;
         }
         else {
             $drug->{drug_exposure_start_date} = _date_from_age(

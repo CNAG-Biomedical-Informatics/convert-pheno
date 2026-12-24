@@ -13,7 +13,7 @@ if ( @ARGV && $ARGV[0] eq '--probe' ) {
     # Load SSL first, before Mojolicious can catch and hide its load error.
     for my $module (qw(
         IO::Socket::SSL Convert::Pheno Config Mojolicious::Lite DBD::SQLite
-        Excel::Writer::XLSX JSONLD Text::Levenshtein::XS XML::Fast YAML::XS
+        Excel::Writer::XLSX Text::Levenshtein::XS XML::Fast YAML::XS
     )) {
         print "Loading $module\n";
         ( my $file = "$module.pm" ) =~ s{::}{/}g;

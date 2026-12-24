@@ -5,6 +5,7 @@ use warnings;
 use autodie;
 
 use Exporter 'import';
+use Storable qw(dclone);
 use Convert::Pheno::Mapping::Compiler qw(load_mapping_document);
 
 our @EXPORT_OK = qw(
@@ -145,7 +146,7 @@ sub _synthesizeDataset {
     $dataset->{info}{biosampleCount} = scalar @{$biosamples}
       if @{$biosamples};
 
-    _merge_hash_into( $dataset, _entity_overrides( $self, 'datasets' ) );
+    _entity_overrides( $self, 'datasets', $dataset );
 
     unless ( $self->{test} ) {
         $dataset->{info}{convertPheno} = $self->{convertPheno}
@@ -184,86 +185,35 @@ sub _synthesizeCohort {
     }
 
     $cohort->{cohortDataTypes} = \@cohortDataTypes if @cohortDataTypes;
-    _merge_hash_into( $cohort, _entity_overrides( $self, 'cohorts' ) );
+    _entity_overrides( $self, 'cohorts', $cohort );
 
     return $cohort;
 }
 
 sub _entity_overrides {
-    my ( $self, $entity ) = @_;
-
-    my $overrides = {};
-
-    if ( exists $self->{source_derived_entity_overrides}
-      && ref( $self->{source_derived_entity_overrides} ) eq 'HASH'
-      && exists $self->{source_derived_entity_overrides}{$entity}
-      && ref( $self->{source_derived_entity_overrides}{$entity} ) eq 'HASH' )
-    {
-        _merge_hash_into(
-            $overrides,
-            _clone_data( $self->{source_derived_entity_overrides}{$entity} )
-        );
+    my ( $self, $entity, $target ) = @_;
+    $target //= {};
+    # Later layers override individual fields, not the entire source record.
+    for my $layer (qw(source_derived_entity_overrides mapping_file_derived_entity_overrides derived_entity_overrides)) {
+        next unless ref( $self->{$layer} ) eq 'HASH';
+        my $fields = $self->{$layer}{$entity};
+        _merge_hash_into( $target, $fields ) if ref($fields) eq 'HASH';
     }
-
-    if ( exists $self->{mapping_file_derived_entity_overrides}
-      && ref( $self->{mapping_file_derived_entity_overrides} ) eq 'HASH'
-      && exists $self->{mapping_file_derived_entity_overrides}{$entity}
-      && ref( $self->{mapping_file_derived_entity_overrides}{$entity} ) eq 'HASH' )
-    {
-        _merge_hash_into(
-            $overrides,
-            _clone_data( $self->{mapping_file_derived_entity_overrides}{$entity} )
-        );
-    }
-
-    if ( exists $self->{derived_entity_overrides}
-      && ref( $self->{derived_entity_overrides} ) eq 'HASH'
-      && exists $self->{derived_entity_overrides}{$entity}
-      && ref( $self->{derived_entity_overrides}{$entity} ) eq 'HASH' )
-    {
-        _merge_hash_into(
-            $overrides,
-            _clone_data( $self->{derived_entity_overrides}{$entity} )
-        );
-    }
-
-    return $overrides;
-}
-
-sub _clone_data {
-    my ($data) = @_;
-
-    return $data unless ref($data);
-    return { map { $_ => _clone_data( $data->{$_} ) } keys %{$data} }
-      if ref($data) eq 'HASH';
-    return [ map { _clone_data($_) } @{$data} ]
-      if ref($data) eq 'ARRAY';
-
-    return $data;
+    return $target;
 }
 
 sub _merge_hash_into {
     my ( $target, $source ) = @_;
-    return $target unless defined $source && ref($source) eq 'HASH';
-
     for my $key ( keys %{$source} ) {
         my $value = $source->{$key};
-
         if ( ref($value) eq 'HASH' ) {
-            $target->{$key} ||= {};
+            $target->{$key} = {} unless ref( $target->{$key} ) eq 'HASH';
             _merge_hash_into( $target->{$key}, $value );
-            next;
         }
-
-        if ( ref($value) eq 'ARRAY' ) {
-            $target->{$key} = [ @{$value} ];
-            next;
+        else {
+            $target->{$key} = ref($value) ? dclone($value) : $value;
         }
-
-        $target->{$key} = $value;
     }
-
-    return $target;
 }
 
 sub _hasClinicalContent {

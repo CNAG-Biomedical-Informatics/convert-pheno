@@ -17,7 +17,7 @@ use Convert::Pheno::IO::CSVHandler;
 use Convert::Pheno::IO::FileIO;
 use Convert::Pheno::Context;
 use Convert::Pheno::BFF::Schema qw(
-  resolve_beacon_version beacon_output_adapter adapt_beacon_bundle
+  resolve_beacon_version beacon_output_adapter adapt_beacon_bundle adapt_beacon_report inspect_beacon_input
 );
 use Convert::Pheno::Audit::Conversion;
 use Convert::Pheno::Pipeline qw(run_conversion_pipeline);
@@ -177,6 +177,7 @@ has [qw/input_version output_version/] => ( is => 'ro' );
 has collect_report => ( default => 0, is => 'ro' );
 
 sub conversion_report { return $_[0]->{_conversion_report} }
+sub beacon_input { return $_[0]->{_beacon_input} }
 
 has default_vital_status => (
     is     => 'ro',
@@ -785,6 +786,10 @@ sub _run_view {
       if $self->{mapping_file} && $self->{method} =~ /^bff2/
       && $self->{method} ne 'bff2omop';
     my $input = _dispatcher_input_data($self);
+    if ($self->{method} =~ /^bff2/ && !$self->{method_ori}) {
+        delete $self->{_beacon_input};
+        $self->{_beacon_input} = inspect_beacon_input($input, $self->{input_version});
+    }
     local $self->{_omop_ids}{people} = ref($input) eq 'ARRAY' ? $input : [$input]
       if $self->{method} eq 'bff2omop';
 
@@ -819,8 +824,8 @@ sub _with_prepared_data_cleanup {
     die $error unless $ok;
     if ($self->{_report}) {
         my $stage = $self->{_report}->summary;
-        $stage->{beacon} = { outputVersion => $self->{_beacon_version} }
-          if defined $self->{_beacon_version};
+        adapt_beacon_report($stage, $self->{_beacon_version}) if defined $self->{_beacon_version};
+        $stage->{beacon} = $self->{_beacon_input} if $self->{_beacon_input};
         $stage->{omop} = $self->{_omop_input} if $self->{_omop_input};
         $stage->{omop} = { outputVersion => "$self->{_omop_output_version}" }
           if $self->{_omop_output_version};

@@ -38,7 +38,7 @@ sub _ontology_prefix {
 sub identifier_curie {
     my ( $ontology, $code, $vocabulary ) = @_;
     my $prefix = $ontology eq 'ohdsi' ? $vocabulary : _ontology_prefix($ontology);
-    return unless defined $prefix && length $prefix;
+    return undef unless defined $prefix && length $prefix;
     $prefix =~ tr/ /_/;
     return "$prefix:$code";
 }
@@ -640,7 +640,6 @@ sub execute_query_SQLite {
     my $min_text_similarity_score = $arg->{min_text_similarity_score};
     my $ontology                  = $arg->{ontology};
     my $match_type                = $arg->{match_type};
-    my @databases                 = @{ $arg->{databases} };
     my $search                    = $arg->{search};
     my $levenshtein_weight        = $arg->{levenshtein_weight};
     my $self                      = $arg->{self};
@@ -669,25 +668,9 @@ sub execute_query_SQLite {
         $scoring_query = prune_problematic_chars( $scoring_query, 'full_text_search' );
     }
 
-    #  Columns in DBs
-    #     *<ncit.db>, <icd10.db> and <cdisc.db> were pre-processed to have "id" and "label" columns only
-    #       label [0]
-    #       id    [1]
-    #
-    #     * <ohdsi.db> consists of 4 columns:
-    #       concept_name  => label         [0]
-    #       concept_code  => id            [1]
-    #       concept_id    => concept_id    [2]
-    #       vocabulary_id => vocabulary_id [3]
-
-    # Define a hash for column positions in databases
-    # In case we encounter in the future a situation where order of columns is different
-    my $position = {
-        map { $_ => { label => 0, id => 1 } } @databases    # Assuming @databases is defined elsewhere
-    };
-    my $id_column         = $position->{$ontology}{id};
-    my $label_column      = $position->{$ontology}{label};
-    my $concept_id_column = 2;
+    # Every bundled table starts with label and id. OHDSI also has
+    # concept_id and vocabulary_id in the third and fourth columns.
+    my ( $label_column, $id_column, $concept_id_column ) = ( 0, 1, 2 );
 
     # Execute the query
     $sth->bind_param( $_ + 1, $bindings[$_] ) for 0 .. $#bindings;
@@ -710,13 +693,12 @@ sub execute_query_SQLite {
         my ( $runner_up_id, $runner_up_label );
         while ( my $row = $sth->fetchrow_arrayref ) {
             _db_profile_inc( $self, 'sql', 'rows_fetched' );
-            my $candidate = $by_id
-              ? identifier_curie( $ontology, $row->[$id_column], $row->[3] )
-              : _candidate_id( $ontology, $row, $id_column );
+            my $candidate = _candidate_id( $ontology, $row, $id_column );
+            next unless defined $candidate;
             # CDISC can repeat an identical entry. Distinct labels for an
             # identifier (e.g. in OMIM) require review, not a row-order tie break.
             next if $by_id && defined $id && $label eq $row->[$label_column]
-              && $id eq $candidate;
+              && $id eq $candidate && ( $concept_id // '' ) eq ( $row->[$concept_id_column] // '' );
             $candidate_rows++;
             if ( !defined $id ) {
                 $id                = $candidate;
@@ -832,9 +814,7 @@ sub execute_query_SQLite {
 
 sub _candidate_id {
     my ( $ontology, $row, $id_column ) = @_;
-    return $ontology ne 'ohdsi'
-      ? _ontology_prefix($ontology) . ':' . $row->[$id_column]
-      : $row->[3] . ':' . $row->[$id_column];
+    return identifier_curie( $ontology, $row->[$id_column], $row->[3] );
 }
 
 sub _search_evidence {

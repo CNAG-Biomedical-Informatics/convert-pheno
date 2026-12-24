@@ -5,6 +5,8 @@ use Test::More;
 use File::Temp qw(tempdir);
 use JSON::XS qw(decode_json);
 use Path::Tiny qw(path);
+use Storable qw(dclone);
+use Convert::Pheno::BFF::Schema qw(adapt_beacon_report);
 use Convert::Pheno::Operations qw(conversion_spec public_conversions);
 use Convert::Pheno::HTTP::Service qw(execute_files);
 use Test::ConvertPheno qw(build_convert cli_script_path load_json_file test_ohdsi_db_dir);
@@ -69,9 +71,7 @@ subtest 'report coverage follows the whole pipeline' => sub {
         ok( $json->encode($written) eq $baseline, "$method preserves JSON types and values" );
         my $s = $engine->conversion_report->{stages}[0];
         is_deeply( $s->{beacon}, {outputVersion => '2.3.0'}, "$method reports the exported schema" );
-        # A pipeline runs the same checks but does not export its intermediate records.
-        $stages{$input} = {%$s};
-        delete $stages{$input}{beacon};
+        $stages{$input} = $s;
         is( $s->{stage}, $method, "$method stage" );
         is( $s->{records}[0]{written}, scalar @$written, "$method person count first" );
         ok( $s->{counts}{field}{preserved} && keys %{ $engine->{_report_examples} }, "$method includes field checks and local examples" );
@@ -222,6 +222,15 @@ subtest 'FHIR distinguishes a patient result, a panel and a specimen result' => 
     is( check_count($only, 'Observation patient reference', 'missing'), 1, 'patient reference check is scoped to the sample' );
 };
 
+sub matches_export {
+    my ($internal, $export, $message) = @_;
+    ok(!exists $internal->{beacon}, 'intermediate stage does not claim an exported version');
+    # Compare every check in the same schema, without modifying the pipeline report.
+    my $copy = dclone($internal);
+    adapt_beacon_report($copy, $export->{beacon}{outputVersion});
+    is_deeply($copy, $export, $message);
+}
+
 subtest 'reports for chained routes cover both conversions' => sub {
     for my $input ( sort keys %source ) {
         for my $target (qw(pxf omop)) {
@@ -241,20 +250,11 @@ subtest 'reports for chained routes cover both conversions' => sub {
                 local $SIG{__WARN__} = sub { push @warnings, @_ };
                 $result = $engine->$method;
             }
-            # OMOP event IDs continue across conversions in a single process.
-            # All other fields, including person and visit IDs, must match exactly.
-            if ($target eq 'omop') {
-                for my $table (qw(CONDITION_OCCURRENCE MEASUREMENT OBSERVATION PROCEDURE_OCCURRENCE DRUG_EXPOSURE)) {
-                    my $rows = $result->{$table} || [];
-                    my $id = lc($table) . '_id';
-                    $_->{$id} -= scalar @{ $plain->{$table} || [] } for @$rows;
-                }
-            }
             ok( $json->encode($result) eq $json->encode($plain), "$method output unchanged" );
             is_deeply( \@warnings, \@expected, "$method warnings unchanged" );
             my $steps = $engine->conversion_report->{stages};
             is_deeply( [map { $_->{stage} } @$steps], $spec->{pipeline}, "$method stage order" );
-            is_deeply( $steps->[0], $stages{$input}, "$method keeps all BFF checks without an export version" );
+            matches_export( $steps->[0], $stages{$input}, "$method keeps all BFF checks without an export version" );
             ok( @{ $steps->[1]{records} } && @{ $steps->[1]{checks} }, "$method includes final output checks" );
         }
     }
@@ -263,7 +263,7 @@ subtest 'reports for chained routes cover both conversions' => sub {
     is( $status, 0, 'PCORnet CLI conversion' ) or return;
     my $report = load_json_file("$dir/report.json");
     is_deeply( [map { $_->{stage} } @{$report->{stages}}], [qw(pcornet2bff bff2pxf)], 'CLI saves both reports' );
-    is_deeply( $report->{stages}[0], $stages{pcornet}, 'file report matches module counts' );
+    matches_export( $report->{stages}[0], $stages{pcornet}, 'file report matches module counts' );
 };
 
 subtest 'Desktop links the CDISC check to the corresponding audit decisions' => sub {
@@ -277,7 +277,7 @@ subtest 'Desktop links the CDISC check to the corresponding audit decisions' => 
     ok( !exists $meta->{outputVersion}, 'PXF does not inherit the mapping\'s Beacon output version' );
     my $steps = $meta->{conversionReport}{stages};
     is_deeply( [ map { $_->{stage} } @$steps ], [qw(datasetjson2bff bff2pxf)], 'Desktop returns both steps' );
-    is_deeply( $steps->[0], $stages{datasetjson}, 'enabling the audit does not change mapping counts' );
+    matches_export( $steps->[0], $stages{datasetjson}, 'enabling the audit does not change mapping counts' );
     my $checks = $steps->[0]{checks};
     my ($i) = grep { $checks->[$_]{source} eq 'LB.LBTESTCD (ncit.label)' } 0 .. $#$checks;
     my $indices = $meta->{reportDetails}{datasetjson2bff}{$i}{decisions};

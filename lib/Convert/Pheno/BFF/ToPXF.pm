@@ -12,6 +12,7 @@ use Convert::Pheno::BFF::Schema qw(normalize_bff_individual);
 use Convert::Pheno::Mapping::Shared;
 use Exporter 'import';
 our @EXPORT = qw(do_bff2pxf);
+our @EXPORT_OK = qw(measurement_result_to_pxf map_procedures);
 
 my $DEFAULT = get_defaults();
 
@@ -146,8 +147,7 @@ sub _map_subject {
         vitalStatus => $vitalStatus,
     };
 
-    my $sex = _map_sex( $bff->{sex} );
-    $pxf->{subject}{sex} = $sex if defined $sex;
+    $pxf->{subject}{sex} = _map_sex( $bff->{sex} );
 
     my $dateOfBirth = _get_phenopacket_info_term( $bff, 'dateOfBirth' );
     $pxf->{subject}{dateOfBirth} = _clone_data($dateOfBirth) if defined $dateOfBirth;
@@ -171,16 +171,15 @@ sub _map_phenotypic_features {
 
             $mapped{type} = _clone_data( $feature->{featureType} )
               if exists $feature->{featureType};
-            $mapped{excluded} =
-              exists $feature->{excluded}
-              ? _clone_data( $feature->{excluded} )
-              : JSON::PP::false();
+            $mapped{excluded} = _clone_data( $feature->{excluded} // $feature->{negated} // JSON::PP::false() );
             $mapped{severity} = _clone_data( $feature->{severity} )
               if exists $feature->{severity};
             $mapped{modifiers} = _clone_data( $feature->{modifiers} )
               if exists $feature->{modifiers};
-            $mapped{evidence} = _map_evidence_to_pxf( $feature->{evidence} )
-              if exists $feature->{evidence};
+            if ( defined $feature->{evidence} ) {
+                my $entries = _map_evidence_to_pxf( $feature->{evidence} );
+                $mapped{evidence} = $entries if @$entries;
+            }
             $mapped{onset} = _map_time_element_to_pxf( $feature->{onset} )
               if exists $feature->{onset};
             $mapped{resolution} = _map_time_element_to_pxf( $feature->{resolution} )
@@ -190,6 +189,22 @@ sub _map_phenotypic_features {
         } @{ $bff->{phenotypicFeatures} }
       ]
       if defined $bff->{phenotypicFeatures};
+}
+
+sub measurement_result_to_pxf {
+    my ($measure) = @_;
+    my $value = _map_measurement_value_to_pxf($measure->{measurementValue});
+    my $key = ref($value) eq 'HASH' && exists $value->{typedQuantities} ? 'complexValue' : 'value';
+    my $result = { assay => _clone_data($measure->{assayCode}), $key => $value };
+    $result->{procedure} = map_procedures( $measure->{procedure} )
+      if defined $measure->{procedure};
+    # Phenopackets has no structured comparator. Keep the qualifier
+    # visible without writing a private Beacon field into the packet.
+    if (defined $measure->{_operator} && ref($value) eq 'HASH'
+        && ref($value->{quantity}) eq 'HASH' && defined $value->{quantity}{value}) {
+        $result->{description} = "Result: $measure->{_operator}$value->{quantity}{value}";
+    }
+    return $result;
 }
 
 sub _map_measurements {
@@ -202,21 +217,8 @@ sub _map_measurements {
         $pxf->{measurements} = [];    # Initialize as an empty array reference
 
         for my $measure ( @{ $bff->{measurements} } ) {
-            my $measurementValue = _map_measurement_value_to_pxf( $measure->{measurementValue} );
-            my $hasTypedQuantities =
-              ref($measurementValue) eq 'HASH'
-              && exists $measurementValue->{typedQuantities} ? 1 : 0;
+            my $result = measurement_result_to_pxf($measure);
 
-            # Construct the hash
-            my $result = { assay => _clone_data( $measure->{assayCode} ) };
-
-            # Add the complexValue key if typedQuantities was found
-            if ($hasTypedQuantities) {
-                $result->{complexValue} = $measurementValue;
-            }
-            else {
-                $result->{value} = $measurementValue;
-            }
             $result->{timeObserved} = _map_time_element_to_pxf( $measure->{observationMoment} )
               if exists $measure->{observationMoment};
             $result->{timeObserved} = { timestamp => map_iso8601_date2timestamp( $measure->{date} ) }
@@ -230,9 +232,6 @@ sub _map_measurements {
                     $result->{timeObserved} = { timestamp => defined $2 ? $time : map_iso8601_date2timestamp($1) };
                 }
             }
-            $result->{procedure} = map_procedures( $measure->{procedure} )
-              if defined $measure->{procedure};
-
             # Push the resulting hash onto the pxf measurements array
             push @{ $pxf->{measurements} }, $result;
         }
@@ -253,8 +252,8 @@ sub _map_diseases {
 
             $mapped{term} = _clone_data( $disease->{diseaseCode} )
               if exists $disease->{diseaseCode};
-            $mapped{excluded} = _clone_data( $disease->{excluded} )
-              if exists $disease->{excluded};
+            my $excluded = $disease->{excluded} // $disease->{negated};
+            $mapped{excluded} = _clone_data($excluded) if defined $excluded;
             $mapped{onset} = _map_time_element_to_pxf( $disease->{ageOfOnset} )
               if exists $disease->{ageOfOnset};
             $mapped{resolution} = _map_time_element_to_pxf( $disease->{resolution} )
@@ -397,9 +396,6 @@ sub _map_sex {
     return 'MALE'        if defined $label && $label =~ /^male$/i;
     return 'FEMALE'      if defined $label && $label =~ /^female$/i;
     return 'OTHER_SEX'   if defined $label && $label =~ /^other(?:_sex)?$/i;
-    return 'UNKNOWN_SEX' if defined $label
-      && $label =~ /^(?:unknown(?:[_ ]sex)?|not available)$/i;
-
     return 'UNKNOWN_SEX';
 }
 
@@ -452,48 +448,27 @@ sub _map_time_element_to_pxf {
     return _clone_data($time);
 }
 
-sub _normalize_evidence_for_pxf {
-    my ($evidence) = @_;
-    return unless ref($evidence) eq 'HASH';
-
-    my $mapped = _clone_data($evidence);
-    delete $mapped->{info} if exists $mapped->{info};
-
-    if ( exists $mapped->{reference}
-        && ref( $mapped->{reference} ) eq 'HASH'
-        && exists $mapped->{reference}{notes}
-        && !exists $mapped->{reference}{description} )
-    {
-        $mapped->{reference}{description} = delete $mapped->{reference}{notes};
-    }
-
-    return $mapped;
-}
-
 sub _map_evidence_to_pxf {
     my ($evidence) = @_;
-    return unless defined $evidence;
-
-    if ( ref($evidence) eq 'HASH'
-        && exists $evidence->{info}
-        && ref( $evidence->{info} ) eq 'HASH'
-        && exists $evidence->{info}{phenopacket}
-        && ref( $evidence->{info}{phenopacket} ) eq 'HASH'
-        && exists $evidence->{info}{phenopacket}{evidence}
-        && ref( $evidence->{info}{phenopacket}{evidence} ) eq 'ARRAY' )
-    {
-        return _clone_data( $evidence->{info}{phenopacket}{evidence} );
+    if ( ref($evidence) eq 'HASH' ) {
+        my $preserved = _get_phenopacket_info_term( $evidence, 'evidence' );
+        $evidence = ref($preserved) eq 'ARRAY' ? $preserved : [$evidence];
     }
+    return [] unless ref($evidence) eq 'ARRAY';
 
-    if ( ref($evidence) eq 'ARRAY' ) {
-        return [
-            grep { defined $_ }
-              map { _normalize_evidence_for_pxf($_) } @{$evidence}
-        ];
+    my @entries;
+    for my $item (@$evidence) {
+        next unless ref($item) eq 'HASH';
+        my $mapped = _clone_data($item);
+        delete $mapped->{info};
+        my $ref = $mapped->{reference};
+        if ( ref($ref) eq 'HASH' && exists $ref->{notes} ) {
+            my $notes = delete $ref->{notes};
+            $ref->{description} //= $notes;
+        }
+        push @entries, $mapped;
     }
-
-    my $mapped = _normalize_evidence_for_pxf($evidence);
-    return defined $mapped ? [$mapped] : undef;
+    return \@entries;
 }
 
 sub _map_measurement_value_to_pxf {

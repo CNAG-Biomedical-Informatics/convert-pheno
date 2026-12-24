@@ -3,15 +3,7 @@ title: CDISC Dataset-JSON
 sidebar_label: Dataset-JSON
 ---
 
-import useBaseUrl from '@docusaurus/useBaseUrl';
-
-export const DatasetJsonFormatImage = () => (
-  <img
-    src={useBaseUrl('/img/dataset-json-format.svg')}
-    alt="SDTM domain datasets grouped by USUBJID before conversion to BFF, PXF, or OMOP-CDM"
-    className="convertFormatDiagram"
-  />
-);
+import DocFigure from '@site/src/components/DocFigure';
 
 **Category:** Clinical-trial dataset exchange
 
@@ -28,10 +20,11 @@ are needed to exercise vendor and study-specific variations.
   <div><span>Processing</span><strong>Grouped by `USUBJID` in memory</strong></div>
 </div>
 
-<figure className="convertFormatFigure">
-<DatasetJsonFormatImage />
-<figcaption>Separate SDTM domain datasets are grouped into participant records before target conversion</figcaption>
-</figure>
+<DocFigure
+  src="/img/dataset-json-format.svg"
+  alt="SDTM domain datasets grouped by USUBJID before conversion to BFF, PXF, or OMOP-CDM"
+  caption="Rows from different SDTM domains are grouped by participant."
+/>
 
 ## What You Need
 

@@ -3,19 +3,23 @@ package Convert::Pheno::HTTP::Projects;
 use strict;
 use warnings;
 use File::Spec;
+use File::Temp ();
 use Path::Tiny qw(path);
 use JSON::XS;
 use Convert::Pheno::IO::Atomic qw(write_atomically);
 
 my $json = JSON::XS->new->utf8->canonical->pretty;
-sub _settings {
-    my ($data) = @_;
+sub _validate_settings {
+    my ($project) = @_;
+    my $data = $project->{settings};
     die "Invalid project settings\n" unless ref($data) eq 'HASH' && defined($data->{conversion}) && !ref($data->{conversion})
       && ref($data->{options}) eq 'HASH' && ref($data->{output}) eq 'HASH';
     if (exists $data->{output}{entities}) {
         die "Invalid project entities\n" unless ref($data->{output}{entities}) eq 'ARRAY'
           && !grep { !defined($_) || ref($_) } @{$data->{output}{entities}};
     }
+    die "Invalid project run references\n" if exists($project->{runs})
+      && (ref($project->{runs}) ne 'ARRAY' || grep {ref($_) || !defined($_)} @{$project->{runs}});
 }
 sub _write {
     my ($file, $value) = @_;
@@ -28,8 +32,7 @@ sub _read {
     die "Unsupported Convert-Pheno project\n" unless ref($data) eq 'HASH'
       && ($data->{format} || '') eq 'convert-pheno-project' && ($data->{version} || 0) == 1
       && ref($data->{settings}) eq 'HASH' && ref($data->{sources}) eq 'HASH';
-    _settings($data->{settings});
-    die "Invalid project run references\n" if exists($data->{runs}) && (ref($data->{runs}) ne 'ARRAY' || grep {ref($_) || !defined($_)} @{$data->{runs}});
+    _validate_settings($data);
     return $data;
 }
 
@@ -38,8 +41,9 @@ sub _read {
 sub save {
     my ($jobs, $file, $data) = @_;
     die "Invalid project contents\n" unless ref($data) eq 'HASH' && ref($data->{settings}) eq 'HASH';
-    _settings($data->{settings});
-    die "Invalid project files\n" unless ref($data->{files} || {}) eq 'HASH';
+    _validate_settings($data);
+    my $files = $data->{files} // {};
+    die "Invalid project files\n" unless ref($files) eq 'HASH';
     die "Use a .cpheno project filename\n" unless defined($file) && !ref($file) && $file =~ /\.cpheno\z/i;
     die "Project location is unavailable\n" unless -d path($file)->parent && !-l $file;
     _read($file) if -e $file;
@@ -51,18 +55,22 @@ sub save {
     die "Project data folder must not be a symbolic link\n" if -l $assets;
     # Use a new snapshot so a failed save cannot invalidate the previous manifest.
     $assets->mkpath({mode => 0700});
-    my $snapshot = Path::Tiny->tempdir('save-XXXXXXXX', DIR => "$assets", CLEANUP => 0);
+    my $pending = File::Temp->newdir('save-XXXXXXXX', DIR => "$assets");
+    my $snapshot = path("$pending");
     my $reference = sub { File::Spec->abs2rel("$_[0]", "$parent") };
     my %sources;
-    for my $role (keys %{$data->{files} || {}}) {
+    for my $role (keys %$files) {
         next if $role eq 'mapping' && length($data->{mapping} || '');
-        die "Invalid input role\n" unless $role =~ /\A[a-zA-Z0-9_-]+\z/ && ref($data->{files}{$role}) eq 'ARRAY';
-        for my $id (@{$data->{files}{$role}}) {
+        die "Invalid input role\n" unless $role =~ /\A[a-zA-Z0-9_-]+\z/ && ref($files->{$role}) eq 'ARRAY';
+        for my $id (@{$files->{$role}}) {
             my $source = $jobs->resolve_grant($id);
             my $relative = File::Spec->abs2rel($source, $jobs->{root});
             if ($jobs->{project_owned}{$id} || ($relative !~ /^\.\.(?:[\\\/]|$)/ && !File::Spec->file_name_is_absolute($relative))) {
                 die "Managed input must be a file\n" unless -f $source;
-                my $copy = $snapshot->child($role . '-' . scalar(@{$sources{$role} || []}) . '-' . path($source)->basename);
+                # Table imports identify files by name, even after Save As.
+                my $folder = $snapshot->child($role . '-' . scalar(@{$sources{$role} || []}));
+                $folder->mkpath({mode => 0700});
+                my $copy = $folder->child(path($source)->basename);
                 path($source)->copy($copy);
                 $copy->chmod(0600);
                 $source = "$copy";
@@ -86,8 +94,13 @@ sub save {
         $sources{mapping} = [{path => $saved{$part}, directory => JSON::XS::false, owned => JSON::XS::true}]
           if $part eq 'mapping';
     }
-    $saved{destination} = $reference->($jobs->resolve_grant($data->{destination})) if $data->{destination};
+    if ($data->{destination}) {
+        my $destination = $jobs->resolve_grant($data->{destination});
+        die "Output destination must be a directory\n" unless -d $destination;
+        $saved{destination} = $reference->($destination);
+    }
     _write($file, \%saved);
+    $pending->unlink_on_destroy(0);
     my $handle = $jobs->register_file($file);
     $handle->{displayPath} = $jobs->resolve_grant($handle->{id});
     return {file => $handle};
@@ -133,7 +146,8 @@ sub open {
         $result{$part} = path($source)->slurp_utf8;
     }
     if ($saved->{destination}) {
-        $result{destination} = eval {$jobs->register_file($resolve->($saved->{destination}))};
+        my $destination = $resolve->($saved->{destination});
+        $result{destination} = eval { $jobs->register_file($destination) } if -d $destination;
         $result{destination}{displayPath} = $jobs->resolve_grant($result{destination}{id}) if $result{destination};
         push @missing, {role => 'destination', path => $saved->{destination}, directory => JSON::XS::true} unless $result{destination};
     }

@@ -203,4 +203,26 @@ $t->post_ok('/api/jobs' => $auth => json => {conversion => 'pxf2bff', input => {
 $t->post_ok('/api/inputs/local' => $auth => json => {paths => ['/tmp/input.json']})
   ->status_is(403);
 
+{
+    local $ENV{CONVERT_PHENO_LOCAL_TOKEN} = 'test-local-token';
+    my $local = {%$auth, 'X-Convert-Pheno-Local' => $ENV{CONVERT_PHENO_LOCAL_TOKEN}};
+    $t->post_ok('/api/shutdown?ifIdle=1' => $auth)->status_is(403);
+    {
+        no warnings qw(once redefine);
+        local *Convert::Pheno::HTTP::Jobs::shutdown_if_idle = sub { 0 };
+        $t->post_ok('/api/shutdown?ifIdle=1' => $local)
+          ->status_is(409)->json_is('/error/code', 'engine_busy');
+    }
+    $t->get_ok('/api/health' => $auth)->status_is(200);
+    # A worker may have published the CSV result just before its final poll.
+    my $deadline = time + 10;
+    my $response;
+    do {
+        $response = $t->ua->post('/api/shutdown?ifIdle=1' => $local)->result;
+        last if $response->code != 409;
+        select undef, undef, undef, .05;
+    } while (time < $deadline);
+    is($response->code, 200, 'the local updater can stop an idle engine');
+}
+
 done_testing;

@@ -4,10 +4,11 @@ title: Desktop Application
 slug: /graphical-interface
 ---
 
-Convert files locally with the **same core engine as the CLI**. Available from
-Convert-Pheno 0.35. Participant data stays on your computer.
+Use Desktop to convert files, edit mappings and inspect results on your computer.
+It uses the **same conversion engine as the CLI**.
 
 import Link from '@docusaurus/Link';
+import DocFigure from '@site/src/components/DocFigure';
 
 <div id="install">
   Install Desktop for{' '}
@@ -17,7 +18,7 @@ import Link from '@docusaurus/Link';
   <Link id="update-or-uninstall-desktop" to="/download-and-installation#update-or-uninstall-desktop">Update or uninstall Desktop</Link>.
 </div>
 
-Follow the example below or watch the [video tutorials](video-tutorials).
+Start with the example below or follow the [Desktop video tutorials](video-tutorials).
 
 ## First conversion
 
@@ -32,11 +33,16 @@ an extra database.
 5. In **Outputs**, open the CSV and compare the identifiers with the input.
    Use **Open containing folder** to find the file or **Save a copy...** to put a copy elsewhere.
 
-![A completed synthetic BFF-to-CSV conversion](../static/img/desktop-output-preview.png)
+<DocFigure src="/img/desktop-output-preview.png" alt="A completed synthetic BFF-to-CSV conversion" />
+
+<details>
+<summary>Where the examples come from</summary>
 
 The Beacon example uses synthetic data. REDCap and CDISC-ODM show the same
 36 visits from eight fictional participants. The cBioPortal example comes from the public
 [`acyc_mgh_2016` study](https://github.com/CNAG-Biomedical-Informatics/convert-pheno/blob/main/t/fixtures/cbioportal/in/acyc_mgh_2016/README.md).
+
+</details>
 
 ## Use your own files
 
@@ -64,8 +70,12 @@ Opening or closing a project prompts you to save or discard changes.
 
 ## Conversion options
 
-Open **Advanced options** under **Configure output**. Only settings relevant
-to your route appear.
+Open **Configure output → Advanced options**. The settings depend on the
+input and output formats.
+
+For [Beacon input](bff#bff-as-input), **Auto-detect** accepts both versions.
+**Report** and **Outputs** show how the version was identified, for example
+**Beacon 2.0.0 (inferred from `measures`)**. This is not a warning.
 
 For **OMOP to Beacon**, leave **OMOP input version** on **Auto-detect** to
 read the [export](omop-cdm#omop-as-input). **Beacon output version** shows
@@ -97,7 +107,7 @@ OMOP also accepts a **Custom exposure concepts** file; otherwise the supplied
 list is used. See [Mapping Files](mapping-files#compact-dataset-and-cohort-metadata)
 for dataset metadata and [Terminology Search](terminology-search) for matching.
 
-![OMOP advanced options and optional metadata and exposure files](../static/img/desktop-advanced-options.png)
+<DocFigure src="/img/desktop-advanced-options.png" alt="OMOP input version, Beacon output version and optional files in Advanced options" />
 
 </details>
 
@@ -122,43 +132,57 @@ Choose **CSV → Beacon v2** and **Load example**.
 This loads both the CSV and its mapping. Open **Mapping** to see
 which Beacon fields use each CSV column.
 
-![Source columns, mapping actions and Beacon destinations](../static/img/desktop-mapping.png)
+<DocFigure src="/img/desktop-mapping.png" alt="Source columns, mapping actions and Beacon destinations" />
 
-Select **PatientId** and open **Rule details**. This example combines
+Select **PatientId** and open **Rule details**. The example combines
 `PatientId` and `EventName` to make the individual ID.
 
-![PatientId and EventName mapped to individuals.id](../static/img/desktop-mapping-rules.png)
+<DocFigure src="/img/desktop-mapping-rules.png" alt="PatientId and EventName mapped to individuals.id" />
 
-**Advanced editor** opens **Rule details** and **YAML**. Select **Back to columns**
-to return to the same draft. Undo and redo work across views.
+<details>
+<summary>See all the rules in one diagram</summary>
+
+In **Advanced editor → Rule details**, change **Input column** to **Whole mapping**.
+Choose **Diagram** to follow the connections or **Table** to read the rules.
+
+<DocFigure src="/img/desktop-mapping-diagram.png" alt="Whole mapping with source columns, actions and Beacon destinations" />
+
+**YAML** shows the same draft as text. **Back to columns** returns to the
+source fields. Undo and redo work across views.
+
+</details>
 
 ### Check a draft before a full run
 
-- **Preview conversion** checks the rules and column names, then converts up to five CSV or REDCap rows to Beacon individuals. Select a database in the results to investigate a match.
 - **Validate mapping** checks the rules and available column names without converting rows.
+- **Preview conversion** also converts up to five CSV or REDCap rows to Beacon individuals. It does not write output files.
 
-For a terminology rule, set **Match by** to **Label** or **Exact ID**.
+<details>
+<summary>Check the sample results and adjust a terminology rule</summary>
+
+<DocFigure src="/img/desktop-mapping-preview.png" alt="Sample results showing the input values and what the mapping did with them" />
+
+Select a database in the results to investigate a match. Set **Match by** to
+**Label** or **Exact ID**.
 
 When a value belongs to one editable rule, **Use label** or **Use ID**
 changes the lookup for that value. **Save term** keeps both the ID and
 label without searching next time. Select **Apply to draft** and preview again.
 See [Mapping Files](mapping-files#from-search-to-a-reviewed-mapping) for examples.
 
+</details>
+
 After either action succeeds, the next conversion uses the checked draft.
 **Save as...** writes a separate mapping file for reuse.
 
 ## Output folders and run history
 
-:::info[Background conversions, including long-running jobs]
-Conversions run **asynchronously**, so you can continue using the app while a
-job processes your data. Follow its status in **Runs**, inspect earlier results,
-or queue another conversion. By default, jobs execute **one at a time**. In
-**Settings → Jobs → Maximum concurrent jobs**, you can allow more conversions to run
-simultaneously. Each conversion generally uses one CPU core, and running more
-jobs is limited to the detected logical CPU count (up to 16). Running more
-jobs also needs more memory; this setting does not reserve CPU cores.
-Lowering the limit lets active jobs finish before starting more queued work.
-**Keep the app open** until your jobs finish.
+:::info[Long conversions run in the background]
+**Keep Desktop open** until the run finishes. You can inspect earlier results
+or queue another conversion. Follow progress under **Runs**.
+
+By default, Desktop runs one job at a time. To run several at once, use
+**Settings → Jobs → Maximum concurrent jobs**. Each extra job needs more memory.
 :::
 
 Each run writes to its own folder. Choose **Settings → Project output folder**
@@ -174,6 +198,13 @@ In **Input** or **Outputs**, choose **Records** to browse JSON fields or
 **Diagram** to follow a branch, such as a disease and its code. Use the expand
 icon for a larger diagram. **Text / JSON** shows the original preview text.
 
+<details>
+<summary>Browse a Beacon record as a diagram</summary>
+
+<DocFigure src="/img/desktop-record-diagram.png" alt="Expanded diagram of the first CSV example record with diseases, treatments and measurements" />
+
+</details>
+
 In **Table**, select **View details** to inspect a nested value. Drag the
 inspector's left edge to resize it. Select an OMOP concept ID to look it up
 in the installed OHDSI database.
@@ -184,16 +215,17 @@ choose **Light**, **Dark** or **System** in **Settings → Appearance**.
 
 ## Data flow
 
-Open **Data flow** and expand the matching number under **Conversion steps**.
-For example, CSV to OMOP uses Beacon v2 (BFF) as its **internal target**.
-This intermediate step runs in memory. No BFF file is written.
+Open **Data flow** to see how records move from input to output.
+For example, openEHR to OMOP uses Beacon v2 (BFF) as its **internal target**.
+The intermediate record stays in memory. No BFF file is written.
+
+<DocFigure src="/img/desktop-data-flow.png" alt="Four openEHR compositions grouped into one Beacon individual and then written to OMOP tables" />
 
 The drawing shows how records are grouped. CSV and REDCap produce one Beacon
 individual per mapped row, so two visits for one person can produce two objects.
 OMOP groups events by `person_id` unless you enable [streaming](omop-cdm#memory-and-streaming).
 
-Open a completed run from **Runs**, then select **Data flow** to see its counts.
-For steps with a report, **View report** takes you to the corresponding checks.
+For a completed run, select **View report** beside a step to see its checks.
 
 ## Conversion report
 
@@ -211,7 +243,7 @@ conversion did. Try **openEHR to OMOP-CDM**:
 2. In **Beacon to OMOP**, open **Records → Excluded by rule**. Four of the
    seven findings were marked absent, so only three became `OBSERVATION` rows.
 
-![Desktop report summarizing both steps of the openEHR to OMOP example](../static/img/desktop-conversion-report.png)
+<DocFigure src="/img/desktop-conversion-report.png" alt="Desktop report summarizing both steps of the openEHR to OMOP example" />
 
 | View | What to look for |
 | --- | --- |
@@ -232,7 +264,7 @@ The missing onset date became `1900-01-01` (**Defaulted**).
 <details>
 <summary>See the input and output values in Fields</summary>
 
-![Source values and corresponding OMOP columns in the example](../static/img/desktop-report-fields.png)
+<DocFigure src="/img/desktop-report-fields.png" alt="The OMOP measurement date comes from a timestamp. The missing onset date defaults to 1900-01-01." />
 
 </details>
 
@@ -263,7 +295,7 @@ it and select **Change folder...**. Under **Athena OHDSI vocabulary**, select
 The app downloads, verifies, and installs `ohdsi.db`. Keep it open until finished.
 Already have the file? Use **Install from file**.
 
-![Resources page with the OHDSI download and installation controls](../static/img/desktop-resources.png)
+<DocFigure src="/img/desktop-resources.png" alt="Resources page with the OHDSI download and installation controls" />
 
 The folder is remembered. Changing it does not move existing files; wait for
 active downloads and conversions to finish first.
@@ -291,18 +323,20 @@ completed run; **Unique terms** groups repeated decisions across individuals.
 Choose **CSV → Beacon v2** and **Load example**. The example loads
 both the data and its mapping. Select the CSV under **Sources** to inspect it:
 
-![CSV example with participant and visit columns](../static/img/desktop-csv-input.png)
+<DocFigure src="/img/desktop-csv-input.png" alt="CSV example with participant and visit columns" />
 
 Select **Back to conversion**, then **Run conversion** with **Create terminology audit** checked.
-**Outputs** contains the converted individuals and the Excel report:
+In **Outputs**, open `individuals.json` and select **View details** in the first
+`diseases` cell. The inspector shows the code and label for each diagnosis.
+The Excel audit is under **Reports**.
 
-![Beacon individuals and audit files produced by the same CSV conversion](../static/img/desktop-csv-output.png)
+<DocFigure src="/img/desktop-csv-output.png" alt="Beacon individuals and the first person's diagnoses, including Asthma (NCIT:C28397)" />
 
 Open **Terminology Review** and find `Asthma`. Select **Evidence** to see
 which query matched `NCIT:C28397`. If the same term occurs in many records,
 use **Unique terms** to review it once.
 
-![Terminology decisions from the same CSV example](../static/img/desktop-terminology-review.png)
+<DocFigure src="/img/desktop-terminology-review.png" alt="Evidence for Asthma: an exact NCIT label match used for four occurrences" />
 
 For OMOP output, **Used source ID** in **Report → Fields** means the label
 exceeded 50 characters. In **Terminology Review**, open **Evidence** for the

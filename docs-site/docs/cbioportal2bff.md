@@ -20,7 +20,7 @@ patient identifiers are taken from the sample table.
 | --- | --- | --- |
 | Patient `PATIENT_ID` | `id` | Required; optional mapping cannot change it |
 | Patient `SEX`, fallback `GENDER` | `sex` | First non-empty value; male, female and other use NCIT defaults, otherwise unknown |
-| Patient `OS_STATUS` | `info.phenopacket.vitalStatus.status` | Values containing `DECEASED` become `DECEASED`; `LIVING` or `ALIVE` become `ALIVE`; otherwise omitted |
+| Patient `OS_STATUS` | `info.phenopacket.vitalStatus.status` | `1:DECEASED` becomes `DECEASED`; `0:LIVING` or `0:ALIVE` becomes `ALIVE`. The same labels without a prefix also work. Other values are omitted. |
 | Linked samples' `ONCOTREE_CODE` | `diseases[].diseaseCode.id` | `OncoTree:` prefix; one entry per distinct code within the patient |
 | Sample `CANCER_TYPE_DETAILED`, fallback `CANCER_TYPE`, then OncoTree code | `diseases[].diseaseCode.label` | Requires a usable `ONCOTREE_CODE`; a cancer label alone does not create a disease |
 | Patient row | `info.cbioportal.patient` | Original columns, unless `--no-source-info` |

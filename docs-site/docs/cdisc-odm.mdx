@@ -3,15 +3,7 @@ title: CDISC-ODM
 sidebar_label: CDISC-ODM
 ---
 
-import useBaseUrl from '@docusaurus/useBaseUrl';
-
-export const CdiscOdmFormatImage = () => (
-  <img
-    src={useBaseUrl('/img/cdisc-odm-format.svg')}
-    alt="Nested ODM clinical data resolved with metadata and a project mapping"
-    className="convertFormatDiagram"
-  />
-);
+import DocFigure from '@site/src/components/DocFigure';
 
 **Category:** eCRF and EDC exchange standard
 
@@ -28,10 +20,11 @@ or the supported ODM 2.0 ClinicalData profile**.
   <div><span>Required setup</span><strong>Mapping file; metadata source depends on profile</strong></div>
 </div>
 
-<figure className="convertFormatFigure">
-<CdiscOdmFormatImage />
-<figcaption>ODM items retain their event and item-group occurrence while mapping to BFF</figcaption>
-</figure>
+<DocFigure
+  src="/img/cdisc-odm-format.svg"
+  alt="Nested ODM clinical data resolved with metadata and a project mapping"
+  caption="Each ODM item belongs to a study event, form and item group."
+/>
 
 ## Choose The Input Profile
 

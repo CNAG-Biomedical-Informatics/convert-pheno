@@ -17,7 +17,9 @@ and automated workflows. Both use the same conversion engine.
 
 Download the installer for your operating system and processor from
 [GitHub Releases](https://github.com/CNAG-Biomedical-Informatics/convert-pheno/releases).
-The engine and runtime are included; no separate CPAN or Node.js installation is needed.
+Choose a DMG, Windows setup file or AppImage. Desktop uses `latest.json`
+and the `.app.tar.gz` files for updates. You don't need to download them.
+The engine and runtime are included.
 
 <Tabs defaultValue="macos" queryString="platform">
 <TabItem value="macos" label="macOS">
@@ -101,9 +103,18 @@ app before manually removing its application-data folder.
 
 ### Update or uninstall Desktop
 
-Quit Convert-Pheno before updating. Replace the app in **Applications** on
-macOS, run the newer setup executable on Windows, or replace the AppImage on
-Linux.
+From Desktop 1.0.0, choose **Help → Check for Updates**. If a newer version is
+available, save your project and let all runs finish. Choose **Install and restart**
+to download the update. Desktop checks its signature before installing it.
+
+Want a notification when you open Desktop? Enable **Settings → Desktop updates →
+Check for updates at startup**. This only checks GitHub for a new release. It
+doesn't start a download or send project data.
+
+**Upgrading from 0.36 or earlier?** Install 1.0.0 manually. Quit Convert-Pheno
+and [download the installer](https://github.com/CNAG-Biomedical-Informatics/convert-pheno/releases/latest).
+Replace the app in **Applications** on macOS, run the setup file on Windows,
+or replace the AppImage on Linux. You can also use this method for later updates.
 
 To uninstall, delete the AppImage on Linux, remove Convert-Pheno from
 **Applications** on macOS, or run the Convert-Pheno uninstaller from the Windows

@@ -4,10 +4,10 @@ use strict;
 use warnings;
 
 use Exporter 'import';
-use Scalar::Util qw(looks_like_number);
 use Storable qw(dclone);
 
 use Convert::Pheno::Utils::Default qw(get_defaults);
+use Convert::Pheno::Utils::Scalar qw(decimal_number);
 
 our @EXPORT_OK = qw(
   coded_term
@@ -54,9 +54,8 @@ sub first_named_value {
 
 sub numeric_value {
     my ( $row, @fields ) = @_;
-    my $value = first_value( $row, @fields );
-    return unless defined $value && looks_like_number($value);
-    return 0 + $value;
+    my ( $field, $value ) = first_named_value( $row, @fields );
+    return decimal_number($value, $field);
 }
 
 sub map_sex {
@@ -176,7 +175,8 @@ sub _prefix_for_type {
     return unless length $type;
 
     return 'ICD9CM' if $type =~ /\A(?:09|9|ICD9|ICD9CM)\z/;
-    if ( $type =~ /\A(?:10|ICD10|ICD10CM|ICD10PCS)\z/ ) {
+    return $type if $type eq 'ICD10CM' || $type eq 'ICD10PCS';
+    if ( $type eq '10' || $type eq 'ICD10' ) {
         return defined $kind && lc($kind) eq 'procedure'
           ? 'ICD10PCS'
           : 'ICD10CM';

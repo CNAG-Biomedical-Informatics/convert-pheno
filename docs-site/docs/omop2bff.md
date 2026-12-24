@@ -160,7 +160,8 @@ NA
 | `MEASUREMENT.value_as_source_concept_id` <Omop55 /> | <BffPath path="measurements._info.MEASUREMENT.OMOP_columns" /> | Original result code, kept separately from the standard concept |
 | `MEASUREMENT.value_as_number` | <BffPath path="measurements.measurementValue.value" /> | Used for numeric measurements |
 | `MEASUREMENT.unit_concept_id` | <BffPath path="measurements.measurementValue.unit" /> | Defaulted when absent |
-| `MEASUREMENT.operator_concept_id` + numeric value + unit | <BffPath path="measurements.measurementValue.referenceRange" /> | Derived range payload |
+| `MEASUREMENT.operator_concept_id` | <BffPath path="measurements._operator" /> | Convert-Pheno extension. For `>4`, the operator is `>` and the numeric value is `4` |
+| `MEASUREMENT.range_low`, `range_high` | <BffPath path="measurements.measurementValue.referenceRange" /> | Laboratory limits for numeric results. Beacon 2.3.0 uses the private `_referenceRange` when only one limit is available |
 | `MEASUREMENT.measurement_date` + `PERSON.birth_datetime` | <BffPath path="measurements.observationMoment.iso8601duration" legacy="measures.observationMoment.age.iso8601duration" /> | Derived age |
 | `MEASUREMENT.measurement_date` + `PERSON.birth_datetime` | <BffPath path="measurements.procedure.ageAtProcedure.iso8601duration" legacy="measures.procedure.ageAtProcedure.age.iso8601duration" /> | Mirrors `observationMoment` |
 | `MEASUREMENT.measurement_date` | <BffPath path="measurements.procedure.dateOfProcedure" /> | Direct |

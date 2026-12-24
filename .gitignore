@@ -18,6 +18,7 @@ nytprof.out
 __pycache__/
 /cover_db/
 /app/node_modules/
+/scripts/jsonld/node_modules/
 /app/dist/
 /app/src-tauri/target/
 /app/src-tauri/engine/*

@@ -312,7 +312,7 @@ sub _collapse_entries {
 
 sub _mapped_value {
     my ( $root, $field, $value ) = @_;
-    return unless defined $value;
+    return undef unless defined $value;
     my $metadata = $root->{metadata};
     return $value
       unless blessed($metadata)

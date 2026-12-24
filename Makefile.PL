@@ -51,10 +51,9 @@ WriteMakefile(
          #'Test::Exception'                => '0.43',
          #'Test::Warn'                     => '0.37',
         'Hash::Fold'         => '1.0.0',
-        'JSONLD'             => '0.006',
         'Devel::Size'        => '0.84',
         'DateTime::Format::ISO8601' => '0.17',
-        'IO::Uncompress::Unzip'     => '0',
+        'IO::Uncompress::Unzip'     => '2.103',
         'Excel::Writer::XLSX'       => '1.12'
 
          #'IO::Socket::SSL'              => '2.083'

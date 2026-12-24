@@ -4,6 +4,7 @@ use warnings;
 
 use lib qw(./lib ../lib t/lib);
 use JSON::XS;
+use Path::Tiny qw(path);
 use Storable qw(dclone);
 use Test::Exception;
 use Test::More;
@@ -16,6 +17,117 @@ my @files = sort glob 't/fixtures/dataset-json/1.1/in/*.json';
 my @datasets = map { load_json_file($_) } @files;
 my ($dm) = grep { $_->{name} eq 'DM' } @datasets;
 my ($mh) = grep { $_->{name} eq 'MH' } @datasets;
+
+subtest 'one demographics document is enough; invalid documents identify their source' => sub {
+    my $load = sub {
+        my $convert = Convert::Pheno->new({method => 'datasetjson2bff', test => 1, @_});
+        return source_adapter($convert, 'dataset-json')->load;
+    };
+    my $file = 't/fixtures/dataset-json/1.1/in/dm.json';
+    my $subjects = $load->(in_file => $file)->data;
+    is_deeply($load->(data => $dm)->data, $subjects, 'one object is equivalent to one file');
+    is_deeply([map {$_->{id}} @$subjects], [qw(P001 P002)], 'both subjects loaded');
+    throws_ok { $load->() } qr/at least one JSON file/;
+    throws_ok { $load->(data => [{%$dm, datasetJSONVersion => '1.0'}]) }
+        qr/schema validation failed.*dataset 1.*datasetJSONVersion/s, 'schema error identifies the document and key';
+    throws_ok { $load->(data => [$dm, 'not a dataset']) }
+        qr/schema validation failed.*dataset 2/, 'an invalid second document should not expose a cloning error';
+};
+
+subtest 'SDTM review distinguishes assigned terms and CDISC definitions' => sub {
+    my $mapping = temp_output_file(suffix => '.yaml');
+    my $audit = temp_output_file(suffix => '.tsv');
+    my $convert = sub {
+        my ($rules) = @_;
+        path($mapping)->spew_utf8(<<'HEADER' . $rules);
+mappingVersion: 2
+source: { profile: sdtm }
+target: { model: beacon, schemaVersion: 2.3.0 }
+project: { id: STUDY-JSON-01, version: '1.0' }
+defaults: { ontology: ncit }
+terminology:
+HEADER
+        return Convert::Pheno->new({
+            method => 'datasetjson2bff', in_files => \@files, test => 1,
+            mapping_file => $mapping, schema_file => 'share/schema/mapping-v2.json',
+            term_audit_file => $audit, collect_report => 1,
+        })->datasetjson2bff;
+    };
+    my $individuals = $convert->(<<'RULES');
+  AE.AESEV:
+    ontology: cdisc
+    query:
+      from: value
+      aliases:
+        MILD: Slight or minor in degree, quality or extent.
+  VS.VSTESTCD:
+    term: { id: NCIT:C92648, label: Body Weight Measurement }
+  LB.LBTESTCD:
+    query: { from: value }
+  LB.LBSTRESU:
+    query: { from: fieldNote }
+RULES
+    is_deeply($individuals->[0]{phenotypicFeatures}[0]{severity}, {id => 'NCIT:C70666', label => 'Mild'},
+        'CDISC definition is replaced by the canonical NCIT label');
+    my $tsv = slurp_file($audit);
+    like($tsv, qr/\tAE\.AESEV\tMILD\t[^\n]*\tcdisc_to_ncit\t/, 'audit identifies both lookup stages');
+    like($tsv, qr/\tVS\.VSTESTCD\tWEIGHT\t[^\n]*\tdirect_mapping\t/, 'an assigned assay needs no database search');
+    like($tsv, qr/\tLB\.LBTESTCD\tALT\tAlanine Aminotransferase\tAlanine Aminotransferase\tlabel\t/,
+        'a value lookup uses the assay name and keeps the original short code');
+    like($tsv, qr/\tLB\.LBSTRESU\tU\/L\tU\/L\tStandard Units\tlabel\t/,
+        'fieldNote queries the column label rather than the field name or the recorded unit');
+    my $copy = dclone(\@datasets);
+    my ($lab) = grep { $_->{name} eq 'LB' } @$copy;
+    my ($units) = grep { $_->{name} eq 'LBSTRESU' } @{$lab->{columns}};
+    $units->{label} = ' ';
+    Convert::Pheno->new({
+        method => 'datasetjson2bff', data => $copy, in_textfile => 0, test => 1,
+        mapping_file => $mapping, schema_file => 'share/schema/mapping-v2.json', term_audit_file => $audit,
+    })->datasetjson2bff;
+    like(slurp_file($audit), qr/\tLB\.LBSTRESU\tU\/L\tU\/L\tLBSTRESU\tlabel\t/,
+        'a blank column label falls back to the variable name, not a previous dataset label');
+    $individuals = $convert->(<<'RULES');
+  AE.AESEV:
+    ontology: ncit
+    terms:
+      MILD: { id: LOCAL:1, label: Local mild }
+    query: { from: value }
+  VS.VSTESTCD:
+    ontology: ncit
+    query: { literal: C92648, column: id }
+RULES
+    is($individuals->[0]{phenotypicFeatures}[0]{severity}{id}, 'LOCAL:1',
+        'reviewed value takes priority over an available NCIT match');
+    $tsv = slurp_file($audit);
+    like($tsv, qr/\tVS\.VSTESTCD\tWEIGHT\t[^\n]*\tC92648\tid\t[^\t]+\tNCIT:C92648\t/,
+        'a literal identifier is looked up, not used as a reviewed label');
+    unlike($tsv, qr/\tAE\.AESEV\tMILD\t[^\n]*\tNCIT:C70666\t/, 'no lookup replaces an assignment');
+    $individuals = $convert->(<<'RULES');
+  AE.AESEV:
+    terms:
+      MODERATE: { id: NCIT:C61376, label: Moderate }
+RULES
+    like($individuals->[0]{phenotypicFeatures}[0]{severity}{id}, qr/^CDISC:/,
+        'an assignment for a different severity does not request a lookup');
+    $individuals = $convert->(<<'RULES');
+  LB.LBTESTCD:
+    query: { from: value, column: id, aliases: {ALT: 'NCIT:C64433'} }
+  MH.MHDECOD:
+    terms:
+      DIABETES MELLITUS: { id: 'LOCAL:DM', label: Reviewed history }
+  DM.COUNTRY:
+    query: { from: field }
+RULES
+    is_deeply($individuals->[0]{measurements}[0]{assayCode},
+        {id => 'NCIT:C64433', label => 'Alanine Aminotransferase Measurement'}, 'ID alias resolves to its database label');
+    is($individuals->[0]{diseases}[0]{diseaseCode}{id}, 'LOCAL:DM', 'reviewed code applies even when the reported label differs');
+    $tsv = slurp_file($audit);
+    like($tsv, qr/\tLB\.LBTESTCD\tCOV2\tSARS-CoV-2 RNA\tCOV2\tid\t/,
+        'without an alias the identifier query uses the code, not the label');
+    like($tsv, qr/\tDM\.COUNTRY\tUSA\tUSA\tCOUNTRY\tlabel\t/, 'field query uses the variable name');
+    throws_ok { $convert->("  DM.USUBJID:\n    query: { from: value }\n") }
+        qr/do not produce BFF ontology terms/, 'participant identifiers cannot be annotated as concepts';
+};
 
 {
     my $convert = Convert::Pheno->new(

@@ -9,7 +9,7 @@ const sidebars: SidebarsConfig = {
     },
     {
       type: 'category',
-      label: '🚀 Get Started',
+      label: 'Get Started',
       items: [
         {
           type: 'doc',
@@ -25,7 +25,7 @@ const sidebars: SidebarsConfig = {
     },
     {
       type: 'category',
-      label: '📦 Download & Installation',
+      label: 'Download & Installation',
       link: {
         type: 'doc',
         id: 'download-and-installation',
@@ -56,7 +56,7 @@ const sidebars: SidebarsConfig = {
     },
     {
       type: 'category',
-      label: '🛠️ Use',
+      label: 'Using Convert-Pheno',
       items: [
         {
           type: 'doc',
@@ -77,7 +77,7 @@ const sidebars: SidebarsConfig = {
     },
     {
       type: 'category',
-      label: '🧬 Format Guides',
+      label: 'Format Guides',
       items: [
         {
           type: 'doc',
@@ -127,6 +127,11 @@ const sidebars: SidebarsConfig = {
         },
         {
           type: 'doc',
+          id: 'json-ld',
+          label: 'JSON-LD (Experimental)',
+        },
+        {
+          type: 'doc',
           id: 'omop-cdm',
           label: 'OMOP-CDM',
         },
@@ -164,7 +169,7 @@ const sidebars: SidebarsConfig = {
     },
     {
       type: 'category',
-      label: '🗺️ Mapping & Terminology',
+      label: 'Mapping & Terminology',
       items: [
         {
           type: 'doc',
@@ -185,7 +190,7 @@ const sidebars: SidebarsConfig = {
     },
     {
       type: 'category',
-      label: '⚙️ Developer Reference',
+      label: 'Developer Reference',
       collapsed: true,
       items: [
         {
@@ -230,7 +235,7 @@ const sidebars: SidebarsConfig = {
     },
     {
       type: 'category',
-      label: '❓ Help',
+      label: 'Help',
       collapsed: true,
       items: [
         {
@@ -257,7 +262,7 @@ const sidebars: SidebarsConfig = {
     },
     {
       type: 'category',
-      label: 'ℹ️ About',
+      label: 'About',
       collapsed: true,
       items: [
         {

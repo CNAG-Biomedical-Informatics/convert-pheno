@@ -8,7 +8,8 @@ use File::Spec::Functions qw(catfile);
 use JSON::XS;
 use MIME::Base64 qw(encode_base64);
 use Path::Tiny qw(path);
-use Scalar::Util qw(blessed looks_like_number refaddr);
+use POSIX qw(isfinite);
+use Scalar::Util qw(looks_like_number refaddr);
 use Text::CSV_XS;
 use DBI;
 use DBD::SQLite::Constants qw(SQLITE_OPEN_READONLY);
@@ -22,7 +23,6 @@ use Convert::Pheno::OMOP::Definitions qw(omop_headers_for @omop_supported_tables
 use Convert::Pheno::Operations qw(
   conversion_spec
   is_http_conversion
-  is_public_conversion
   public_conversions
   registry_metadata
 );
@@ -142,12 +142,10 @@ sub catalog {
         my $spec = conversion_spec($name);
         my $source = $metadata->{formats}{ $spec->{source} } || {};
         my $target = $metadata->{formats}{ $spec->{target} } || {};
-        # Source-profile maturity is not the maturity of the HTTP interface.
-        # A route may override its source designation; unmarked routes get no badge.
-        my $maturity = $spec->{maturity} // $source->{maturity};
-        my @required = _required_resources( $name, $metadata );
+        my $maturity = $spec->{maturity} // $source->{maturity} // $target->{maturity};
+        my @required = _required_resources($spec);
         my ( $available, $reason ) = _availability( \@required, $metadata );
-        my @option_names = _applicable_options( $name, $spec, $metadata );
+        my @option_names = _applicable_options( $spec, $metadata );
         my $input = _conversion_input_definition( $spec, $metadata );
         my @options = map {
             +{ name => $_, %{ _option_definition($_, $spec, $metadata) } }
@@ -181,9 +179,8 @@ sub catalog {
             options     => \@options,
             streaming   => $spec->{streaming} ? JSON::XS::true : JSON::XS::false,
             input       => {
-                transports => [ @{ $input->{transports} || ['json'] } ],
-                files      => [ map { _public_file_definition($_) }
-                    @{ $input->{files} || [] } ],
+                transports => $input->{transports},
+                files      => [ map { _public_file_definition($_) } @{ $input->{files} } ],
             },
             entities    => {
                 default   => [ @{ $spec->{entities}{default} } ],
@@ -205,7 +202,7 @@ sub catalog {
 sub execute {
     my ( $conversion, $request, $delivery ) = @_;
 
-    my ( $spec, $metadata, $output, $options ) =
+    my ( $spec, undef, $output, $options, $paths ) =
       _validate_request( $conversion, $request, allow_input => 1 );
     my $input = $request->{input};
     _throw( 422, 'invalid_request', "Request field 'input' must be an object" )
@@ -222,7 +219,7 @@ sub execute {
       unless ref( $input->{data} ) eq 'HASH' || ref( $input->{data} ) eq 'ARRAY';
 
     return _execute_arguments(
-        $conversion, $spec, $metadata,
+        $conversion, $spec, $paths,
         { method => $conversion, data => $input->{data}, %{$output}, %{$options} },
         {}, $delivery,
     );
@@ -230,18 +227,18 @@ sub execute {
 
 sub execute_files {
     my ( $conversion, $request, $files, $arg ) = @_;
-    $request ||= {};
+    $request //= {};
     $arg     ||= {};
-    my ( $spec, $metadata, $output, $options ) =
+    my ( $spec, $metadata, $output, $options, $paths ) =
       _validate_request( $conversion, $request, allow_input => 0 );
     _throw( 422, 'invalid_request', 'Uploaded files must be grouped by role' )
       unless ref($files) eq 'HASH';
 
     my $definition = _conversion_input_definition( $spec, $metadata );
     _throw( 422, 'invalid_request', "Conversion <$conversion> does not accept file uploads" )
-      unless grep { $_ eq 'multipart' } @{ $definition->{transports} || [] };
+      unless grep { $_ eq 'multipart' } @{ $definition->{transports} };
 
-    my %known = map { $_->{name} => $_ } @{ $definition->{files} || [] };
+    my %known = map { $_->{name} => $_ } @{ $definition->{files} };
     for my $role ( keys %{$files} ) {
         _throw( 422, 'invalid_request', "Unsupported upload role '$role' for conversion <$conversion>" )
           unless $known{$role};
@@ -250,7 +247,7 @@ sub execute_files {
     }
 
     my ( %file_arguments, %display_paths );
-    for my $role_definition ( @{ $definition->{files} || [] } ) {
+    for my $role_definition ( @{ $definition->{files} } ) {
         my $role    = $role_definition->{name};
         my $uploads = $files->{$role} || [];
         _throw( 422, 'invalid_request', "Required upload role '$role' is missing" )
@@ -296,7 +293,7 @@ sub execute_files {
       if $file_arguments{mapping_file};
 
     return _execute_arguments(
-        $conversion, $spec, $metadata,
+        $conversion, $spec, $paths,
         {
             method      => $conversion,
             in_textfile => 1,
@@ -311,7 +308,7 @@ sub execute_files {
 sub _validate_request {
     my ( $conversion, $request, %arg ) = @_;
     _throw( 404, 'unknown_conversion', "Unknown conversion <$conversion>" )
-      unless is_public_conversion($conversion) && is_http_conversion($conversion);
+      unless is_http_conversion($conversion);
     _throw( 422, 'invalid_request', 'Request body must be a JSON object' )
       unless ref($request) eq 'HASH';
 
@@ -345,8 +342,10 @@ sub _validate_request {
               unless ref( $output->{entities} ) eq 'ARRAY';
             my %supported = map { $_ => 1 } @{ $spec->{entities}{supported} };
             for my $entity ( @{ $output->{entities} } ) {
+                _throw( 422, 'invalid_request', 'Unsupported BFF entity: expected a name' )
+                  unless defined $entity && !ref($entity);
                 _throw( 422, 'invalid_request', "Unsupported BFF entity '$entity' for conversion <$conversion>" )
-                  unless defined $entity && !ref($entity) && $supported{$entity};
+                  unless $supported{$entity};
             }
             _throw( 422, 'invalid_request', "At least one BFF entity must be requested" )
               unless @{ $output->{entities} };
@@ -359,7 +358,7 @@ sub _validate_request {
     }
 
     my %allowed_options = map { $_ => 1 }
-      _applicable_options( $conversion, $spec, $metadata );
+      _applicable_options( $spec, $metadata );
     $allowed_options{stream}=1 if $spec->{streaming};
     $allowed_options{test} = 1; # deterministic fixture mode; not advertised by the UI catalog
     for my $key ( keys %{$options} ) {
@@ -369,29 +368,24 @@ sub _validate_request {
         _validate_option( $key, $options->{$key}, $metadata, $spec );
     }
 
-    my @required = _required_resources( $conversion, $metadata );
+    my @required = _required_resources($spec);
     push @required, 'ohdsi' if $spec->{source} eq 'omop' && $options->{ohdsi_db};
     my ( $available, $reason, $resource_paths ) =
       _availability( \@required, $metadata );
     _throw( 503, 'resource_unavailable', $reason ) unless $available;
 
-    return ( $spec, $metadata, $output, $options );
+    return ( $spec, $metadata, $output, $options, $resource_paths );
 }
 
 sub _execute_arguments {
-    my ( $conversion, $spec, $metadata, $arguments, $display_paths, $delivery ) = @_;
-    my @required = _required_resources( $conversion, $metadata );
-    push @required, 'ohdsi' if $spec->{source} eq 'omop' && $arguments->{ohdsi_db};
-    my ( $available, $reason, $resource_paths ) =
-      _availability( \@required, $metadata );
-    _throw( 503, 'resource_unavailable', $reason ) unless $available;
+    my ( $conversion, $spec, $resource_paths, $arguments, $display_paths, $delivery ) = @_;
 
     if ( $resource_paths->{ohdsi} ) {
         $arguments->{ohdsi_db} = 1;
         $arguments->{path_to_ohdsi_db} = dirname( $resource_paths->{ohdsi} );
     }
     elsif ( $arguments->{mapping_file} ) {
-        my ( $installed, undef, $paths ) = _availability( ['ohdsi'], $metadata );
+        my ( $installed, undef, $paths ) = _availability( ['ohdsi'], {} );
         $arguments->{path_to_ohdsi_db} = dirname( $paths->{ohdsi} ) if $installed;
     }
     if ( $spec->{source} eq 'omop' && !$delivery->{native} ) {
@@ -400,7 +394,7 @@ sub _execute_arguments {
     }
 
     my @warnings;
-    my ( $result, $artifacts, $audit_review, $report, $output_version );
+    my ( $result, $artifacts, $audit_review, $report, $output_version, $beacon_input );
     my %examples;
     $arguments->{collect_report} = 1 if delete $arguments->{conversion_report};
     my $ok = eval {
@@ -462,6 +456,7 @@ sub _execute_arguments {
         }
         $audit_review = $convert->term_audit_review;
         $report = $convert->conversion_report;
+        $beacon_input = $convert->beacon_input;
         $output_version = $convert->{_beacon_version} // $convert->{_omop_output_version};
         1;
     };
@@ -478,6 +473,7 @@ sub _execute_arguments {
     @warnings = map { _display_message( $_, $display_paths ) } @warnings;
 
     my %meta = ( conversion => $conversion );
+    $meta{beaconInput} = $beacon_input if $beacon_input;
     $meta{outputVersion} = "$output_version" if defined $output_version;
     if ($report) {
         $meta{conversionReport} = $report;
@@ -557,10 +553,6 @@ sub _conversion_input_definition {
 
     my $omop_mapping = $spec->{source} eq 'beacon' && $spec->{target} eq 'omop';
     if ( $omop_mapping || ($spec->{target} eq 'beacon' && $base->{metadataMapping}) ) {
-        push @transports, 'multipart'
-          unless grep { $_ eq 'multipart' } @transports;
-        push @files, { %{ $base->{fileSource} } }
-          if !@files && ref( $base->{fileSource} ) eq 'HASH';
         push @files, {
             name        => 'mapping',
             label       => $omop_mapping ? 'Terminology mapping' : 'Dataset and cohort metadata',
@@ -697,7 +689,7 @@ sub _audit_artifact {
 }
 
 sub _applicable_options {
-    my ( $name, $spec, $metadata ) = @_;
+    my ( $spec, $metadata ) = @_;
     my $profiles = $metadata->{http_profiles};
     my @names;
     push @names, 'input_version' if $metadata->{formats}{$spec->{source}}{input_version};
@@ -707,10 +699,7 @@ sub _applicable_options {
       if $spec->{target} eq 'beacon';
     push @names, @{ $profiles->{common_options} || [] }
       unless $spec->{operation} eq 'direct';
-    push @names, @{ $profiles->{terminology_options} || [] }
-      if $spec->{target} eq 'omop'
-      || grep { $_ eq $spec->{source} } @{ $profiles->{terminology_sources} || [] };
-    push @names, 'term_audit'
+    push @names, @{ $profiles->{terminology_options} || [] }, 'term_audit'
       if $spec->{target} eq 'omop'
       || grep { $_ eq $spec->{source} } @{ $profiles->{terminology_sources} || [] };
     push @names, 'separator'
@@ -727,14 +716,14 @@ sub _option_definition {
     my ( $name, $spec, $metadata ) = @_;
     return $metadata->{formats}{$spec->{source}}{$name} if $name eq 'input_version';
     return $metadata->{formats}{$spec->{target}}{$name} if $name eq 'output_version';
-    return $metadata->{option_definitions}{$name} || {};
+    return { kind => 'boolean' } if $name eq 'test';
+    return $metadata->{option_definitions}{$name};
 }
 
 sub _validate_option {
     my ( $name, $value, $metadata, $spec ) = @_;
-    return if $name eq 'test' && blessed($value) && $value->isa('JSON::PP::Boolean');
     my $definition = _option_definition($name, $spec, $metadata);
-    my $kind = $definition->{kind} || q{};
+    my $kind = $definition->{kind};
     if ($name eq 'omop_tables') {
         my %supported = map { $_ => 1 } @omop_supported_tables;
         _throw(422, 'invalid_request', "Select supported OMOP input tables")
@@ -742,17 +731,19 @@ sub _validate_option {
         return;
     }
     my $valid =
-        $kind eq 'boolean' ? ( blessed($value) && $value->isa('JSON::PP::Boolean') )
+        $kind eq 'boolean' ? JSON::XS::is_bool($value)
       : $kind eq 'number'  ? ( !ref($value) && defined($value) && looks_like_number($value) )
       : $kind eq 'integer' ? ( !ref($value) && defined($value) && $value =~ /\A\d+\z/ )
       : $kind eq 'string'  ? ( !ref($value) && defined($value) )
       : $kind eq 'select'  ? ( !ref($value) && defined($value)
-            && grep { $_ eq $value } @{ $definition->{values} || [] } )
-      : 1;
+          && grep { $_ eq $value } @{ $definition->{values} } )
+      : 0;
     _throw( 422, 'invalid_request', "Invalid value for option '$name'" )
       unless $valid;
 
-    if ( ( $kind eq 'number' || $kind eq 'integer' ) && defined $value ) {
+    if ( $kind eq 'number' || $kind eq 'integer' ) {
+        _throw( 422, 'invalid_request', "Option '$name' must be a finite number" )
+          unless isfinite($value);
         _throw( 422, 'invalid_request', "Option '$name' is below its minimum" )
           if defined $definition->{minimum} && $value < $definition->{minimum};
         _throw( 422, 'invalid_request', "Option '$name' is above its maximum" )
@@ -761,9 +752,8 @@ sub _validate_option {
 }
 
 sub _required_resources {
-    my ( $name, $metadata ) = @_;
-    my $spec = conversion_spec($name);
-    return ('ohdsi') if $spec && $spec->{target} eq 'omop';
+    my ($spec) = @_;
+    return ('ohdsi') if $spec->{target} eq 'omop';
     return ();
 }
 

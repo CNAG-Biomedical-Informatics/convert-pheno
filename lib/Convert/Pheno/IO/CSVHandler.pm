@@ -109,6 +109,13 @@ sub _omop_numeric_columns {
     return [ map { $OMOP_NUMERIC{$_} || /_concept_id\z/ ? 1 : 0 } @$headers ];
 }
 
+sub _read_headers {
+    my ( $csv, $fh, $file ) = @_;
+    my $headers = $csv->getline($fh);
+    die "Missing column header in <$file>\n" unless $headers && grep { length } @$headers;
+    return $headers;
+}
+
 sub _typed_row {
     my ( $headers, $numeric, $fields ) = @_;
     # Build fresh numeric scalars, rather than retaining each input string's
@@ -570,7 +577,7 @@ sub read_csv {
         {
             sep_char  => $separator,
             binary    => 1,
-            auto_diag => 1,
+            auto_diag => 2,
         }
     );
 
@@ -581,7 +588,7 @@ sub read_csv {
     my $print_interval = get_print_interval($filepath);
 
     # Get headers
-    my $headers = $csv->getline($fh);
+    my $headers = _read_headers( $csv, $fh, $filepath );
     _omop_headers($headers) if $arg->{omop};
     # CSV and REDCap mappings need the source text, including choice codes.
     my $numeric = $arg->{omop} ? _omop_numeric_columns($headers)
@@ -655,7 +662,7 @@ sub read_csv_stream {
         {
             sep_char  => $separator,
             binary    => 1,
-            auto_diag => 1,
+            auto_diag => 2,
         }
     );
 
@@ -665,7 +672,7 @@ sub read_csv_stream {
       $entity_stream_mode ? undef : open_filehandle( $self->{out_file}, 'a', raw => 1 );
 
     # Get headers
-    my $headers = _omop_headers($csv->getline($fh_in));
+    my $headers = _omop_headers( _read_headers( $csv, $fh_in, $filein ) );
     my $numeric = _omop_numeric_columns($headers);
 
     # *** IMPORTANT ***

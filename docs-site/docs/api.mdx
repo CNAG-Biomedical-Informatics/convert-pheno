@@ -126,6 +126,11 @@ If `GET /api/conversions` lists `conversion_report` for your route, set
 `"options": {"conversion_report": true}`. The [mapping counts](graphical-interface#conversion-report)
 are in `data.result.meta.conversionReport` and `conversion-report.json`.
 
+For [BFF input](bff#bff-as-input), `data.result.meta.beaconInput` gives the
+version and its source even when the report is off. In the report, read
+`stages[0].beacon`. If `inputVersionSource` is `mixed` or `undetermined`,
+there is no single `inputVersion` to report.
+
 Runs execute one at a time by default. Request errors return `401` for missing
 authentication, `403` for denied access, or `422` for rejected job requests.
 Failures after submission appear in the job status.

@@ -3,15 +3,7 @@ title: CSV
 sidebar_label: CSV
 ---
 
-import useBaseUrl from '@docusaurus/useBaseUrl';
-
-export const CsvFormatImage = () => (
-  <img
-    src={useBaseUrl('/img/csv-format.svg')}
-    alt="Tabular source data mapped through BFF to the requested output"
-    className="convertFormatDiagram"
-  />
-);
+import DocFigure from '@site/src/components/DocFigure';
 
 **Category:** Tabular source format
 
@@ -33,10 +25,11 @@ terminology audit, and generated output for each dataset.
   <div><span>Notes</span><strong>`--term-audit` for terminology review</strong></div>
 </div>
 
-<figure className="convertFormatFigure">
-<CsvFormatImage />
-<figcaption>Tabular fields are mapped through BFF before the requested output is written</figcaption>
-</figure>
+<DocFigure
+  src="/img/csv-format.svg"
+  alt="Tabular source data mapped through BFF to the requested output"
+  caption="The mapping file assigns CSV columns to Beacon fields."
+/>
 
 ## CSV As Input
 

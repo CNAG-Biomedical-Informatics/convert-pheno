@@ -4,14 +4,7 @@ sidebar_label: Phenopackets v2 (PXF)
 ---
 
 import useBaseUrl from '@docusaurus/useBaseUrl';
-
-export const PxfFormatImage = () => (
-  <img
-    src={useBaseUrl('/img/pxf-format.svg')}
-    alt="Phenopacket record with nested clinical content"
-    className="convertFormatDiagram"
-  />
-);
+import DocFigure from '@site/src/components/DocFigure';
 
 export const PxfBiosamplesExampleDownload = () => {
   const exampleUrl = useBaseUrl('/examples/pxf-biosamples.json');
@@ -33,10 +26,11 @@ Convert-Pheno **reads and writes its JSON or YAML representation**.
   <div><span>Notes</span><strong>Biosamples can become BFF `biosamples`</strong></div>
 </div>
 
-<figure className="convertFormatFigure">
-<PxfFormatImage />
-<figcaption>A Phenopacket combines subject metadata with nested clinical arrays</figcaption>
-</figure>
+<DocFigure
+  src="/img/pxf-format.svg"
+  alt="Phenopacket record with nested clinical content"
+  caption="A Phenopacket groups findings and measurements with details about the subject."
+/>
 
 Phenopackets organizes information through
 [top-level elements](https://phenopacket-schema.readthedocs.io/en/latest/toplevel.html).

@@ -3,6 +3,7 @@
   "formats": {
     "beacon": {
       "label": "Beacon v2", "kind": "json", "inputShape": "A Beacon v2 entity object",
+      "input_version": { "label": "Beacon input version", "description": "Auto-detect reads both layouts. Select a version to reject conflicting records.", "kind": "select", "values": ["2.0.0", "2.3.0"] },
       "output_version": { "label": "Beacon output version", "description": "Use the Beacon version in the mapping file, or 2.3.0 without a mapping.", "kind": "select", "values": ["2.0.0", "2.3.0"], "default": "2.3.0" }
     },
     "pxf": { "label": "Phenopacket v2", "kind": "json", "inputShape": "A Phenopacket v2 object or phenopacket wrapper" },
@@ -17,8 +18,8 @@
     "pcornet": { "label": "PCORnet CDM", "kind": "tables", "maturity": "experimental", "inputShape": "An object keyed by PCORnet CDM table name; each value is an array of row objects" },
     "sentinel": { "label": "Sentinel CDM", "kind": "tables", "maturity": "experimental", "inputShape": "An object keyed by Sentinel CDM table name; each value is an array of row objects" },
     "csv": { "label": "CSV", "kind": "csv" },
-    "jsonf": { "label": "Folded JSON", "kind": "json" },
-    "jsonld": { "label": "JSON-LD", "kind": "jsonld" },
+    "jsonf": { "label": "Flattened JSON", "kind": "json" },
+    "jsonld": { "label": "JSON-LD", "kind": "jsonld", "maturity": "experimental" },
     "redcap": { "label": "REDCap", "kind": "package" },
     "cbioportal": { "label": "cBioPortal", "kind": "package", "maturity": "experimental" },
     "cdisc-odm": { "label": "CDISC-ODM", "kind": "package" },

@@ -100,7 +100,7 @@ NA
 | --- | --- | --- |
 | `measurements.assay` | <BffPath path="measurements.assayCode" /> | Renamed |
 | `measurements.value.quantity` | <BffPath path="measurements.measurementValue" legacy="measures.measurementValue.quantity" /> | Numeric result with its unit |
-| `measurements.value.ontologyClass` | <BffPath path="measurements.measurementValue.ontologyClass" /> | Categorical result |
+| `measurements.value.ontologyClass` | <BffPath path="measurements.measurementValue" /> | Categorical result |
 | `measurements.complexValue` | <BffPath path="measurements.measurementValue" /> | Used when `value` is absent |
 | `measurements.complexValue.typedQuantities.type` | <BffPath path="measurements.measurementValue.typedQuantities.quantityType" /> | Inner key renamed |
 | `measurements.timeObserved` | <BffPath path="measurements.observationMoment" /> | Supported Phenopackets time elements are unwrapped |
@@ -165,8 +165,10 @@ These rows apply when `PXF` biosamples are emitted as a first-class Beacon `bios
 | `biosamples.phenotypicFeatures.evidence[].reference.description` | `biosamples.phenotypicFeatures.evidence[].reference.notes` | Renamed |
 | `biosamples.measurements.assay` | `biosamples.measurements.assayCode` | Renamed |
 | `biosamples.measurements.value.quantity` | <BffPath path="biosamples.measurements.measurementValue" legacy="biosamples.measurements.measurementValue.quantity" /> | Numeric result with its unit |
-| `biosamples.measurements.value.ontologyClass` | `biosamples.measurements.measurementValue.ontologyClass` | Categorical result |
+| `biosamples.measurements.value.ontologyClass` | `biosamples.measurements.measurementValue` | Categorical result |
 | `biosamples.measurements.complexValue` | `biosamples.measurements.measurementValue` | Used when `value` is absent |
+| `biosamples.measurements.complexValue.typedQuantities.type` | `biosamples.measurements.measurementValue.typedQuantities.quantityType` | Inner key renamed |
+| `biosamples.measurements.procedure` | `biosamples.measurements.procedure` | Same rules as for individual measurements |
 | `biosamples.measurements.timeObserved` | `biosamples.measurements.observationMoment` | Renamed |
 | `biosamples.procedure.code` | `biosamples.obtentionProcedure.procedureCode` | Renamed |
 | `biosamples.procedure.performed.age` | `biosamples.obtentionProcedure.ageAtProcedure` | Unwrapped age form |

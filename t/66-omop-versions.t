@@ -37,6 +37,20 @@ subtest 'Eunomia matches the folder and 5.4 layout' => sub {
 };
 
 subtest 'source version is independent of the selected reader' => sub {
+    is_deeply(layout({cdm_source => [
+        {cdm_version => '\N', cdm_version_concept_id => 0},
+        {cdm_version => '\N', cdm_version_concept_id => 1147638},
+        {cdm_version => 'v5.3.1', cdm_version_concept_id => 1147638},
+    ]}), {inputVersion => '5.4', declaredInputVersion => '5.3.1'},
+        'unknown version rows do not override the supplied version concept');
+    is_deeply(layout({CDM_SOURCE => [{cdm_release_identifier => 'study-2026'}]}), {inputVersion => '5.5'},
+        'the column implies 5.5 but the dataset release is not a declared CDM version');
+    eval { layout({CDM_SOURCE => [{cdm_version => '5.4'}, {cdm_version => '5.5'}]}) };
+    like($@, qr/Conflicting OMOP versions/, 'does not silently select one of two declared versions');
+    my $rows = {specimen => [{specimen_id => 1}, {specimen_id => 2, visit_detail_id => undef}]};
+    is_deeply(layout($rows), {inputVersion => '5.5'}, 'even a null 5.5 column in a later row identifies the layout');
+    eval { layout($rows, input_version => '5.4') };
+    like($@, qr/SPECIMEN\.visit_detail_id requires CDM 5\.5/, 'explicit reader checks the whole package');
     is_deeply(layout({}), {inputVersion => '5.4'}, 'no declaration invented');
     is_deeply(layout({CDM_SOURCE => [{cdm_version => 'v5.3.1'}]}),
         {inputVersion => '5.4', declaredInputVersion => '5.3.1'}, 'older exports keep their version');
@@ -53,6 +67,19 @@ subtest 'source version is independent of the selected reader' => sub {
     like($@, qr/Unsupported CDM_SOURCE/);
     eval { layout({SPECIMEN => [{visit_detail_id => 42}]}, input_version => '5.4') };
     like($@, qr/SPECIMEN.visit_detail_id requires CDM 5.5/);
+};
+
+subtest 'validate table structure before grouping participants' => sub {
+    for my $bad (
+        [[], qr/object keyed by table name/],
+        [{unknown => []}, qr/unknown.*not a valid table/],
+        [{person => [], PERSON => []}, qr/table <PERSON> more than once/],
+        [{PERSON => {}}, qr/<PERSON> must contain an array/],
+        [{PERSON => [{person_id => 1}, undef]}, qr/<PERSON> must contain only row objects/],
+    ) {
+        eval { layout($bad->[0]) };
+        like($@, $bad->[1], 'reports a malformed table package before mapping');
+    }
 };
 
 subtest 'SQL layout detection without CDM_SOURCE precedes file output' => sub {
@@ -101,6 +128,32 @@ subtest '5.5 input and visit context' => sub {
     ok(!exists $result->{info}, 'source copy is optional');
 };
 
+subtest 'specimen-only reporting treats zero as a quantity, not a missing value' => sub {
+    my $data = dclone($tables);
+    my $row = $data->{SPECIMEN}[0];
+    $row->{quantity} = '0';
+    $row->{unit_concept_id} = '\N';
+    $row->{unit_source_value} = '\N';
+    $row->{anatomic_site_concept_id} = '\N';
+    push @{$data->{SPECIMEN}}, {%$row, specimen_id => 12, quantity => '\N', visit_occurrence_id => '0'},
+        {%$row, specimen_id => 13, person_id => undef};
+    my $c = build_convert(method => 'omop2bff', data => $data, collect_report => 1,
+        entities => ['biosamples'], omop_tables => [qw(PERSON CONCEPT VISIT_OCCURRENCE)]);
+    my $samples = $c->_run_bundle_view->entities('biosamples');
+    is(scalar @$samples, 2, 'only specimens attached to a person are emitted');
+    my %by_id = map { $_->{id} => $_ } @$samples;
+    is(JSON::XS::encode_json([$by_id{11}{measurements}[0]{measurementValue}{value}]),
+        '[0]', 'numeric zero retained');
+    ok(!exists $by_id{12}{measurements}, 'a null quantity is not a zero measurement');
+    my $stage = $c->conversion_report->{stages}[0];
+    my %status = map { $_->{source} => $_->{status} } grep { $_->{status} ne 'linked' } @{$stage->{checks}};
+    is($status{'SPECIMEN.person_id'}, 'missing', 'the orphan specimen is visible in the report');
+    is($status{'SPECIMEN.quantity'}, 'preserved', 'numeric zero is counted as a preserved quantity');
+    my ($check) = grep { $_->{source} eq 'SPECIMEN.quantity' } @{$stage->{checks}};
+    is($check->{target}, 'biosamples.measurements.measurementValue.value', 'report points to the written biosample quantity');
+    is($status{'SPECIMEN.unit_concept_id'}, 'defaulted', 'no code or label means a default unit, not an unsuccessful search');
+};
+
 sub to_omop {
     my ($data, %args) = @_;
     return build_convert(method => 'bff2omop', data => $data, in_textfile => 0,
@@ -127,6 +180,30 @@ subtest '5.5 values and isolated 5.4 defaults' => sub {
     my $old = to_omop($people);
     ok(!exists $old->{OBSERVATION}[0]{value_as_date}, 'unchanged default');
     ok(!exists $old->{MEASUREMENT}[0]{value_as_source_concept_id}, 'no 5.5 columns leak into 5.4');
+};
+
+subtest '5.5 observation source columns do not replace the event date or a real zero' => sub {
+    my $source = {observation_date => '2020-12-05', value_as_date => '2019-01-02',
+                  unit_source_concept_id => 9529, value_as_source_concept_id => 45878583};
+    my $info = {OBSERVATION => {OMOP_columns => $source}};
+    my $term = {id => 'LOCAL:observation', label => 'Observation'};
+    my $person = {id => '1', info => {dateOfBirth => '2000-01-01T00:00:00Z'},
+        exposures => [map {+{exposureCode => $term, date => '2024-01-01', value => $_, _info => $info}} (-1, 0)],
+        phenotypicFeatures => [
+            {featureType => $term, _info => $info, onset => {iso8601duration => 'P20Y'}, value => 0},
+            {featureType => $term, _info => $info, onset => '2021-03-01'},
+            {featureType => $term, _info => {OTHER => {}}, onset => 'not a date'},
+            {featureType => $term, _info => {OBSERVATION => {}}, onset => {weeks => 36}},
+        ]};
+    my $rows = to_omop([$person], output_version => '5.5', collect_report => 1)->{OBSERVATION};
+    is_deeply([map {$_->{observation_date}} @$rows],
+        [qw(2024-01-01 2024-01-01 2020-12-05 2021-03-01 1900-01-01 1900-01-01)],
+        'only an unchanged onset age restores the original observation date');
+    is_deeply([map {$_->{value_as_number}} @$rows[0..3]], [undef, 0, 0, undef],
+        'no extra numeric placeholder beside a date value');
+    is_deeply([@{$rows->[2]}{qw(value_as_date unit_source_concept_id value_as_source_concept_id)}],
+        [qw(2019-01-02 9529 45878583)], 'source date and concept IDs retained');
+    ok(!defined $rows->[4]{value_as_date} && !defined $rows->[5]{value_as_date}, 'no provenance invented');
 };
 
 subtest 'CLI pipelines and file headers' => sub {

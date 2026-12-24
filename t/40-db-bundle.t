@@ -94,4 +94,29 @@ sub manifest_data {
     );
 }
 
+subtest 'an incomplete installation fails before SQLite opens a database' => sub {
+    my $share = tempdir(CLEANUP => 1);
+    throws_ok { current_bundle_dir($share) } qr/manifest not found/, 'missing manifest';
+    make_path(catdir($share, 'db', 'v0'));
+    write_manifest($share, []);
+    throws_ok { current_bundle_dir($share) } qr/Invalid database bundle manifest/, 'expected an object';
+    for my $bad (
+        [format => undef, qr/Unsupported database bundle format/],
+        [formatVersion => 2, qr/Unsupported database bundle format/],
+        [currentBundle => undef, qr/no valid currentBundle/],
+        [databases => [], qr/no databases object/],
+        [databases => {ncit => {}}, qr/invalid bundle filename/],
+        [databases => {ncit => {file => '../ncit.db'}}, qr/invalid bundle filename/],
+    ) {
+        my ($field, $value, $error) = @$bad;
+        write_manifest($share, {%{manifest_data()}, $field => $value});
+        throws_ok { bundled_database_path($share, 'ncit') } $error, "reject malformed $field";
+    }
+    write_manifest($share, manifest_data());
+    for my $name (undef, '../ncit') {
+        throws_ok { bundled_database_path($share, $name) } qr/requires an ontology name/,
+            'only a database name can be selected';
+    }
+};
+
 done_testing();

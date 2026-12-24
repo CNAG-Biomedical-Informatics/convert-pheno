@@ -5,6 +5,8 @@ import { version } from '../package.json'
 import registry from '../../share/schema/public-conversions.json'
 import * as api from './api'
 import { selectPaths, confirmAction, revealRun, installOhdsi, downloadOhdsi, cancelOhdsiDownload, chooseResourceDirectory, projectFile, finishQuit, mappingDigest } from './desktop'
+import { checkForUpdates, installUpdate, cancelUpdate, openExternal } from './desktop'
+import { readSettings } from './settings'
 import type { Conversion, Job, OptionDefinition } from './types'
 import { writeText } from '@tauri-apps/plugin-clipboard-manager'
 import {starterMapping} from './mappingEdits'
@@ -16,7 +18,10 @@ vi.mock('@tauri-apps/plugin-clipboard-manager', () => ({ writeText: vi.fn() }))
 vi.mock('@tauri-apps/api/window', () => ({ getCurrentWindow: () => ({ setTheme: native.theme, setTitle: native.title }) }))
 vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn(async (_name, callback) => { native.listener = callback; return () => {} }) }))
 vi.mock('./api', () => ({ getConversions: vi.fn(), getReportExamples: vi.fn(), listJobs: vi.fn(), submitJob: vi.fn(), getExample: vi.fn(), inputPreview: vi.fn(), outputPreview: vi.fn(), cancelJob: vi.fn(), deleteJob: vi.fn(), deleteJobFiles: vi.fn(), deleteAllJobs: vi.fn(), cancelPendingJobs: vi.fn(), getResources: vi.fn(), getJobSettings: vi.fn(), updateJobSettings: vi.fn(), post: vi.fn(), uploadFiles: vi.fn(), downloadOutput: vi.fn() }))
-vi.mock('./desktop', () => ({ mappingDigest: vi.fn(), projectFile: vi.fn(), finishQuit: vi.fn(), selectPaths: vi.fn(), openExternal: vi.fn(), revealRun: vi.fn(), confirmAction: vi.fn(), saveMappingCopy: vi.fn(), installOhdsi: vi.fn(), downloadOhdsi: vi.fn(), cancelOhdsiDownload: vi.fn(), chooseResourceDirectory: vi.fn(), resourceDirectory: vi.fn(async () => '/synthetic/resources'), connection: vi.fn(async () => ({ outputRoot: '/synthetic/app/runs' })) }))
+vi.mock('./desktop', () => ({
+  checkForUpdates: vi.fn(), installUpdate: vi.fn(), cancelUpdate: vi.fn(),
+  mappingDigest: vi.fn(), projectFile: vi.fn(), finishQuit: vi.fn(), selectPaths: vi.fn(), openExternal: vi.fn(), revealRun: vi.fn(), confirmAction: vi.fn(), saveMappingCopy: vi.fn(), installOhdsi: vi.fn(), downloadOhdsi: vi.fn(), cancelOhdsiDownload: vi.fn(), chooseResourceDirectory: vi.fn(), resourceDirectory: vi.fn(async () => '/synthetic/resources'), connection: vi.fn(async () => ({ outputRoot: '/synthetic/app/runs' })),
+}))
 
 const pxf: Conversion = {
   id: 'pxf2bff', label: 'Phenopacket v2 to Beacon v2', available: true,
@@ -121,6 +126,8 @@ describe('native desktop workspace', () => {
     vi.mocked(confirmAction).mockResolvedValue(true)
     vi.mocked(projectFile).mockResolvedValue(null)
     vi.mocked(finishQuit).mockResolvedValue(undefined)
+    vi.mocked(checkForUpdates).mockResolvedValue({ latest: '1.1.0', available: true, installable: true })
+    vi.mocked(openExternal).mockResolvedValue(undefined)
   })
   it('links to documentation and the source repository', async () => {
     await start()
@@ -136,6 +143,79 @@ describe('native desktop workspace', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Close About Convert-Pheno' }))
     expect(dialog).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Preview input' })).toBeVisible()
+  })
+  it('checks for updates manually by default and remembers an explicit startup preference', async () => {
+    await start()
+    expect(checkForUpdates).not.toHaveBeenCalled()
+    menu('settings')
+    fireEvent.click(await screen.findByText('Desktop updates'))
+    const preference = screen.getByRole('checkbox', {name:'Check for updates at startup'})
+    expect(preference).not.toBeChecked()
+    fireEvent.click(preference)
+    expect(readSettings().checkUpdates).toBe(true)
+    expect(checkForUpdates).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', {name:'Check now'}))
+    expect(await screen.findByRole('button', {name:'Install and restart'})).toBeEnabled()
+    fireEvent.click(screen.getByRole('button', {name:'Later'}))
+    expect(installUpdate).not.toHaveBeenCalled()
+  })
+  it('only notifies at startup and installs only the version explicitly accepted', async () => {
+    localStorage.setItem('convert-pheno.desktop.settings', JSON.stringify({checkUpdates:true}))
+    let rejectDownload!: (reason: string) => void
+    let report!: Parameters<typeof installUpdate>[1]
+    vi.mocked(installUpdate).mockImplementationOnce((_version, progress) => {
+      report = progress
+      return new Promise((_, reject) => { rejectDownload = reject })
+    })
+    vi.mocked(cancelUpdate).mockImplementationOnce(async () => rejectDownload('Update cancelled.'))
+    await start()
+    const notice = await screen.findByRole('button', {name:'Desktop 1.1.0 available'})
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(installUpdate).not.toHaveBeenCalled()
+    fireEvent.click(notice)
+    fireEvent.click(screen.getByRole('button', {name:'Install and restart'}))
+    expect(installUpdate).toHaveBeenCalledWith('1.1.0', expect.any(Function))
+    expect(screen.getByText('Starting download…')).toBeVisible()
+    expect(screen.queryByRole('button', {name:'Cancel download'})).not.toBeInTheDocument()
+    act(() => report({completedBytes: 128, totalBytes: 1024}))
+    expect(screen.getByRole('progressbar', {name:'Update download'})).toHaveAttribute('value','128')
+    menu('quit')
+    expect(finishQuit).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', {name:'Cancel download'}))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Update cancelled.')
+    act(() => report({completedBytes: 512, totalBytes: 1024}))
+    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument()
+    vi.mocked(installUpdate).mockImplementationOnce(async (_version, progress) => progress('installing'))
+    fireEvent.click(screen.getByRole('button', {name:'Install and restart'}))
+    expect(await screen.findByText('Installing the update and restarting…')).toBeVisible()
+    expect(within(screen.getByRole('dialog')).queryByRole('button')).not.toBeInTheDocument()
+    expect(installUpdate).toHaveBeenCalledTimes(2)
+    expect(checkForUpdates).toHaveBeenCalledTimes(1)
+  })
+  it('does not interrupt unsaved project edits with an update', async () => {
+    await start(); await loadExample(); menu('updates')
+    expect(await screen.findByRole('button', {name:'Install and restart'})).toBeDisabled()
+    expect(screen.getByText(/Save or close your project/)).toBeVisible()
+    fireEvent.click(screen.getByRole('button', {name:'Later'}))
+    expect(screen.getByRole('button', {name:'Preview input'})).toBeVisible()
+    expect(installUpdate).not.toHaveBeenCalled()
+  })
+  it.each(['queued','running','cancelling'] as const)('blocks updates while a job is %s', async status => {
+    vi.mocked(api.listJobs).mockResolvedValue([{...completed, status}])
+    await start(); menu('updates')
+    expect(await screen.findByRole('button', {name:'Install and restart'})).toBeDisabled()
+    expect(screen.getByText(/Wait for all conversions/)).toBeVisible()
+  })
+  it('reports manual check failures and offers GitHub for a build without a signing key', async () => {
+    vi.mocked(checkForUpdates).mockRejectedValueOnce('Cannot reach GitHub.')
+      .mockResolvedValueOnce({latest:'1.1.0', available:true, installable:false})
+    await start(); menu('updates')
+    expect(await screen.findByRole('alert')).toHaveTextContent('Cannot reach GitHub.')
+    fireEvent.click(screen.getByRole('button', {name:'Try again'}))
+    expect(await screen.findByText(/Use the installer/)).toBeVisible()
+    expect(screen.queryByRole('button', {name:'Install and restart'})).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', {name:'GitHub Releases'}))
+    expect(openExternal).toHaveBeenCalledWith('https://github.com/CNAG-Biomedical-Informatics/convert-pheno/releases/latest')
   })
   it('shows the saved project name and unsaved marker only in the native title', async () => {
     await start(); await previewExample()
@@ -520,7 +600,7 @@ describe('native desktop workspace', () => {
   })
   it('shows maturity supplied by the registry', async () => {
     vi.mocked(api.getConversions).mockResolvedValue([{ ...pxf, maturity: 'experimental' }])
-    await start(); expect(screen.getByText('Source profile: experimental')).toBeInTheDocument()
+    await start(); expect(screen.getByText('Conversion: experimental')).toBeInTheDocument()
   })
   it('reviews a value, undoes it, checks the real draft and compares the new job with the original',async()=>{
     await reviewExample()
@@ -702,6 +782,34 @@ describe('native desktop workspace', () => {
     expect(previous).toHaveTextContent('Phenopacket v2')
     expect(previous).toHaveTextContent('Beacon v2')
   })
+  it('shows the inferred Beacon input even when the report is off, without sending a default version', async () => {
+    const route: Conversion = {
+      ...pxf, id: 'bff2pxf', label: 'Beacon v2 to Phenopacket v2',
+      source: {...pxf.source, id:'beacon', label:'Beacon v2', inputShape:'Individual'},
+      target: {id:'pxf', label:'Phenopacket v2', kind:'json'},
+      entities: {default:[], supported:[]},
+      options: [{...registry.formats.beacon.input_version, name:'input_version', kind:'select'}],
+    }
+    const job: Job = {...completed, conversion:route.id,
+      result:{...completed.result!, warnings:[], meta:{beaconInput:{inputVersion:'2.0.0', inputVersionSource:'measures'}}}}
+    vi.mocked(api.getConversions).mockResolvedValue([route])
+    vi.mocked(api.getExample).mockResolvedValue([{id:'synthetic-1', measures:[]}])
+    vi.mocked(api.submitJob).mockImplementationOnce(async () => {
+      vi.mocked(api.listJobs).mockResolvedValue([job])
+      return job
+    })
+    await start()
+    await loadExample()
+    const input = screen.getByLabelText('Beacon input version')
+    expect(input).toHaveDisplayValue('Auto-detect')
+    fireEvent.change(input, {target:{value:'2.0.0'}})
+    fireEvent.change(input, {target:{value:''}})
+    menu('run')
+    const summary = await screen.findByLabelText('Output summary')
+    expect(summary).toHaveTextContent('Input: Beacon 2.0.0 (inferred from measures)')
+    expect(summary).toHaveTextContent('No warnings recorded')
+    expect(api.submitJob).toHaveBeenCalledWith(expect.objectContaining({options:{}}))
+  })
   it('submits the selected OMOP input and Beacon output versions independently', async () => {
     const omop: Conversion = {
       ...csv, id: 'omop2bff', label: 'OMOP to Beacon', source: { ...csv.source, id: 'omop', label: 'OMOP' },
@@ -868,7 +976,7 @@ describe('native desktop workspace', () => {
     expect(panels.getByRole('checkbox', {name: 'Task panel'})).toBeChecked()
     expect(screen.getByText('System theme · 1 of 3 panels enabled')).toBeVisible()
     expect(JSON.parse(localStorage.getItem('convert-pheno.desktop.settings')!)).toEqual({
-      theme: 'system', explorer: false, inspector: false, tasks: true,
+      theme: 'system', explorer: false, inspector: false, tasks: true, checkUpdates: false,
     })
     fireEvent.click(screen.getByRole('button', {name: 'Close Settings'}))
     expect(screen.getByRole('heading', {name: 'Input preview'})).toBeVisible()
@@ -1005,7 +1113,7 @@ describe('native desktop workspace', () => {
     expect(divider).toHaveAttribute('aria-valuenow', '170')
     fireEvent.doubleClick(divider)
     expect(divider).toHaveAttribute('aria-valuenow', '225')
-    expect(JSON.parse(localStorage.getItem('convert-pheno.desktop.settings')!)).toEqual({ theme: 'system', explorer: true, inspector: true, tasks: true })
+    expect(JSON.parse(localStorage.getItem('convert-pheno.desktop.settings')!)).toEqual({ theme: 'system', explorer: true, inspector: true, tasks: true, checkUpdates: false })
     menu('explorer')
     expect(screen.queryByRole('separator')).not.toBeInTheDocument()
   })

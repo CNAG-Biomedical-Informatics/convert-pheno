@@ -1,6 +1,6 @@
 import {
   Folder, FolderOpen, Monitor, Moon, Palette, PanelBottom, PanelLeft, PanelRight,
-  RotateCcw, Settings as SettingsIcon, Sun,
+  RefreshCw, RotateCcw, Settings as SettingsIcon, Sun,
 } from 'lucide-react'
 import type { Settings } from '../settings'
 import type { FileHandle } from '../types'
@@ -27,10 +27,11 @@ type Props = {
   destination?: FileHandle
   missingFolder?: string
   onLocation: (reset: boolean) => void
+  onCheckUpdates: () => void
   onClose: () => void
 }
 
-export default function UserSettings({ settings, onChange, outputRoot, destination, missingFolder, onLocation, onClose }: Props) {
+export default function UserSettings({ settings, onChange, outputRoot, destination, missingFolder, onLocation, onCheckUpdates, onClose }: Props) {
   const theme = themes.find(item => item.value === settings.theme)?.label
   const enabled = panels.filter(item => settings[item.key]).length
   const folder = destination?.displayPath || destination?.filename || outputRoot || 'Application folder'
@@ -71,6 +72,15 @@ export default function UserSettings({ settings, onChange, outputRoot, destinati
         </button>}
       </div>
       <p>Each new run in this project gets its own folder. Existing results and input files stay in place.</p>
+    </SettingsSection>
+    <SettingsSection title="Desktop updates" icon={RefreshCw}
+      summary={settings.checkUpdates ? 'Check at startup' : 'Check manually'}>
+      <div className="settings-actions">
+        <label><input type="checkbox" checked={settings.checkUpdates}
+          onChange={event => onChange({ ...settings, checkUpdates: event.target.checked })}/> Check for updates at startup</label>
+        <button type="button" onClick={onCheckUpdates}><RefreshCw aria-hidden="true"/>Check now</button>
+      </div>
+      <p>Checks contact GitHub. Nothing downloads or installs until you choose to update.</p>
     </SettingsSection>
   </section>
 }

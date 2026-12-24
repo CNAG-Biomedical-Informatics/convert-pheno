@@ -68,7 +68,7 @@ contained these flags, recheck those rows.
 | Source field | Target field | Notes |
 | --- | --- | --- |
 | `exposures[].exposureCode` | `OBSERVATION.observation_concept_id`, `observation_source_value`, `observation_source_concept_id` | Resolved as an OMOP Observation term |
-| `exposures[].date` | `OBSERVATION.observation_date` | Direct |
+| `exposures[].date` | `OBSERVATION.observation_date` | Defaults to `1900-01-01` if missing |
 | `exposures[].value` | `OBSERVATION.value_as_number` | Direct |
 | missing `exposures[].value` | `OBSERVATION.value_as_number` | Defaults to `-1` |
 | `exposures[].unit` | `OBSERVATION.unit_concept_id`, `unit_source_value` | Resolved as an OMOP Unit term |
@@ -123,6 +123,7 @@ available. It never uses onset as the date value.
 | <BffPath path="measurements[].date" /> | `MEASUREMENT.measurement_date` | If empty, use the date from `observationMoment`, then `timeObserved.timestamp`. If none provides a calendar date, use `1900-01-01`. |
 | <BffPath path="measurements[].measurementValue" /> (scalar) | `MEASUREMENT.value_as_number` | Direct |
 | <BffPath path="measurements[].measurementValue.value" /> | `MEASUREMENT.value_as_number` | Used when the measurement value is a quantity object |
+| <BffPath path="measurements[]._operator" /> | `MEASUREMENT.operator_concept_id` | Restores the comparison (`<`, `<=`, `=`, `>=`, `>`) for a numeric quantity |
 | <BffPath path="measurements[].measurementValue.referenceRange.low" /> | `MEASUREMENT.range_low` | Direct |
 | <BffPath path="measurements[].measurementValue.referenceRange.high" /> | `MEASUREMENT.range_high` | Direct |
 | <BffPath path="measurements[].measurementValue" /> (ontology term) | `MEASUREMENT.value_as_concept_id`, `value_source_value` | Resolved in the OMOP Meas Value domain, including `Maps to value` relationships |

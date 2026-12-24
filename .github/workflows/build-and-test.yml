@@ -29,8 +29,14 @@ jobs:
       - name: Run extended suite
         if: ${{ matrix.perl == '5.42' && matrix.os == 'ubuntu-latest' }}
         run: prove -j6 -lr t xt
+      - name: Check JSON-LD exports with an independent RDF processor
+        if: ${{ matrix.perl == '5.42' && matrix.os == 'ubuntu-latest' }}
+        working-directory: scripts/jsonld
+        run: |
+          npm ci --ignore-scripts
+          npm test
       - name: Run tests (with coverage)
-        if: ${{ matrix.perl == '5.30' && matrix.os == 'ubuntu-latest' }}
+        if: ${{ matrix.perl == '5.38' && matrix.os == 'ubuntu-latest' }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -75,7 +81,7 @@ jobs:
             --env CONVERT_PHENO_API_TOKEN=0123456789abcdef0123456789abcdef \
             convert-pheno:ci hypnotoad -f api/perl/main.pl
           trap 'docker rm --force convert-pheno-ci' EXIT
-          for attempt in {1..30}; do
+          for _ in {1..30}; do
             if curl --fail --silent \
               --header 'Authorization: Bearer 0123456789abcdef0123456789abcdef' \
               http://127.0.0.1:18080/api/health >/dev/null; then

@@ -1,0 +1,7 @@
+{
+  "linux-x86_64": "convert-pheno-linux-x86_64.AppImage",
+  "linux-aarch64": "convert-pheno-linux-aarch64.AppImage",
+  "darwin-x86_64": "convert-pheno-macos-intel.app.tar.gz",
+  "darwin-aarch64": "convert-pheno-macos-apple-silicon.app.tar.gz",
+  "windows-x86_64": "convert-pheno-windows-x86_64-setup.exe"
+}

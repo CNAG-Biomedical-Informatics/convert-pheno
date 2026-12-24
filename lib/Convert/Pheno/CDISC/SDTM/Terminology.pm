@@ -55,11 +55,13 @@ sub prepare_sdtm_terminology {
 
     if ( defined $converter->{mapping_file} && length $converter->{mapping_file} ) {
         my $loaded = read_mapping_file($converter);
+        my %field_labels;
         $mapping = compile_mapping(
             $loaded,
             source_profile => 'sdtm',
-            headers        => sdtm_source_fields($metadata),
+            headers        => sdtm_source_fields($metadata, \%field_labels),
         );
+        $mapping->{_compiled}{fieldLabels} = \%field_labels;
 
         my @unsupported = sort grep { !$SUPPORTED_FIELD{$_} }
           keys %{ $mapping->{terminology} || {} };
@@ -165,7 +167,7 @@ sub resolve_sdtm_term {
             $query = $field;
         }
         elsif ( ( $query_rule->{from} // q{} ) eq 'fieldNote' ) {
-            $query = $arg->{field_label} // $field;
+            $query = $self->{sdtm_terminology_mapping}{_compiled}{fieldLabels}{$source_field} // $field;
         }
         else {
             $query = $column eq 'id' ? $source_value : $source_label;

@@ -288,7 +288,14 @@ BFF and PXF input can also be flattened for inspection and downstream tools:
 ```bash
 convert-pheno -ibff individuals.json -ocsv individuals.csv
 convert-pheno -ibff individuals.json -ojsonf individuals.flattened.json
+```
+
+To keep the nested records and add links to ontology terms, use
+[JSON-LD export](json-ld) (experimental):
+
+```bash
 convert-pheno -ibff individuals.json -ojsonld individuals.jsonld
+convert-pheno -ipxf phenopackets.json -ojsonld phenopackets.jsonld
 ```
 
 For terminology search modes and audit interpretation, see

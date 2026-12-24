@@ -3,6 +3,9 @@
   "productName": "Convert-Pheno",
   "version": "1.0.0",
   "identifier": "org.cnag.convert-pheno",
+  "plugins": {
+    "updater": { "pubkey": "", "requireSignedVersion": true }
+  },
   "build": {
     "beforeDevCommand": "npm run dev:frontend",
     "devUrl": "http://127.0.0.1:1430",

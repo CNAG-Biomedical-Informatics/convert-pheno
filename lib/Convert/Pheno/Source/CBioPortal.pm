@@ -255,10 +255,8 @@ sub _normalize_package {
     my $prefix = length $root ? "$root/" : q{};
 
     my @meta_candidates = sort grep {
-        my $relative = substr( $_, length $prefix );
         index( $_, $prefix ) == 0
-          && index( $relative, '/' ) < 0
-          && $relative =~ /\Ameta_[^\/]+\.txt\z/i
+          && substr( $_, length $prefix ) =~ m{\Ameta_[^/]+\.txt\z}i
     } keys %{$entries};
     my $candidate_text = $package->{read_many}->(\@meta_candidates);
 
@@ -473,7 +471,8 @@ sub _parse_clinical_table {
       unless @data_lines;
 
     my $body = join "\n", @data_lines;
-    open my $fh, '<', \$body
+    utf8::encode($body);
+    open my $fh, '<:utf8', \$body
       or die "Cannot parse cBioPortal clinical file <$label>: $!\n";
     my $csv = Text::CSV_XS->new(
         {
@@ -511,9 +510,11 @@ sub _parse_clinical_table {
         @row{ @{$headers} } = @{$values};
         push @rows, \%row;
     }
-    die "Cannot parse cBioPortal clinical data in <$label>: "
-      . $csv->error_diag . "\n"
-      unless $csv->eof;
+    # eof() is also true for an unterminated quoted field on the last row.
+    # Text::CSV_XS reports ordinary end of input as 2012.
+    my ( $error, $reason ) = $csv->error_diag;
+    die "Cannot parse cBioPortal clinical data in <$label>: $reason\n"
+      if $error && $error != 2012;
     close $fh;
 
     my @metadata_names = qw(displayName description datatype priority);

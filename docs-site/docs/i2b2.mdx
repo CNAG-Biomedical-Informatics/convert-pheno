@@ -3,15 +3,7 @@ title: i2b2
 sidebar_label: i2b2
 ---
 
-import useBaseUrl from '@docusaurus/useBaseUrl';
-
-export const I2b2FormatImage = () => (
-  <img
-    src={useBaseUrl('/img/i2b2-format.svg')}
-    alt="Exported i2b2 star-schema tables grouped by patient before conversion to BFF, PXF, or OMOP-CDM"
-    className="convertFormatDiagram"
-  />
-);
+import DocFigure from '@site/src/components/DocFigure';
 
 **Category:** Clinical research data warehouse model
 
@@ -28,10 +20,11 @@ vary between i2b2 installations and should be reviewed in the generated output.
   <div><span>Processing</span><strong>Grouped by `PATIENT_NUM` in memory</strong></div>
 </div>
 
-<figure className="convertFormatFigure">
-<I2b2FormatImage />
-<figcaption>Star-schema facts and optional visit context are grouped into patient records before target conversion</figcaption>
-</figure>
+<DocFigure
+  src="/img/i2b2-format.svg"
+  alt="Exported i2b2 star-schema tables grouped by patient before conversion to BFF, PXF, or OMOP-CDM"
+  caption="The patient and encounter identifiers link observations to people and visits."
+/>
 
 ## What You Need
 

@@ -28,12 +28,14 @@ export default function MappingVersions({conversion, children}: {
   children: ReactNode;
 }) {
   const {source, target} = registry.conversions[conversion];
+  const beaconVersions = (source === 'beacon' ? beacon.input_version : beacon.output_version).values;
   const omopVersions = source === 'omop' ? omop.input_version : omop.output_version;
-  const [bff, setBff] = useState(beacon.output_version.default);
+  const [bff, setBff] = useState(source === 'beacon'
+    ? beaconVersions[beaconVersions.length - 1] : beacon.output_version.default);
   const [cdm, setCdm] = useState(omopVersions.default);
   const choice = (format: string, direction: string) => {
     if (format === 'beacon') {
-      return <VersionChoice label={'Beacon ' + direction} values={beacon.output_version.values}
+      return <VersionChoice label={'Beacon ' + direction} values={beaconVersions}
         selected={bff} onChange={setBff}/>;
     }
     if (format === 'omop') {

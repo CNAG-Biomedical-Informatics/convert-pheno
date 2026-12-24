@@ -235,6 +235,14 @@ is(
         Convert::Pheno::DB::SQLite::close_db_SQLite($ro),
         'enriched OHDSI test database disconnects cleanly'
     );
+    $dbh = DBI->connect("dbi:SQLite:dbname=$dbfile", '', '', {RaiseError => 1});
+    $dbh->do('DROP TABLE OHDSI_fts');
+    throws_ok { Convert::Pheno::DB::SQLite::validate_ohdsi_schema($dbh, $dbfile) }
+        qr/\(OHDSI_fts columns: label, id, concept_id, vocabulary_id\)/, 'identifies a missing search index';
+    $dbh->do('DROP TABLE OHDSI_maps_to');
+    throws_ok { Convert::Pheno::DB::SQLite::validate_ohdsi_schema($dbh, $dbfile) }
+        qr/\(OHDSI_maps_to columns: .*; OHDSI_fts columns:/, 'lists all missing tables';
+    $dbh->disconnect;
 }
 
 {
@@ -660,5 +668,56 @@ SKIP: {
     like( $stderr, qr/sql exact_match=1 full_text_search=0/, 'DB lookup profile reports SQL execution counts by match type' );
     like( $stderr, qr/ontology\[ncit\] requests=2 cache_hits=1 db_lookups=1 exact=2 similarity=0 fallback_na=0/, 'DB lookup profile reports per-ontology lookup counts' );
 }
+
+subtest 'database identifiers are independent of search direction' => sub {
+    my $lookup = sub {
+        my ($column, $query, @rows) = @_;
+        return Convert::Pheno::DB::SQLite::get_ontology_terms({
+            ontology => 'ohdsi', databases => ['ohdsi'], search => 'exact', column => $column, query => $query,
+            sth_column_ref => {exact_match => Test::FakeSTH->new(rows => \@rows)},
+        });
+    };
+    my $record = ['Test procedure', '01.1', 17, 'Test Vocabulary'];
+    my @label = $lookup->('label', $record->[0], $record);
+    my @id = $lookup->('id', 'Test_Vocabulary:01.1', $record, [@$record]);
+    is_deeply([@id[0..3]], ['Test_Vocabulary:01.1', 'Test procedure', 17, 'exact'], 'same row twice is not ambiguous');
+    is($id[4]{candidates_evaluated}, 1, 'one distinct candidate');
+    is_deeply([@label[0..3]], [@id[0..3]], 'label and identifier lookups agree on the CURIE');
+    my @ambiguous = $lookup->('id', 'Test_Vocabulary:01.1', $record, ['Test procedure', '01.1', 18, 'Test Vocabulary']);
+    is($ambiguous[2], 0, 'different concept IDs are not duplicate rows');
+    ok($ambiguous[4]{ambiguous_identifier}, 'conflicting concepts require review');
+
+    for my $bad (' ', 'NCIT:', ':C123', 'HP:123') {
+        is_deeply([Convert::Pheno::DB::SQLite::identifier_bindings('ncit', $bad)], [], "rejects <$bad>");
+    }
+    ok(!defined Convert::Pheno::DB::SQLite::identifier_curie('ohdsi','01.1',''), 'requires an OHDSI vocabulary');
+};
+
+subtest 'empty or excessive queries do not trigger a broad fallback' => sub {
+    my $self = {debug => 2};
+    for my $query ('---', 'nohit', join(' ', map {"token$_"} 1..13)) {
+        my $relaxed = Test::FakeSTH->new;
+        my @answer = Convert::Pheno::DB::SQLite::get_ontology_terms({
+            self => $self, ontology => 'ncit', databases => ['ncit'], search => 'fuzzy',
+            column => 'label', query => $query, text_similarity_method => 'cosine',
+            min_text_similarity_score => 0.8, levenshtein_weight => 0.1,
+            sth_column_ref => {
+                exact_match => Test::FakeSTH->new, full_text_search => Test::FakeSTH->new,
+                relaxed_full_text_search => $relaxed,
+            },
+        });
+        is($answer[3], 'fallback_na', 'no invented match');
+        is_deeply($relaxed->{bound}, [], 'no relaxed query outside the word limits');
+    }
+    is($self->{db_profile}{sql}{match_type}{exact_match}{executions}, 3, 'profiling counts consecutive exact attempts');
+    throws_ok { Convert::Pheno::DB::SQLite::build_query('ncit', 'unknown', 'exact_match') }
+        qr/Unsupported SQLite lookup column/, 'reject unsupported columns before executing SQL';
+    my $dir = tempdir(CLEANUP => 1);
+    throws_ok { Convert::Pheno::DB::SQLite::open_db_SQLite('ohdsi', $dir) } qr/Database file not found/,
+        'an empty resource directory never creates a new database';
+    ok(!-e catfile($dir, 'ohdsi.db'), 'missing database still absent');
+    ok(Convert::Pheno::DB::SQLite::close_connections_SQLite({databases => ['ncit'], debug => 2}),
+        'can clean up before any connections were opened');
+};
 
 done_testing();

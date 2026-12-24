@@ -4,6 +4,8 @@ use lib 'lib';
 use Test::More;
 use File::Temp qw(tempdir);
 use IO::Compress::Gzip qw(gzip);
+use JSON::XS qw(encode_json decode_json);
+use Convert::Pheno::Audit::Conversion;
 use Path::Tiny qw(path);
 use Convert::Pheno::HTTP::Jobs;
 
@@ -91,4 +93,73 @@ subtest 'temporary REDCap worker uses the dictionary and the real lookup' => sub
     is_deeply($jobs->list, [], 'sample never becomes a run');
     is(scalar(grep { /^sample-/ } map { $_->basename } path($root)->children), 0, 'sample workspace removed');
 };
+subtest 'unreadable previews do not invent records' => sub {
+    is( preview('notes.txt', 'free text')->{text}, 'free text', 'unrecognized extension falls back to text' );
+    eval { preview('table.csv.gz', 'plain text') };
+    like( $@, qr/compressed preview/, 'invalid gzip is not opened as plain text' );
+    ok( !exists preview('broken.json', '{"a":')->{data}, 'no data for malformed JSON' );
+    ok( !exists preview('large.json', '{"id":"' . ('x' x 262144) . '"}')->{data}, 'no partial JSON record' );
+    my $many = preview('many.json', qq|{"id":1}\n| x 101);
+    is( scalar @{ $many->{data} }, 100, 'limit parsed records independently from raw bytes' );
+    my $file = path($root,'bad.csv');
+    for my $bad (
+        [ '', qr/input header/ ], [ "a;b\n", qr/No complete input rows/ ],
+        [ "a;b\n1;2;3\n", qr/number of columns/ ],
+        [ "a;b\n1;\"unterminated\n" . ('x' x 262144), qr/No complete input rows/ ],
+    ) {
+        $file->spew_raw($bad->[0]);
+        eval { Convert::Pheno::HTTP::Preview::_sample($file, ';') };
+        like( $@, $bad->[1], 'no usable tabular sample' );
+    }
+    $file->spew_raw("a;b\n1;" . ('x' x (262144 - 7)) . "\n2;next\n");
+    my ($bytes, $rows) = Convert::Pheno::HTTP::Preview::_sample($file, ';');
+    is( length $bytes, 262144, 'a whole record at the exact byte limit is included' );
+    is( $rows, 1, 'no partial second row' );
+};
+
+subtest 'worker preview and errors use the on-disk exchange without creating a run' => sub {
+    my $run = sub {
+        my ($sample) = @_;
+        my $dir = Path::Tiny->tempdir;
+        $dir->child('request.json')->spew_raw(encode_json({mappingPreview => $sample}));
+        $jobs->perform("$dir");
+        return decode_json($dir->child('reply.json')->slurp_raw);
+    };
+    my $source = path(qw(t fixtures csv in csv_data.csv))->absolute->stringify;
+    my %request = (profile => 'csv', text => $mapping, source => $source, options => {separator => ','});
+    for my $separator (undef, [';'], ';;') {
+        my $response = $run->({ %request, options => {separator => $separator} });
+        like( $response->{error}, qr/single separator/, 'invalid separator explained' );
+    }
+    like( $run->({%request, source => "$root/absent.csv"})->{error}, qr/source file has changed/, 'source disappeared' );
+    my %redcap = (%request, profile => 'redcap', dictionary => "$root/absent.csv");
+    like( $run->(\%redcap)->{error}, qr/dictionary again/, 'dictionary disappeared' );
+    my $dict = path($root, 'dictionary.csv.gz');
+    my $large = 'x' x (8*1024*1024+1);
+    gzip \$large => "$dict" or die 'Cannot gzip sample dictionary';
+    like( $run->({%redcap, dictionary => "$dict"})->{error}, qr/8 MiB/, 'limit applies after decompression' );
+    my $in = path(qw(t fixtures redcap in));
+    my $response = $run->({
+        profile => 'redcap', text => $in->child('redcap_mapping.yaml')->slurp_utf8,
+        source => $in->child('redcap_data.csv')->stringify,
+        dictionary => $in->child('redcap_dictionary.csv')->stringify, reportExamples => JSON::XS::true,
+    });
+    is( scalar @{ $response->{data}{rowPreviews} }, 5, 'one row preview per sampled record' );
+    is_deeply( $jobs->list, [], 'no run history for samples' );
+};
+
+subtest 'preview truncation is independent for checks and omissions' => sub {
+    my @rows;
+    for my $counts ([201, 0], [1, 201], [200, 200]) {
+        my ($checks, $skips) = @$counts;
+        my $report = Convert::Pheno::Audit::Conversion->new('csv2bff');
+        $report->copied("field$_", 'id', 'x', 'x') for 1 .. $checks;
+        $report->records("rule$_", 'diseases', 1, 0, excluded => 1) for 1 .. $skips;
+        push @rows, { report => $report, examples => {}, written => 1, row => 1 + @rows };
+    }
+    my $samples = Convert::Pheno::HTTP::Preview::_row_previews(\@rows);
+    is_deeply( [map { [scalar @{$_->{checks}}, scalar @{$_->{omissions}}, $_->{truncated} ? 1 : 0] } @$samples],
+        [[200,0,1], [1,200,1], [200,200,0]], 'only mark truncation when there are more results' );
+};
+
 done_testing;

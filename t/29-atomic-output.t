@@ -15,6 +15,10 @@ use Convert::Pheno::IO::Atomic qw(
   discard_staged_path
   write_atomically
 );
+use Convert::Pheno::Emit::OMOP qw(
+  omop_stream_targets_open omop_stream_targets_write omop_stream_targets_finalize
+  omop_stream_person_written
+);
 
 my $tmpdir = tempdir( CLEANUP => 1 );
 my $target = catfile( $tmpdir, 'individuals.json' );
@@ -36,6 +40,11 @@ throws_ok(
     'committing requires an existing staged file',
 );
 ok( discard_staged_path(), 'discarding an absent staged path is harmless' );
+throws_ok { create_staged_path('') } qr/target is required/, 'an empty destination is not a file';
+throws_ok { commit_staged_path(undef, $target) } qr/Staged output file is missing/, 'no stage to publish';
+ok(discard_staged_path(catfile($tmpdir, 'absent')), 'cleanup is idempotent');
+throws_ok { discard_staged_path($tmpdir) } qr/Could not remove staged output/, 'refuses a directory';
+ok(-d $tmpdir, 'existing directory survives failed cleanup');
 
 throws_ok(
     sub {
@@ -91,6 +100,53 @@ throws_ok(
     qr/Could not replace output/,
     'write_atomically propagates commit failures',
 );
+
+subtest 'portable rollback when a destination must be moved aside' => sub {
+    my $dir = path(tempdir(CLEANUP => 1));
+    my $out = $dir->child('result.csv');
+    my $new = $dir->child('staged.csv');
+    $out->spew_raw("original\n");
+    throws_ok { Convert::Pheno::IO::Atomic::_replace_with_backup("$new", "$out") }
+        qr/Could not replace output/, 'staged file disappeared during replacement';
+    is($out->slurp_raw, "original\n", 'the previous file was put back');
+    $new->spew_raw("updated\n");
+    Convert::Pheno::IO::Atomic::_replace_with_backup("$new", "$out");
+    is($out->slurp_raw, "updated\n", 'retry succeeded');
+    is_deeply([map {$_->basename} $dir->children], ['result.csv'], 'no backup files remain');
+};
+
+subtest 'stream setup and finalization failures leave no partial files' => sub {
+    my $dir = path(tempdir(CLEANUP => 1));
+    my $old = $dir->child('individuals.json');
+    $old->spew_raw("existing\n");
+    my $job = {entities => [qw(individuals biosamples)], out_dir => "$dir"};
+    my $open = \&Convert::Pheno::open_filehandle;
+    {
+        no warnings 'redefine';
+        my $opened = 0;
+        local *Convert::Pheno::open_filehandle = sub {
+            die "cannot open second file\n" if $opened++;
+            return $open->(@_);
+        };
+        throws_ok { omop_stream_targets_open($job) } qr/cannot open second file/;
+    }
+    is_deeply([map {$_->basename} $dir->children], ['individuals.json'], 'both staging files removed');
+
+    $dir->child('biosamples.json')->mkpath;
+    omop_stream_targets_write($job, {id => 'example'});
+    ok(omop_stream_person_written($job, 'example'), 'person registered for this stream');
+    throws_ok { omop_stream_targets_finalize($job) } qr/Could not replace output/;
+    ok(!omop_stream_person_written($job, 'example'), 'failed job releases person state');
+    is($old->slurp_raw, "existing\n", 'earlier output remains intact');
+    is_deeply([sort map {$_->basename} $dir->children], [qw(biosamples.json individuals.json)],
+        'failed and pending stages removed');
+
+    my $retry = {out_dir => "$dir", out_file => ''};
+    omop_stream_targets_write($retry, {id => 'example'});
+    omop_stream_targets_write($retry, {id => 'example'});
+    omop_stream_targets_finalize($retry);
+    is($old->slurp_raw, "{\"id\":\"example\"}\n", 'retry writes the individual once');
+};
 
 my $invalid_input = catfile( $tmpdir, 'invalid-pxf.json' );
 path($invalid_input)->spew_raw("{\n");

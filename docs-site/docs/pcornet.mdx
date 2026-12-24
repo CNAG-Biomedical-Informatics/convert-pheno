@@ -3,15 +3,7 @@ title: PCORnet CDM
 sidebar_label: PCORnet CDM
 ---
 
-import useBaseUrl from '@docusaurus/useBaseUrl';
-
-export const PcornetFormatImage = () => (
-  <img
-    src={useBaseUrl('/img/pcornet-format.svg')}
-    alt="Exported PCORnet CDM tables grouped by patient before conversion to BFF, PXF, or OMOP-CDM"
-    className="convertFormatDiagram"
-  />
-);
+import DocFigure from '@site/src/components/DocFigure';
 
 **Category:** Distributed clinical research network CDM
 
@@ -29,10 +21,11 @@ expose source conventions not represented by those fixtures.
   <div><span>Processing</span><strong>Grouped by `PATID` in memory</strong></div>
 </div>
 
-<figure className="convertFormatFigure">
-<PcornetFormatImage />
-<figcaption>Clinical-domain tables are joined to DEMOGRAPHIC by PATID before target conversion</figcaption>
-</figure>
+<DocFigure
+  src="/img/pcornet-format.svg"
+  alt="Exported PCORnet CDM tables grouped by patient before conversion to BFF, PXF, or OMOP-CDM"
+  caption="PATID links each clinical record to the DEMOGRAPHIC table."
+/>
 
 ## What You Need
 

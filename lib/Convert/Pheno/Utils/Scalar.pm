@@ -6,15 +6,21 @@ use Exporter 'import';
 use POSIX qw(isfinite);
 use Scalar::Util qw(looks_like_number);
 
-our @EXPORT_OK = qw(as_number quantity_value);
+our @EXPORT_OK = qw(as_number decimal_number quantity_value);
 
 sub as_number {
+    # Only formats that allow a decimal comma use this entry point.
+    my ( $value, $field ) = @_;
+    return decimal_number($value, $field, 1);
+}
+
+sub decimal_number {
     # Work on a copy: even a string comparison on $_[0] can change how
     # JSON::XS encodes the caller's original scalar.
-    my ( $value, $field ) = @_;
+    my ( $value, $field, $allow_comma ) = @_;
     return undef if !defined $value || ref $value;
     unless ( looks_like_number($value) ) {
-        return undef unless $value =~ tr/,/./ && looks_like_number($value);
+        return undef unless $allow_comma && $value =~ tr/,/./ && looks_like_number($value);
     }
     my $number = 0 + $value;
     die "Expected a finite number in <$field>.\n" unless isfinite($number);

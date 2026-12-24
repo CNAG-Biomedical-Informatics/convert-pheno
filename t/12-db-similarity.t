@@ -67,4 +67,17 @@ cmp_ok(
     'composite similarity drops for different strings'
 );
 
+subtest 'spelling correction needs a single near miss with the same word count' => sub {
+    my $spelling = compute_single_token_spelling_similarity('alpha deth', 'death alpha', 'dice');
+    is($spelling->{adjusted_similarity}, 0.9, 'Dice counts one whole and one near match');
+    for my $case (
+        [undef, 'alpha', 'dice'], ['alpha', undef, 'cosine'], ['', '', 'dice'],
+        ['deth', 'death', 'other'], ['alpha', 'alpha beta', 'dice'],
+        ['alpha beta', 'beta alpha', 'dice'], ['alpha alpha', 'alpha beta', 'cosine'],
+    ) {
+        ok(!defined compute_single_token_spelling_similarity(@$case), 'no spelling bonus for incompatible inputs');
+    }
+    is(compute_token_similarity('test', 'test', 'unknown'), 0, 'unknown method cannot manufacture a match');
+};
+
 done_testing();

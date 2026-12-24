@@ -5,7 +5,7 @@ import DataView, { type Inspection } from './components/DataView'
 import { InspectedObject } from './components/RecordView'
 import PaneDivider, { InspectorPane } from './components/PaneDivider'
 import { fileSize as size } from './downloads'
-import ConversionReport from './components/ConversionReport'
+import ConversionReport, { BeaconInputVersion } from './components/ConversionReport'
 import RunComparison from './components/RunComparison'
 import DataFlow from './components/DataFlow'
 import TerminologyReview from './components/TerminologyReview'
@@ -14,6 +14,7 @@ import InspectorSearch from './components/InspectorSearch'
 import Resources from './components/Resources'
 import ConceptDetails from './components/ConceptDetails'
 import About from './components/About'
+import { useDesktopUpdates } from './components/DesktopUpdates'
 import { Sources, RunFilter, RunsTitle, RunSummary } from './components/WorkspaceTree'
 import RunActions from './components/RunActions'
 import CopyButton from './components/CopyButton'
@@ -187,6 +188,7 @@ export default function App() {
     setLoadingExample(false)
   }
   const [settings, setSettings] = useState(readSettings)
+  const updates = useDesktopUpdates(settings.checkUpdates)
   const taskPanel = settings.tasks
   const setTaskPanel = (tasks: boolean) => setSettings((current) => ({ ...current, tasks }))
   useEffect(() => {
@@ -270,6 +272,10 @@ export default function App() {
   const inspectionText = typeof inspection?.value === 'string' ? inspection.value : JSON.stringify(inspection?.value, null, 2) ?? ''
   const bundledResources = resources.filter((item) => item.id !== 'ohdsi')
   const hasActiveJobs = active.length > 0
+  const updateBlocked = hasActiveJobs || submitting ? 'Wait for all conversions to finish before installing.'
+    : resourceInstalling || resourceChanging ? 'Finish updating resources before installing.'
+    : !ready || loadingExample || projectBusy || pendingAction ? 'Wait for Desktop to finish its current task.'
+    : projectDirty ? 'Save or close your project before installing.' : undefined
   const hasJson = Boolean(jsonInput.trim())
   const hasInput = hasJson || Object.values(files).some(items => items.length > 0) || mappingDirty
   const missing = route?.input.files.find(file => file.required && !files[file.name]?.length && !(file.name === 'source' && hasJson))
@@ -580,11 +586,12 @@ export default function App() {
   }
   const menuAction = useRef<(id: string) => void>(() => {})
   menuAction.current = (id) => {
-    if (projectPromptRef.current || projectBusy || projectSaving.current) return
+    if (updates.open || projectPromptRef.current || projectBusy || projectSaving.current) return
     if (id === 'about') { setAboutOpen(true); return }
     if (aboutOpen && id !== 'quit') return
     if (aboutOpen) setAboutOpen(false)
     const actions: Record<string, () => Promise<void> | void> = {
+      updates: updates.check,
       new: () => guardProject(newProject),
       'close-project': () => guardProject(newProject),
       quit: () => guardProject(quitProject),
@@ -645,6 +652,7 @@ export default function App() {
 
   return <div className="desktop-shell">
     {aboutOpen && <About onClose={() => setAboutOpen(false)} />}
+    {updates.dialog(updateBlocked)}
     {projectPrompt && <dialog ref={(node) => { if (node && !node.open) { if (node.showModal) node.showModal(); else node.setAttribute('open', '') } }} aria-modal="true" aria-labelledby="project-prompt-title" className="project-modal" onCancel={(event) => { event.preventDefault(); void resolveProjectPrompt('cancel') }}>
       <h2 id="project-prompt-title">Save changes to {project?.filename || 'Untitled project'}?</h2>
       <p>Your input selections, pasted data, mapping edits and conversion settings have unsaved changes.</p>
@@ -721,7 +729,7 @@ export default function App() {
           onChangeFolder={() => void run(changeResourceFolder)}
           onInstall={download => void run(() => installOhdsiResource(download))}
           onCancel={() => { setDownloadCancelling(true); void run(cancelOhdsiDownload) }}/>
-          : section === 'settings' ? <UserSettings settings={settings} onChange={setSettings}
+          : section === 'settings' ? <UserSettings settings={settings} onChange={setSettings} onCheckUpdates={updates.check}
           outputRoot={outputRoot} destination={destination} missingFolder={missingSources.find(item => item.role === 'destination')?.path}
           onLocation={chooseOutputFolder} onClose={closePane}/> : null}
         <div className="workspace-panes" hidden={section!=='workspace'}>
@@ -795,6 +803,7 @@ export default function App() {
                   <Columns2 aria-hidden="true"/>Compare with original run
                 </button>}
               {job.status === 'completed' && <div className="result-summary" aria-label="Output summary">
+                {job.result?.meta.beaconInput && <BeaconInputVersion input={job.result.meta.beaconInput}/>}
                 {job.result?.meta.outputVersion && jobRoute && <span className={'format-label format-' + jobRoute.target.id}>
                   {jobRoute.target.id === 'beacon' ? 'Beacon' : jobRoute.target.label} {job.result.meta.outputVersion}
                 </span>}
@@ -874,6 +883,6 @@ export default function App() {
       </InspectorPane>
     </div>
     {taskPanel && active.length>0 && <section className="task-panel" aria-label="Tasks"><strong>Tasks</strong>{active.map((item)=><span key={item.id}>{item.conversion}: {item.status}</span>)}<button onClick={()=>setTaskPanel(false)}>Hide</button></section>}
-    <footer className="desktop-status"><span><i className={ready?'status-ready':''}/>{ready?'Local engine connected':'Connecting to local engine'}</span><span>{mappingDirty?'Mapping has unused edits':'Source files are read-only'} · {routes.length} routes</span></footer>
+    <footer className="desktop-status"><span><i className={ready?'status-ready':''}/>{ready?'Local engine connected':'Connecting to local engine'}</span>{updates.notice}<span>{mappingDirty?'Mapping has unused edits':'Source files are read-only'} · {routes.length} routes</span></footer>
   </div>
 }

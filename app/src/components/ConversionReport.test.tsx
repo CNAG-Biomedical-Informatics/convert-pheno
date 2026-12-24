@@ -1,7 +1,21 @@
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
-import type { ReportStage } from '../types'
+import type { BeaconInput, ReportStage } from '../types'
 import ConversionReport from './ConversionReport'
+
+it.each<[BeaconInput, string]>([
+  [{inputVersion: '2.0.0', inputVersionSource: 'measures'}, 'Beacon 2.0.0 (inferred from measures)'],
+  [{inputVersion: '2.3.0', inputVersionSource: 'measurements'}, 'Beacon 2.3.0 (inferred from measurements)'],
+  [{inputVersion: '2.0.0', inputVersionSource: 'selected'}, 'Beacon 2.0.0 (user-specified)'],
+  [{inputVersion: '2.3.0', inputVersionSource: 'metadata'}, 'Beacon 2.3.0 (declared in metadata)'],
+  [{inputVersionSource: 'undetermined'}, 'Beacon v2 (version unspecified)'],
+  [{inputVersionSource: 'mixed'}, 'Beacon v2 (mixed layouts)'],
+])('explains the Beacon input without raising an alert: %j', (beacon, label) => {
+  const stage: ReportStage = {stage: 'bff2pxf', records: [], counts: {}, checks: [], beacon}
+  render(<ConversionReport report={{schemaVersion: 1, conversion: stage.stage, stages: [stage]}} />)
+  expect(screen.getByText('Input: ' + label)).toBeInTheDocument()
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+})
 
 it('distinguishes the declared OMOP version from the reader layout', () => {
   const stage: ReportStage = {stage: 'omop2bff', records: [], counts: {}, checks: [],

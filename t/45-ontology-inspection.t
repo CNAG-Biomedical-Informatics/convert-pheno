@@ -16,6 +16,7 @@ ok(is_service_error($missing) && $missing->status == 503 && $missing->code eq 'm
 my $dbh = DBI->connect("dbi:SQLite:dbname=$dir/ohdsi.db", '', '', {RaiseError => 1});
 eval { search_terms($search) };
 my $invalid_db = $@;
+is(lookup_omop_concept(12)->{state}, 'unavailable', 'missing concept table is not a missing concept');
 ok(is_service_error($invalid_db) && $invalid_db->status == 503 && $invalid_db->code eq 'resource_error',
     'a database missing its concept table is not an empty result');
 $dbh->do('CREATE TABLE OHDSI_table (concept_id INTEGER, label TEXT, id TEXT, domain_id TEXT)');
@@ -57,6 +58,11 @@ subtest 'interactive search distinguishes prefixes, codes and numeric IDs' => su
 };
 
 subtest 'invalid searches fail before opening a database' => sub {
+    for my $bad (undef, [], {}, {%$search, database => 'absent'}, {%$search, query => []}) {
+        eval { search_terms($bad) };
+        my $error = $@;
+        ok(is_service_error($error) && $error->status == 422, 'need a registered database and scalar search fields');
+    }
     for my $input (
         {database => '../ohdsi'}, {database => 'ncit', column => 'concept_id', query => '12'},
         {column => 'unknown'}, {query => '  '}, {query => "a\tb"}, {query => 'x' x 257},

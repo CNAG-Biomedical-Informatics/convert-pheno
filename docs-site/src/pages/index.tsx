@@ -11,118 +11,85 @@ export default function Home() {
   return (
     <Layout
       title="Convert-Pheno"
-      description="Open-source software for interconverting clinical and phenotypic data models">
+      description="Convert clinical and phenotypic records between Beacon v2, Phenopackets and OMOP-CDM. Guides for Desktop, the command line and the API.">
       <main className={styles.page}>
-        <section className={styles.hero}>
+        <header className={styles.hero}>
           <div className={styles.heroInner}>
-            <div className={styles.heroCopy}>
-              <p className={styles.kicker}>Clinical data model conversion</p>
-              <h1>Convert-Pheno</h1>
-              <p className={styles.claim}>
-                Conversion of clinical and phenotypic data between supported data models.
-              </p>
-              <p className={styles.lede}>
-                Open-source software for reproducible transformations among Beacon v2
-                Models, Phenopackets v2, OMOP-CDM, and supported clinical source
-                formats. Use the command line for scripts and larger workflows, or
-                the native <Link to="/graphical-interface">desktop application</Link> for
-                interactive conversions with the same engine. Perl, Python and HTTP(s)
-                interfaces are also available for integration.
-              </p>
-              <div className={styles.actions}>
-                <Link className={styles.action} to="/quickstart">
-                  Run Your First Conversion
-                </Link>
-                <Link className={styles.action} to="/use-as-a-command-line-interface">
-                  Command-Line Interface
-                </Link>
-                <Link className={styles.action} to="/download-and-installation#desktop-application">
-                  Desktop App
-                </Link>
-              </div>
-              <p className={styles.entryLinks}>
-                <Link to="/download-and-installation">Install locally</Link>
-                {' · '}<a href="https://colab.research.google.com/drive/1T6F3bLwfZyiYKD6fl1CIxs9vG068RHQ6">Try in Colab</a>
-                {' · '}<Link to="/video-tutorials">Video tutorials</Link>
-              </p>
-            </div>
-            <img
-              className={styles.objective}
-              src={objectiveUrl}
-              alt="Supported input data models are converted by Convert-Pheno into a selected output data model"
-            />
-          </div>
-        </section>
-
-        <section className={styles.workflow}>
-          <div className={styles.sectionHeading}>
             <div>
-              <p className={styles.sectionLabel}>Conversion architecture</p>
-              <h2>A common target model connects supported routes.</h2>
+              <h1>Convert-Pheno</h1>
+              <p className={styles.lede}>
+                Convert clinical and phenotypic records between Beacon v2,
+                Phenopackets and OMOP-CDM.
+              </p>
+              <p className={styles.intro}>
+                Use Desktop to inspect records and edit mappings, or the command
+                line to run conversions in scripts. Both run locally and use the same
+                conversion engine.
+              </p>
+              <nav className={styles.actions} aria-label="Get started">
+                <Link to="/download-and-installation">Install</Link>
+                <Link to="/graphical-interface">Desktop guide</Link>
+                <Link to="/quickstart">CLI quickstart</Link>
+              </nav>
+              <div className={styles.links}>
+                <Link to="/video-tutorials">Video tutorials</Link>
+                <a href="https://colab.research.google.com/drive/1T6F3bLwfZyiYKD6fl1CIxs9vG068RHQ6">Try in Colab</a>
+                <Link to="/citation">Publications</Link>
+              </div>
             </div>
-            <p>
-              Most conversions normalize source records through Beacon v2 Models
-              BFF before writing the output selected by the user.
-            </p>
+            <img className={styles.objective} src={objectiveUrl}
+              alt="Convert-Pheno maps records from an input data model to an output data model." />
           </div>
-          <figure className={styles.diagramFrame}>
-            <div className={styles.diagramScroller}>
-              <picture>
-                <source media="(max-width: 640px)" srcSet={diagramMobileUrl} />
-                <img
-                  src={diagramUrl}
-                  alt="Supported source families pass through Convert-Pheno and the Beacon v2 Models BFF target model to supported outputs"
-                />
-              </picture>
-            </div>
-            <figcaption className={styles.diagramCaption}>
-              Source formats are grouped by function for readability. Route availability
-              varies by input; see <Link to="/supported-formats">Supported Formats</Link>{' '}
-              for the complete conversion map.
+        </header>
+
+        <section className={styles.section}>
+          <div className={styles.heading}>
+            <h2>Supported conversions</h2>
+            <Link to="/supported-formats">All formats and versions</Link>
+          </div>
+          <p>
+            Most conversions use <Link to="/bff">Beacon v2 (BFF)</Link> as an
+            intermediate model. For example, a single CSV to OMOP-CDM run maps
+            each row to a Beacon individual, then writes the OMOP tables.
+          </p>
+          <figure className={styles.diagram}>
+            <picture>
+              <source media="(max-width: 760px)" srcSet={diagramMobileUrl} />
+              <img src={diagramUrl}
+                alt="Clinical models, health records, study data and tabular files can produce Beacon collections, Phenopackets, OMOP tables or inspection files. Available outputs depend on the input." />
+            </picture>
+            <figcaption>
+              Select an input in the <Link to="/supported-formats#conversion-map">conversion table</Link> to
+              see available outputs and required files.
             </figcaption>
           </figure>
         </section>
 
-        <section className={styles.scopeSection}>
-          <div className={styles.sectionHeading}>
+        <section className={styles.section}>
+          <h2>Working with your data</h2>
+          <dl className={styles.guides}>
             <div>
-              <p className={styles.sectionLabel}>Current scope</p>
-              <h2>Supported operations</h2>
+              <dt><Link to="/mapping-files">Map source fields</Link></dt>
+              <dd>Choose which CSV, REDCap or CDISC-ODM fields supply each Beacon value.</dd>
             </div>
-            <p>
-              Conversion behavior depends on the selected source and output route.
-              Route-specific requirements are documented with the corresponding format.
-            </p>
-          </div>
-          <div className={styles.operationGrid}>
-            <article className={styles.operation}>
-              <span>Structured inputs</span>
-              <h3>Convert supported models and exchange formats</h3>
-              <p>Read BFF, PXF, OMOP-CDM, FHIR/mCODE, openEHR, cBioPortal, CDISC datasets, and supported clinical table exports.</p>
-            </article>
-            <article className={styles.operation}>
-              <span>Mapped sources</span>
-              <h3>Transform REDCap, CDISC-ODM/OpenClinica, and CSV</h3>
-              <p>Use project mapping files to relate source fields to the target model.</p>
-            </article>
-            <article className={styles.operation}>
-              <span>Beacon entities</span>
-              <h3>Write entity-aware BFF collections</h3>
-              <p>Produce individuals, biosamples, datasets, and cohorts where the route supports them.</p>
-            </article>
-            <article className={styles.operation}>
-              <span>Auditability</span>
-              <h3>Retain provenance and inspect searches</h3>
-              <p>Preserve source fields and optionally record ontology lookup decisions.</p>
-            </article>
-          </div>
-          <aside className={styles.scopeNote}>
-            <strong>Scope</strong>
-            <p>
-              Convert-Pheno does not replace terminology curation or project-specific
-              review and validation of converted data.
-            </p>
-          </aside>
+            <div>
+              <dt><Link to="/terminology-search">Review terminology</Link></dt>
+              <dd>Check which codes matched a label and which terms still need review.</dd>
+            </div>
+            <div>
+              <dt><Link to="/graphical-interface#conversion-report">Read a conversion report</Link></dt>
+              <dd>Trace skipped entries, default values and changes to individual fields.</dd>
+            </div>
+            <div>
+              <dt><Link to="/use-as-a-command-line-interface">Automate conversions</Link></dt>
+              <dd>Run the CLI, call the <Link to="/use-as-an-api">HTTP API</Link> or
+                use <Link to="/use-as-a-module">Perl or Python</Link>.</dd>
+            </div>
+          </dl>
+          <p className={styles.scope}>
+            Check the results against known records. A file can meet the target
+            schema even when a clinical term or unit has been mapped incorrectly.
+          </p>
         </section>
       </main>
     </Layout>

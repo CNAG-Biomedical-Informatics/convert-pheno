@@ -15,16 +15,12 @@ On Debian-based distributions, install:
 sudo apt-get install cpanminus libbz2-dev zlib1g-dev libperl-dev
 ```
 
-Also install the following when your install path pulls the full dependency set
-from `cpanfile` or `Makefile.PL`:
+If you install from the repository, you may also need the OpenSSL headers
+to build `Net::SSLeay` for `IO::Socket::SSL`:
 
 ```bash
 sudo apt-get install libssl-dev
 ```
-
-In practice, this matters for repository installs such as
-`cpanm --notest --installdeps .` and for dependencies like `JSONLD`,
-`IO::Socket::SSL`, and `Net::SSLeay`.
 
 ### Install Under `~/perl5`
 
@@ -62,20 +58,12 @@ This removes Convert-Pheno but leaves shared Perl dependencies installed.
 <details>
 <summary>Native Windows with Strawberry Perl</summary>
 
-Native Windows support is tested with Strawberry Perl 5.40 and 5.42. The
-current CPAN release of `Net::IDN::Encode`, an indirect dependency of
-`JSON::Validator`, does not build with these Perl versions. Until a compatible
-release reaches CPAN, install the upstream patch before Convert-Pheno:
+We test with Strawberry Perl 5.40 and 5.42. In PowerShell, run:
 
 ```powershell
-$netIdnPatch = 'https://github.com/ernix/Net-IDN-Encode/archive/3ebe6f2e239b470efcb64a044edc8202798188af.tar.gz'
-cpanm --notest $netIdnPatch
-cpanm --notest Convert::Pheno
+cpanm Convert::Pheno
 convert-pheno --help
 ```
-
-This dependency supports internationalized domain-name validation; it is not
-used by the conversion logic itself.
 
 </details>
 
@@ -156,7 +144,7 @@ cpanm --notest --installdeps .
 bin/convert-pheno --help
 ```
 
-If this step fails in `Net::SSLeay`, `IO::Socket::SSL`, or `JSONLD`, make sure
+If this step fails in `Net::SSLeay` or `IO::Socket::SSL`, make sure
 `libssl-dev` is installed and rerun it.
 
 Persist the local Perl library:

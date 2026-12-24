@@ -126,8 +126,11 @@ export type MappingCheck = {
   kind: 'field' | 'terminology' | 'relationship'
   source: string; target: string; status: string; reason: string; count: number
 }
+export type BeaconInput =
+  | { inputVersion: string; inputVersionSource: 'selected' | 'metadata' | 'measures' | 'measurements' }
+  | { inputVersionSource: 'mixed' | 'undetermined' }
 export type ReportStage = {
-  beacon?: { outputVersion: string }
+  beacon?: BeaconInput | { outputVersion: string }
   omop?: { inputVersion?: string; declaredInputVersion?: string; outputVersion?: string }
   truncated?: Record<string, number>
   stage: string
@@ -144,6 +147,7 @@ export type ReportExample = { input: string | null; output: string | null; input
 export type ReportExamples = Record<string, Record<number, ReportExample>>
 export type ReviewScope = { check: MappingCheck; decisions: number[] }
 type ResultMetadata = {
+  beaconInput?: BeaconInput
   outputVersion?: string
   terminologyAudit?: TerminologyAudit
   conversionReport?: ConversionReport

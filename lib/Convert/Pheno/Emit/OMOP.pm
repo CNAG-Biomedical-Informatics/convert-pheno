@@ -95,31 +95,25 @@ sub omop_stream_targets_open {
 
     my @entities = @{ $self->{entities} || ['individuals'] };
     my %targets;
+    $self->{_omop_stream_targets} = \%targets;
 
     my $ok = eval {
         for my $entity (@entities) {
             my $path   = _stream_output_path( $self, $entity );
             my $staged = create_staged_path($path);
-            my $fh     = Convert::Pheno::open_filehandle( $staged, 'w', raw => 1 );
-            $targets{$entity} = {
-                fh     => $fh,
-                path   => $path,
-                staged => $staged,
-            };
+            # Register the stage first so cleanup includes a failed open.
+            $targets{$entity} = { path => $path, staged => $staged };
+            $targets{$entity}{fh} = Convert::Pheno::open_filehandle( $staged, 'w', raw => 1 );
         }
         1;
     };
 
     unless ($ok) {
         my $error = $@;
-        for my $target ( values %targets ) {
-            eval { close $target->{fh} if defined fileno( $target->{fh} ) };
-            eval { discard_staged_path( $target->{staged} ) };
-        }
-        die $error;
+        eval { omop_stream_targets_finalize( $self, 0 ) };
+        die $error . $@;
     }
 
-    $self->{_omop_stream_targets} = \%targets;
     $self->{_omop_stream_seen}    = {};
     return $self->{_omop_stream_targets};
 }
@@ -134,7 +128,8 @@ sub omop_stream_targets_write {
         for my $entity ( keys %{$targets} ) {
             for my $entry ( @{ $result->entities($entity) } ) {
                 next if _stream_entity_entry_seen( $seen, $entity, $entry );
-                print { $targets->{$entity}{fh} } $json->encode($entry), "\n";
+                print { $targets->{$entity}{fh} } $json->encode($entry), "\n"
+                  or die "Could not write streamed <$entity> output: $!\n";
             }
         }
         return 1;
@@ -144,7 +139,8 @@ sub omop_stream_targets_write {
     return 1 unless exists $targets->{individuals};
     return 1 if _stream_entity_entry_seen( $seen, 'individuals', $result );
 
-    print { $targets->{individuals}{fh} } $json->encode($result), "\n";
+    print { $targets->{individuals}{fh} } $json->encode($result), "\n"
+      or die "Could not write streamed <individuals> output: $!\n";
     return 1;
 }
 
@@ -157,7 +153,7 @@ sub omop_stream_targets_finalize {
     for my $entity ( keys %{ $self->{_omop_stream_targets} } ) {
         my $target = $self->{_omop_stream_targets}{$entity};
         my $ok = eval {
-            close $target->{fh} if defined fileno( $target->{fh} );
+            close $target->{fh} if defined $target->{fh} && defined fileno( $target->{fh} );
             1;
         };
         push @errors, $@ unless $ok;
@@ -171,23 +167,12 @@ sub omop_stream_targets_finalize {
                 commit_staged_path( $target->{staged}, $target->{path} );
                 1;
             };
-            unless ($ok) {
-                push @errors, $@;
-                my $discarded = eval {
-                    discard_staged_path( $target->{staged} );
-                    1;
-                };
-                push @errors, $@ unless $discarded;
-                $commit = 0;
-            }
+            next if $ok;
+            push @errors, $@;
+            $commit = 0;
         }
-        else {
-            my $ok = eval {
-                discard_staged_path( $target->{staged} );
-                1;
-            };
-            push @errors, $@ unless $ok;
-        }
+        eval { discard_staged_path( $target->{staged} ) };
+        push @errors, $@ if $@;
     }
 
     delete $self->{_omop_stream_targets};

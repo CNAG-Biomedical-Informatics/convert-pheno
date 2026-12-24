@@ -4,14 +4,7 @@ sidebar_label: Beacon v2 Models (BFF)
 ---
 
 import useBaseUrl from '@docusaurus/useBaseUrl';
-
-export const BffFormatImage = () => (
-  <img
-    src={useBaseUrl('/img/bff-format.svg')}
-    alt="Supported Beacon entity collections and their roles"
-    className="convertFormatDiagram"
-  />
-);
+import DocFigure from '@site/src/components/DocFigure';
 
 export const BffExampleDownload = () => {
   const exampleUrl = useBaseUrl('/examples/bff-individuals.json');
@@ -34,10 +27,11 @@ collections.
   <div><span>Notes</span><strong>`info` provenance unless `--no-source-info` is used</strong></div>
 </div>
 
-<figure className="convertFormatFigure">
-<BffFormatImage />
-<figcaption>Supported record-level entities and collection metadata in BFF output</figcaption>
-</figure>
+<DocFigure
+  src="/img/bff-format.svg"
+  alt="Supported Beacon entity collections and their roles"
+  caption="A Beacon dataset can include individuals, biosamples and cohorts."
+/>
 
 :::info[About Beacon v2 Models' entities]
 [Individuals](https://docs.genomebeacons.org/schemas-md/individuals_defaultSchema)
@@ -72,8 +66,19 @@ clinical data to third-party services.
 
 <BffExampleDownload /> or supply your own `individuals` JSON or YAML file.
 
-`bff2pxf` and `bff2omop` read both Beacon 2.3.0 and 2.0.0 without a version
-flag. Use either `measurements` or `measures` in an individual, not both.
+**You can read Beacon 2.0.0 and 2.3.0 without choosing a version.** Convert-Pheno
+reads `info.convertPheno.beaconSchemaVersion` when present. Otherwise, it can
+infer the layout from an individual's `measures` (2.0.0) or `measurements` (2.3.0).
+It does not assume 2.3.0 when neither is present.
+
+For example, the [conversion report](graphical-interface#conversion-report)
+or CLI `--verbose` output may say **Beacon 2.0.0 (inferred from `measures`)**.
+Different individuals can use different layouts. A single individual cannot
+contain both collections.
+
+If you know the version, select **Beacon input version** in Desktop or use
+`-iv 2.0.0` or `-iv 2.3.0`. A conflicting record stops the conversion.
+This check does not validate the full schema.
 
 The input can be one object or an array of objects. The generated Phenopackets
 output preserves that single-record or collection shape. Reverse conversion

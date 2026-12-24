@@ -3,15 +3,7 @@ title: OpenClinica ODM
 sidebar_label: OpenClinica ODM
 ---
 
-import useBaseUrl from '@docusaurus/useBaseUrl';
-
-export const OpenClinicaFormatImage = () => (
-  <img
-    src={useBaseUrl('/img/cdisc-odm-format.svg')}
-    alt="OpenClinica ODM clinical data resolved with embedded metadata and a project mapping"
-    className="convertFormatDiagram"
-  />
-);
+import DocFigure from '@site/src/components/DocFigure';
 
 **Category:** Electronic data capture (EDC) platform
 
@@ -28,10 +20,11 @@ Snapshot; independent export coverage is still limited.
   <div><span>Required setup</span><strong>Mapping file using embedded ODM metadata</strong></div>
 </div>
 
-<figure className="convertFormatFigure">
-<OpenClinicaFormatImage />
-<figcaption>OpenClinica ODM is parsed by the version-aware CDISC-ODM input route</figcaption>
-</figure>
+<DocFigure
+  src="/img/cdisc-odm-format.svg"
+  alt="OpenClinica ODM clinical data resolved with embedded metadata and a project mapping"
+  caption="Convert-Pheno reads OpenClinica exports as CDISC-ODM."
+/>
 
 ## What You Need
 

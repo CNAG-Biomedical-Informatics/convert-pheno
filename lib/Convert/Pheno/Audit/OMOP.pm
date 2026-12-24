@@ -3,7 +3,7 @@ package Convert::Pheno::Audit::OMOP;
 use strict;
 use warnings;
 use Exporter 'import';
-use Convert::Pheno::OMOP::Definitions qw(omop_integer_id);
+use Convert::Pheno::OMOP::Definitions qw(omop_integer_id omop_calendar_date measurement_operator);
 use Convert::Pheno::Utils::Default qw(get_defaults);
 
 our @EXPORT_OK = qw(check_person check_event check_term check_source_value check_beacon_event
@@ -127,12 +127,13 @@ sub check_beacon_event {
         }
         else {
             my $quantity = $value->{quantity} || {};
-            $report->copied( 'MEASUREMENT.value_as_number', 'measurements.measurementValue.quantity.value',
+            $report->quantity( 'MEASUREMENT.value_as_number', 'measurements.measurementValue.quantity.value',
                 $row->{value_as_number}, $quantity->{value}, 'Missing numeric measurement' );
             check_beacon_term( $report, 'MEASUREMENT.unit_concept_id', 'measurements.measurementValue.quantity.unit',
                 $row->{unit_concept_id}, $quantity->{unit} );
         }
-        _source_columns( $report, $row, $event, $field, qw(range_low range_high value_as_source_concept_id) );
+        _check_measurement_limits($self, $row, $event);
+        _source_columns( $report, $row, $event, $field, 'value_as_source_concept_id' );
     }
     elsif ( $field eq 'interventionsOrProcedures' ) {
         $report->copied( 'PROCEDURE_OCCURRENCE.procedure_date', "$field.dateOfProcedure",
@@ -140,7 +141,7 @@ sub check_beacon_event {
     }
     elsif ( $field eq 'exposures' ) {
         $report->copied( 'OBSERVATION.observation_date', 'exposures.date', $row->{observation_date}, $event->{date} );
-        $report->copied( 'OBSERVATION.value_as_number', 'exposures.value',
+        $report->quantity( 'OBSERVATION.value_as_number', 'exposures.value',
             $row->{value_as_number}, $event->{value}, 'Missing exposure value' );
         check_beacon_term( $report, 'OBSERVATION.unit_concept_id', 'exposures.unit', $row->{unit_concept_id}, $event->{unit} );
     }
@@ -199,6 +200,42 @@ sub _age_in_years {
 
 # Check the actual provenance copy. A retained column and a discarded one
 # have different consequences even if neither became a standard Beacon field.
+sub _check_measurement_limits {
+    my ($self, $row, $event) = @_;
+    my $report = $self->{_report};
+    my $quantity = ($event->{measurementValue} || {})->{quantity};
+    my $value = $row->{value_as_number};
+    # Categorical results and placeholder quantities have no numeric limit.
+    unless ($quantity && defined $value && length $value && $value ne '\N') {
+        return _source_columns($report, $row, $event, 'measurements', qw(operator_concept_id range_low range_high));
+    }
+
+    my $id = $row->{operator_concept_id};
+    if (defined measurement_operator($id)) {
+        $report->pair('field', 'MEASUREMENT.operator_concept_id', 'measurements._operator',
+            $id, $event->{_operator}, _operator_check($id, $event->{_operator}));
+    }
+    else {
+        _source_columns($report, $row, $event, 'measurements', 'operator_concept_id');
+    }
+    my $range = $quantity->{referenceRange} || {};
+    my $key = ($self->{_beacon_version} // '') eq '2.3.0' && !(defined $range->{low} && defined $range->{high})
+        ? '_referenceRange' : 'referenceRange';
+    for my $bound (qw(low high)) {
+        my $input = $row->{"range_$bound"};
+        next unless defined $input && length $input && $input ne '\N';
+        $report->quantity("MEASUREMENT.range_$bound", "measurements.measurementValue.quantity.$key.$bound",
+            $input, $range->{$bound});
+    }
+}
+
+sub _operator_check {
+    my ($id, $symbol) = @_;
+    return _same(measurement_operator($id), $symbol)
+        ? ('transformed', 'Equivalent measurement operator')
+        : ('changed', 'Measurement operator not retained');
+}
+
 sub _source_columns {
     my ( $report, $row, $event, $field, @columns ) = @_;
     my $table = $TABLE{$field};
@@ -372,17 +409,23 @@ sub check_event {
                 $event->{_info}{OBSERVATION}{OMOP_columns}{value_as_date}, $row->{value_as_date} );
         }
         else {
-            $report->copied( "$field.value", "$table.value_as_number",
+            $report->quantity( "$field.value", "$table.value_as_number",
                 $event->{value}, $row->{value_as_number}, 'Missing observation value' );
         }
         if ( $field eq 'exposures' ) {
-            $report->copied( "$field.date", "$table.observation_date", $event->{date}, $row->{observation_date} );
+            $report->copied( "$field.date", "$table.observation_date",
+                $event->{date}, $row->{observation_date}, 'Missing exposure date' );
         }
     }
 }
 
 sub _check_measure {
     my ( $report, $measure, $row ) = @_;
+    if (defined $measure->{_operator}) {
+        my $id = $row->{operator_concept_id};
+        $report->pair('field', 'measurements._operator', 'MEASUREMENT.operator_concept_id',
+            $measure->{_operator}, $id, _operator_check($id, $measure->{_operator}));
+    }
     my $source = 'measurements.measurementValue';
     my $value = $measure->{measurementValue};
     if ( ref($value) eq 'HASH' ) {
@@ -404,13 +447,13 @@ sub _check_measure {
         my $range = $quantity->{referenceRange} || {};
         for my $bound (qw(low high)) {
             next unless defined $range->{$bound};
-            $report->copied( "$source.referenceRange.$bound", "MEASUREMENT.range_$bound",
+            $report->quantity( "$source.referenceRange.$bound", "MEASUREMENT.range_$bound",
                 $range->{$bound}, $row->{"range_$bound"} );
         }
         $value = $quantity->{value};
         $source .= '.value';
     }
-    $report->copied( $source, 'MEASUREMENT.value_as_number', $value,
+    $report->quantity( $source, 'MEASUREMENT.value_as_number', $value,
         $row->{value_as_number}, 'Missing measurement value' );
 }
 
@@ -422,17 +465,18 @@ sub _check_treatment {
     my $doses = $event->{doseIntervals} || [];
     my $dose = $doses->[0] || {};
     my $quantity = $dose->{quantity} || {};
-    $report->copied( 'treatments.doseIntervals.quantity.value', 'DRUG_EXPOSURE.quantity',
+    $report->quantity( 'treatments.doseIntervals.quantity.value', 'DRUG_EXPOSURE.quantity',
         $quantity->{value}, $row->{quantity}, 'Missing dose quantity' );
     $report->check( 'field', 'treatments.doseIntervals', 'DRUG_EXPOSURE',
         'unmapped', 'Only the first dose interval is mapped', @$doses - 1 ) if @$doses > 1;
     my $interval = $dose->{interval} || {};
-    if ( $interval->{start} || $interval->{end} ) {
+    my %dates = map { $_ => omop_calendar_date($interval->{$_}) } qw(start end);
+    if ( $dates{start} || $dates{end} ) {
         for my $bound (qw(start end)) {
             $report->pair( 'field', "treatments.doseIntervals.interval.$bound",
                 "DRUG_EXPOSURE.drug_exposure_" . $bound . "_date",
                 $interval->{$bound}, $row->{"drug_exposure_${bound}_date"},
-                defined $interval->{$bound} ? ( 'transformed', 'Date taken from dose interval' )
+                defined $dates{$bound} ? ( 'transformed', 'Date taken from dose interval' )
                   : ( 'defaulted', 'Used the other interval boundary' ) );
         }
     }

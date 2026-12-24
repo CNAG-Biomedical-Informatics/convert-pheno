@@ -129,8 +129,9 @@ sub _stream_source_has_specimen {
     return 0 unless ref($context) eq 'HASH';
 
     if ( defined $context->{filepath_sql} && length $context->{filepath_sql} ) {
-        return scalar grep { $_ eq 'SPECIMEN' }
-          @{ $converter->{prev_omop_tables} || [] };
+        # Requested tables include SPECIMEN automatically. Only the COPY
+        # index distinguishes an empty table in the dump from a missing one.
+        return exists $converter->{_omop_stream_index}{SPECIMEN};
     }
     for my $file ( @{ $context->{filepaths_csv} || [] } ) {
         return 1
@@ -334,6 +335,8 @@ sub _resolve_file_inputs {
 
     die "OMOP input requires table files, a directory, a ZIP package, or an SQL dump\n"
       unless @files;
+    die "An OMOP SQL dump must be the only input. Supply one dump or a set of CSV/TSV tables.\n"
+      if @files > 1 && any { /\.sql(?:\.gz)?\z/i } @files;
     _reject_duplicate_tables(\@files);
     return ( \@files, \@guards );
 }

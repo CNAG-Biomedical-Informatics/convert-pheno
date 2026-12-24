@@ -94,6 +94,7 @@ generating `datasets.json`.
 
 | Need | Option |
 | --- | --- |
+| Specify the [Beacon input](bff#bff-as-input) version | `-iv` or `--input-version`: `2.0.0` or `2.3.0`. Omit it to accept both. Use `--verbose` to see how the version was identified. |
 | Specify the [OMOP input](omop-cdm#omop-as-input) version | `-iv` or `--input-version`: `5.4` or `5.5`. By default, Convert-Pheno checks the export and falls back to 5.4. |
 | Choose the output version | `-ov` or `--output-version`: [Beacon](bff#bff-as-output) `2.3.0` (default) or `2.0.0`; [OMOP](omop-cdm) `5.4` (default) or `5.5`. If a mapping sets the output version, the flag must match it. |
 | Your CSV is comma-separated | `--separator ','`; the `.csv` default is `;` |

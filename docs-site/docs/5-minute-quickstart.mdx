@@ -13,11 +13,12 @@ export const QuickstartInput = () => {
   return <a href={inputUrl} download>Download the example Phenopacket</a>;
 };
 
-Use the **command-line interface (CLI)** to convert one small Phenopacket into Beacon v2 Models (`BFF`). This route needs no mapping file or external terminology database.
+Convert one [Phenopacket](pxf) into a [Beacon individual](bff) with the
+**command-line interface (CLI)**. You don't need a mapping file or a
+terminology database for this example.
 
-Using the graphical application? Follow [Desktop: First conversion](graphical-interface#first-conversion) instead.
-
-Prefer to try the tool without installing it locally? Use the [Google Colab notebook](https://colab.research.google.com/drive/1T6F3bLwfZyiYKD6fl1CIxs9vG068RHQ6).
+For a graphical interface, follow the [Desktop example](graphical-interface#first-conversion).
+To try Convert-Pheno without installing it, use [Google Colab](https://colab.research.google.com/drive/1T6F3bLwfZyiYKD6fl1CIxs9vG068RHQ6).
 
 ## 1. Check the CLI
 
@@ -25,27 +26,22 @@ Prefer to try the tool without installing it locally? Use the [Google Colab note
 convert-pheno --version
 ```
 
-If the command is unavailable, follow [Download & Installation](download-and-installation) first.
+If the command is unavailable, [install the CLI](download-and-installation?interface=cli) first.
 
-## 2. Get the Example Input
+## 2. Get the example input
 
 <QuickstartInput /> and save it as `phenopacket.json`.
 
-The file contains a one-record Phenopacket collection with one phenotypic feature. You can [view the PXF format details](pxf) later; they are not required for this example.
-
-## 3. Run the Conversion
+## 3. Run the conversion
 
 ```bash
 convert-pheno -ipxf phenopacket.json -obff individuals.json
 ```
 
-The command creates `individuals.json` in the current directory. The result contains the individual `patient-1`, its normalized sex ontology term, and the `HP:0001250` phenotypic feature.
+Here, `-ipxf` reads the Phenopacket and `-obff` writes `individuals.json`
+in the current directory.
 
-:::tip[What the flags mean]
-`phenopacket.json` was the source, `-ipxf` selected the input format, and `-obff individuals.json` selected the BFF output and filename.
-:::
-
-## 4. Check the Result
+## 4. Check the result
 
 These fields appear in the converted record (other fields are omitted here):
 
@@ -72,16 +68,10 @@ ontology identifier, but moves from `phenotypicFeatures[].type` to Beacon's
 `phenotypicFeatures[].featureType`. The source value `FEMALE` becomes an ontology
 term with an identifier and label. The output file wraps the record in an array.
 
-Open `individuals.json`, or inspect its first lines:
+## Other examples {#where-next}
 
-```bash
-head -40 individuals.json
-```
-
-## Where Next?
-
-- [Command-Line Interface](use-as-a-command-line-interface) for the CLI model and commands matching your own input and target formats.
-- [Supported Formats](supported-formats) for the complete format overview.
-- [CLI Options & Behavior](use-as-a-command-line-interface) for output directories, multiple entities, ontology search, and large OMOP exports.
-- [Mapping Files](mapping-files) for an end-to-end REDCap mapping workflow.
-- [Regression fixtures](https://github.com/CNAG-Biomedical-Informatics/convert-pheno/tree/main/t) for tested input and reference-output pairs across all implemented routes.
+Find your [input and output formats](supported-formats), then choose a
+[command](conversion-recipes) and [CLI options](use-as-a-command-line-interface).
+For REDCap or CSV, start with [Mapping Files](mapping-files).
+The [test directory](https://github.com/CNAG-Biomedical-Informatics/convert-pheno/tree/main/t)
+contains example files and their expected results.

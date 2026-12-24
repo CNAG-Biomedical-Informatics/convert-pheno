@@ -5,7 +5,8 @@ use warnings;
 
 use Exporter 'import';
 use JSON::PP ();
-use Scalar::Util qw(looks_like_number refaddr);
+use Scalar::Util qw(refaddr);
+use Convert::Pheno::Utils::Scalar qw(decimal_number);
 use Storable qw(dclone);
 
 use Convert::Pheno::BFF::Biosample qw(biosample_to_phenopacket);
@@ -187,7 +188,8 @@ sub run_fhir_to_bundle {
 
 sub _map_patient {
     my ( $patient, $fallback_id, $report ) = @_;
-    my $id = $patient->{id} // $fallback_id;
+    my $has_id = defined $patient->{id} && !ref( $patient->{id} ) && length $patient->{id};
+    my $id = $has_id ? $patient->{id} : $fallback_id;
     die "FHIR Patient cannot be mapped without an identifier\n"
       unless defined $id && !ref($id) && length $id;
 
@@ -217,7 +219,7 @@ sub _map_patient {
 
     if ( $report ) {
         $report->records( 'Patient', 'individuals', 1, 1 );
-        $report->copied( defined $patient->{id} ? 'Patient.id' : 'Patient.identifier.value',
+        $report->copied( $has_id ? 'Patient.id' : 'Patient.identifier.value',
             'id', $fallback_id, $individual->{id} );
         $report->pair( 'field', 'Patient.gender', 'sex', $patient->{gender}, $individual->{sex},
             defined $patient->{gender} && exists $DEFAULT->{sex}{lc $patient->{gender}}
@@ -234,25 +236,53 @@ sub _map_patient {
     return $individual;
 }
 
+sub _boolean {
+    my ( $value, $field ) = @_;
+    # Accept JSON booleans and their 0/1 equivalents in the Perl API.
+    # In particular, never interpret the text "false" as a positive finding.
+    die "FHIR $field must be a boolean\n"
+      unless JSON::PP::is_bool($value) || ( !ref($value) && $value =~ /\A[01]\z/ );
+    return $value ? 1 : 0;
+}
+
 sub _map_vital_status {
     my ($patient) = @_;
 
-    if ( defined $patient->{deceasedDateTime}
-        && !ref( $patient->{deceasedDateTime} ) )
-    {
+    my $death = $patient->{deceasedDateTime};
+    if ( defined $death ) {
+        die "FHIR Patient cannot specify both deceasedBoolean and deceasedDateTime\n"
+          if defined $patient->{deceasedBoolean};
+        die "FHIR Patient.deceasedDateTime must be a date, partial date or timestamp with a time zone\n"
+          unless _valid_death_date($death);
         return {
             status      => 'DECEASED',
-            timeOfDeath => { timestamp => $patient->{deceasedDateTime} },
+            timeOfDeath => { timestamp => $death },
         };
     }
 
-    if ( exists $patient->{deceasedBoolean} ) {
+    if ( defined $patient->{deceasedBoolean} ) {
         return {
-            status => $patient->{deceasedBoolean} ? 'DECEASED' : 'ALIVE',
+            status => _boolean($patient->{deceasedBoolean}, 'Patient.deceasedBoolean') ? 'DECEASED' : 'ALIVE',
         };
     }
 
     return;
+}
+
+sub _valid_death_date {
+    my ($value) = @_;
+    # FHIR allows partial dates, but a time requires a full date and zone.
+    # Validate without inventing missing components in the output.
+    return 0 if ref($value) || $value =~ /\A0000/;
+    return 0 unless $value =~ m{
+        \A [0-9]{4} (?:
+            (?: -[0-9]{2} ){0,2}
+          | -[0-9]{2}-[0-9]{2} T[0-9]{2}:[0-9]{2}:[0-9]{2} (?:\.[0-9]+)?
+            (?: Z | [+-](?:(?:0[0-9]|1[0-3]):[0-5][0-9]|14:00) )
+        ) \z
+    }x;
+    require DateTime::Format::ISO8601;
+    return eval { DateTime::Format::ISO8601->parse_datetime($value); 1 };
 }
 
 sub _patient_ethnicity {
@@ -361,6 +391,7 @@ sub _map_condition {
 
 sub _map_hpo_observation {
     my ( $observation, $patient, $report ) = @_;
+    return if defined $observation->{dataAbsentReason};
     my ( $field, $selected ) = ('code');
     my $feature_type = codeable_concept_to_term( $observation->{code}, 'Observation', $report && \$selected );
 
@@ -376,8 +407,8 @@ sub _map_hpo_observation {
 
     return unless $feature_type && $feature_type->{id} =~ /^HP:/;
 
-    my $excluded = exists $observation->{valueBoolean}
-      && !$observation->{valueBoolean};
+    my $excluded = defined $observation->{valueBoolean}
+      && !_boolean($observation->{valueBoolean}, 'Observation.valueBoolean');
     my $feature = {
         featureType => $feature_type,
         excluded    => $excluded ? JSON::PP::true() : JSON::PP::false(),
@@ -392,7 +423,7 @@ sub _map_hpo_observation {
         _check_code( $report, "Observation.$field", 'phenotypicFeatures.featureType', $selected, $feature_type );
         $report->pair( 'field', 'Observation.valueBoolean', 'phenotypicFeatures.excluded',
             $observation->{valueBoolean}, $feature->{excluded}, 'transformed', 'False means the finding was absent' )
-          if exists $observation->{valueBoolean};
+          if defined $observation->{valueBoolean};
     }
 
     return $feature;
@@ -442,13 +473,26 @@ sub _map_measurement_part {
 
     my $embedded = $path =~ /^info\./;
     my $target = $embedded ? "$path.value" : "$path.measurementValue";
-    my $value = _measurement_value( $value_holder, $observation, $report, $source, $target );
+    my $value = _measurement_value( $value_holder, $report, $source, $target );
     return unless $value;
 
     my $measure = {
         assayCode        => $assay,
         measurementValue => $value,
     };
+    if (exists $value->{quantity} && ref($value_holder->{valueQuantity}) eq 'HASH') {
+        my $operator = $value_holder->{valueQuantity}{comparator};
+        if (defined $operator) {
+            die "Unsupported FHIR Quantity.comparator. Use <, <=, >= or >.\n"
+                unless $operator =~ /\A[<>]=?\z/;
+            $measure->{_operator} = $operator;
+            $report->check('field', "$source.valueQuantity.comparator", "$path.description",
+                'transformed', 'Comparison in result description')
+                if $report && $embedded;
+            $report->copied("$source.valueQuantity.comparator", "$path._operator", $operator, $measure->{_operator})
+                if $report && !$embedded;
+        }
+    }
 
     my $observed = _observation_datetime($observation);
     my $date = _date($observed);
@@ -458,32 +502,30 @@ sub _map_measurement_part {
         $report->date( 'Observation time', "$path.date", $observed, $date ) unless $embedded;
     }
 
-    my $procedure = codeable_concept_to_term(
-        $observation->{method},
-        'ObservationMethod',
-    );
-    $measure->{procedure} = { procedureCode => $procedure }
-      if $procedure;
+    my $procedure = codeable_concept_to_term( $observation->{method}, 'ObservationMethod', $report && \$selected );
+    if ($procedure) {
+        $measure->{procedure} = { procedureCode => $procedure };
+        _check_code( $report, 'Observation.method', $embedded ? "$path.procedure.code" : "$path.procedure.procedureCode",
+            $selected, $procedure ) if $report;
+    }
 
     return $measure;
 }
 
 sub _measurement_value {
-    my ( $holder, $observation, $report, $from, $to ) = @_;
+    my ( $holder, $report, $from, $to ) = @_;
 
-    if ( ref( $holder->{valueQuantity} ) eq 'HASH'
-        && defined $holder->{valueQuantity}{value}
-        && looks_like_number( $holder->{valueQuantity}{value} ) )
-    {
-        my $source = $holder->{valueQuantity};
+    my $source = $holder->{valueQuantity};
+    if ( ref($source) eq 'HASH'
+        && defined( my $number = decimal_number($source->{value}, "$from.valueQuantity.value") ) ) {
         my $unit = quantity_unit_to_term($source)
           || dclone( $DEFAULT->{ontology_term} );
         my $quantity = {
-            value => 0 + $source->{value},
+            value => $number,
             unit  => $unit,
         };
 
-        my $range = _measurement_reference_range( $observation, $unit );
+        my $range = _measurement_reference_range( $holder, $unit );
         $quantity->{referenceRange} = $range if $range;
         if ($report) {
             $report->quantity( "$from.valueQuantity.value", "$to.quantity.value", $source->{value}, $quantity->{value} );
@@ -510,12 +552,11 @@ sub _measurement_value {
     return $categorical if $categorical;
 
     for my $field (qw(valueInteger valueDecimal)) {
-        next unless defined $holder->{$field}
-          && !ref( $holder->{$field} )
-          && looks_like_number( $holder->{$field} );
+        my $number = decimal_number($holder->{$field}, "$from.$field");
+        next unless defined $number;
         my $value = {
             quantity => {
-                value => 0 + $holder->{$field},
+                value => $number,
                 unit  => dclone( $DEFAULT->{ontology_term} ),
             }
         };
@@ -527,8 +568,8 @@ sub _measurement_value {
         return $value;
     }
 
-    if ( exists $holder->{valueBoolean} ) {
-        my $label = $holder->{valueBoolean} ? 'true' : 'false';
+    if ( defined $holder->{valueBoolean} ) {
+        my $label = _boolean($holder->{valueBoolean}, "$from.valueBoolean") ? 'true' : 'false';
         my $term = source_term( 'Boolean', $label, $label );
         $report->source_term( "$from.valueBoolean", $to, $holder->{valueBoolean}, $term, 1 ) if $report;
         return $term;
@@ -553,17 +594,16 @@ sub _measurement_reference_range {
         next unless ref($range) eq 'HASH';
         next unless ref( $range->{low} ) eq 'HASH'
           && ref( $range->{high} ) eq 'HASH';
-        next unless defined $range->{low}{value}
-          && defined $range->{high}{value}
-          && looks_like_number( $range->{low}{value} )
-          && looks_like_number( $range->{high}{value} );
+        my $low  = decimal_number($range->{low}{value},  'Observation.referenceRange.low.value');
+        my $high = decimal_number($range->{high}{value}, 'Observation.referenceRange.high.value');
+        next unless defined $low && defined $high;
 
         my $unit = quantity_unit_to_term( $range->{low} )
           || quantity_unit_to_term( $range->{high} )
           || dclone($fallback_unit);
         return {
-            low  => 0 + $range->{low}{value},
-            high => 0 + $range->{high}{value},
+            low  => $low,
+            high => $high,
             unit => $unit,
         };
     }
@@ -737,12 +777,12 @@ sub _map_specimen {
         );
         $biosample->{sampleOriginDetail} = $body_site if $body_site;
 
-        my $method = codeable_concept_to_term(
-            $collection->{method},
-            'SpecimenCollectionMethod',
-        );
-        $biosample->{obtentionProcedure} = { procedureCode => $method }
-          if $method;
+        my $method = codeable_concept_to_term( $collection->{method}, 'SpecimenCollectionMethod', $report && \$selected );
+        if ($method) {
+            $biosample->{obtentionProcedure} = { procedureCode => $method };
+            _check_code( $report, 'Specimen.collection.method', $report->sample_target('obtentionProcedure.procedureCode'),
+                $selected, $method ) if $report;
+        }
     }
 
     my @notes = map { $_->{text} }
@@ -799,7 +839,7 @@ sub _time_at_date {
     my $date = _date($timestamp);
     return unless $date;
 
-    if ( defined $birth_date && !ref($birth_date) ) {
+    if ( _date($birth_date) ) {
         my $duration = get_age_from_date_and_birthday(
             {
                 date      => $date,

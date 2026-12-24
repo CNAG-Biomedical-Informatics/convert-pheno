@@ -9,11 +9,34 @@ use Convert::Pheno::HTTP::Jobs;
 
 my $root = tempdir(CLEANUP => 1);
 my $worker = abs_path('api/perl/worker.pl');
+for my $missing ({root => $root}, {worker => $worker}) {
+    eval { Convert::Pheno::HTTP::Jobs->new(%$missing) };
+    like($@, qr/storage and worker/, 'incomplete startup configuration cannot start recovery');
+}
 my $dir = path($root, 'a' x 40);
 $dir->child('staging')->mkpath;
 $dir->child('status.json')->spew_raw(encode_json({id => 'a' x 40, status => 'running', created => 1}));
 $dir->child('request.json')->spew_raw('{}');
+my $other = path($root,'project');
+$other->child('staging')->mkpath;
+$other->child('status.json')->spew_raw(encode_json({status => 'running'}));
+$other->child('request.json')->spew_raw('{}');
+my $partial = path($root, 'b' x 40);
+$partial->mkpath;
+$partial->child('request.json')->spew_raw('{}');
+path($root, 'c' x 40)->touch;
+my $alias = path($root, 'd' x 40);
+my $linked = eval { symlink "$other", "$alias" };
+my $linked_status = path($root, 'e' x 40);
+$linked_status->mkpath;
+eval { symlink $other->child('status.json')->stringify, $linked_status->child('status.json')->stringify };
 my $jobs = Convert::Pheno::HTTP::Jobs->new(root => $root, worker => $worker);
+is_deeply([map {$_->{id}} @{$jobs->list}], ['a' x 40], 'only a published status in a real run folder is listed');
+ok(-f $partial->child('request.json') && !-e $partial->child('.worker.lock'),
+    'startup leaves a partially created directory alone');
+unlink $alias or die $! if $linked;
+ok(-d $other->child('staging') && -f $other->child('request.json'),
+    'startup only cleans folders recognized and locked as runs');
 is($jobs->status('a' x 40)->{status}, 'interrupted', 'abandoned run is marked interrupted');
 ok($jobs->status('a' x 40)->{finished}, 'recovery records termination time');
 ok(!-e $dir->child('request.json'), 'recovery deletes abandoned request payload');

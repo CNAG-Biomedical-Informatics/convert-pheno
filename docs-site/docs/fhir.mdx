@@ -3,15 +3,7 @@ title: FHIR R4
 sidebar_label: FHIR R4
 ---
 
-import useBaseUrl from '@docusaurus/useBaseUrl';
-
-export const FhirFormatImage = () => (
-  <img
-    src={useBaseUrl('/img/fhir-format.svg')}
-    alt="FHIR R4 Bundle resources grouped by Patient before conversion to BFF, PXF, or OMOP-CDM"
-    className="convertFormatDiagram"
-  />
-);
+import DocFigure from '@site/src/components/DocFigure';
 
 **Category:** EHR interoperability standard
 
@@ -28,10 +20,11 @@ do not cover every FHIR implementation guide.
   <div><span>Processing</span><strong>Grouped by Patient in memory</strong></div>
 </div>
 
-<figure className="convertFormatFigure">
-<FhirFormatImage />
-<figcaption>Bundle resources are resolved and grouped into patient-scoped records before target conversion</figcaption>
-</figure>
+<DocFigure
+  src="/img/fhir-format.svg"
+  alt="FHIR R4 Bundle resources grouped by Patient before conversion to BFF, PXF, or OMOP-CDM"
+  caption="References in the Bundle connect clinical resources to each patient."
+/>
 
 ## What You Need
 

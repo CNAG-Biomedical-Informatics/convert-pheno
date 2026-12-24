@@ -237,7 +237,9 @@ sub _parse_table_text {
             allow_whitespace => 0,
         }
     );
-    open my $fh, '<', \$text
+    # Scalar filehandles need bytes, even though the input was decoded above.
+    utf8::encode($text);
+    open my $fh, '<:utf8', \$text
       or die "Cannot read in-memory table <$source>: $!\n";
     my $raw_headers = $csv->getline($fh);
     die "Table <$source> has no header row\n" unless $raw_headers;

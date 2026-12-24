@@ -264,8 +264,8 @@ sub _map_diseases {
                     $field,
                     $item_ctx,
                 );
-                $disease->{familyHistory} = convert2boolean($value)
-                  if defined $value;
+                my $history = defined $value ? convert2boolean($value) : undef;
+                $disease->{familyHistory} = $history if defined $history;
             }
 
             _add_visit( $disease, $item_ctx );
@@ -417,7 +417,6 @@ sub _map_measurements {
 sub _map_measure_rule {
     my ( $rule, $ctx, $path ) = @_;
     $path //= 'measurements';
-    return unless _source_matches( $rule->{source}, $ctx->{record} );
     my $embedded = $path eq 'info.phenopacket.biosamples.measurements';
     my $value_path = $embedded ? "$path.value" : "$path.measurementValue";
     my $field  = $rule->{source}{field};
@@ -430,6 +429,18 @@ sub _map_measure_rule {
     }
 
     my $quantity_rule = $target->{measurementValue}{quantity};
+    my $mapped_value = exists $quantity_rule->{value}
+      ? _resolve_value( $quantity_rule->{value}, $field, $ctx )
+      : $value;
+    my $rule_value = $quantity_rule->{value} || {};
+    my $source = exists $rule_value->{literal} ? 'Mapping constant' : $rule_value->{sourceField} // $field;
+    # The rule may match one column but read its result from another.
+    my $number = quantity_value( $mapped_value, $source );
+    unless (defined $number) {
+        my $report = $ctx->{self}{_report};
+        $report->copied($source, "$value_path.quantity.value", undef, undef) if $report;
+        return;
+    }
     my $unit = _map_term(
         $quantity_rule->{unit},
         $field,
@@ -437,11 +448,6 @@ sub _map_measure_rule {
         target => "$value_path.quantity.unit",
         field_note => $field_note,
     );
-    my $mapped_value = exists $quantity_rule->{value}
-      ? _resolve_value( $quantity_rule->{value}, $field, $ctx )
-      : $value;
-    my $rule_value = $quantity_rule->{value} || {};
-    my $source = exists $rule_value->{literal} ? 'Mapping constant' : $rule_value->{sourceField} // $field;
 
     my $reference_range = _reference_range(
         $quantity_rule->{referenceRange}, $unit, $field, $ctx
@@ -454,7 +460,7 @@ sub _map_measure_rule {
         measurementValue => {
             quantity => {
                 unit           => $unit,
-                value          => quantity_value( $mapped_value, $source ),
+                value          => $number,
                 referenceRange => $reference_range,
             },
         },
@@ -463,7 +469,7 @@ sub _map_measure_rule {
     if ( my $report = $ctx->{self}{_report} ) {
         my $result = $measure->{measurementValue}{quantity}{value};
         my $destination = "$value_path.quantity.value";
-        if ( defined $mapped_value && defined $result && $mapped_value ne $result ) {
+        if ( $mapped_value ne $result ) {
             $report->pair( 'field', $source, $destination, $mapped_value, $result,
                 'transformed', 'Numeric format changed' );
         }
@@ -480,7 +486,7 @@ sub _map_measure_rule {
         $measure->{procedure} = {
             procedureCode => _map_term(
                 $target->{procedure}{procedureCode}, $field, $ctx,
-                target => $embedded ? undef : "$path.procedure.procedureCode"
+                target => $embedded ? "$path.procedure.code" : "$path.procedure.procedureCode"
             ),
         };
     }
@@ -680,9 +686,8 @@ sub _map_biosamples {
                     $item_ctx,
                 );
                 next unless defined $value;
-                $biosample->{$property} = $property eq 'collectionDate'
-                  ? convert_date_to_iso8601($value)
-                  : $value;
+                $value = convert_date_to_iso8601($value) if $property eq 'collectionDate';
+                $biosample->{$property} = $value if defined $value;
             }
 
             for my $property (qw(sampleOriginDetail)) {
@@ -698,7 +703,7 @@ sub _map_biosamples {
                         $target->{obtentionProcedure}{procedureCode},
                         $field,
                         $item_ctx,
-                        target => $sample_path eq 'biosamples' ? 'biosamples.obtentionProcedure.procedureCode' : undef,
+                        target => $audit && $audit->sample_target('obtentionProcedure.procedureCode'),
                     ),
                 };
             }
@@ -751,26 +756,6 @@ sub _map_term {
     my $source_value = $ctx->{record}->raw_value($source_field);
     my $source_label = $ctx->{record}->value($source_field);
     my $ontology = $rule->{ontology} || $ctx->{mapping}{defaults}{ontology};
-    if ( exists $rule->{term} ) {
-        my $term = _clone( $rule->{term} );
-        record_term_audit(
-            {
-                self              => $ctx->{self},
-                source_field      => $source_field,
-                report_target     => $arg{target},
-                source_value      => $source_value,
-                source_label      => $source_label,
-                ontology          => $ontology,
-                term              => $term,
-                match_status      => 'configured',
-                match_source      => 'mapping',
-                lookup_resolution => 'direct_term',
-                fallback_action   => 'none',
-            }
-        );
-        return $term;
-    }
-
     my $query_rule = $rule->{query};
     my $query = $source_label;
     if ( ref($query_rule) eq 'HASH' ) {
@@ -787,19 +772,21 @@ sub _map_term {
         }
     }
 
-    my $direct_key;
+    my $assigned = $rule->{term};
     if ( ref( $rule->{terms} ) eq 'HASH' ) {
-        my %seen;
         for my $candidate ( $query, $source_label, $source_value ) {
-            next if !defined $candidate || ref($candidate) || $seen{$candidate}++;
+            next if !defined $candidate || ref($candidate);
             if ( exists $rule->{terms}{$candidate} ) {
-                $direct_key = $candidate;
+                $assigned = $rule->{terms}{$candidate};
                 last;
             }
         }
     }
-    if ( defined $direct_key ) {
-        my $term = _clone( $rule->{terms}{$direct_key} );
+
+    if ( $assigned || ref($query_rule) ne 'HASH' || !defined $query || ref($query) ) {
+        # Terms contain only id and label. Copy the pair into an unlocked
+        # hash so the audit can also inspect optional search fields.
+        my $term = { %{ $assigned // $DEFAULT->{ontology_term} } };
         record_term_audit(
             {
                 self              => $ctx->{self},
@@ -809,34 +796,16 @@ sub _map_term {
                 source_label      => $source_label,
                 ontology          => $ontology,
                 term              => $term,
-                match_status      => 'configured',
-                match_source      => 'mapping',
-                lookup_resolution => 'direct_term',
-                fallback_action   => 'none',
+                match_status      => $assigned ? 'configured' : 'not_found',
+                match_source      => $assigned ? 'mapping' : 'fallback_na',
+                lookup_resolution => $assigned ? 'direct_term' : 'fallback_na',
+                fallback_action   => $assigned ? 'none' : 'na',
+                decision_reason   => $assigned ? 'direct_mapping' : 'not_searched',
             }
         );
         return $term;
     }
 
-    unless ( ref($query_rule) eq 'HASH' && defined $query && !ref($query) ) {
-        my $term = _clone( $DEFAULT->{ontology_term} );
-        record_term_audit(
-            {
-                self              => $ctx->{self},
-                source_field      => $source_field,
-                report_target     => $arg{target},
-                source_value      => $source_value,
-                source_label      => $source_label,
-                ontology          => $ontology,
-                term              => $term,
-                match_status      => 'not_found',
-                match_source      => 'fallback_na',
-                lookup_resolution => 'fallback_na',
-                fallback_action   => 'na',
-            }
-        );
-        return $term;
-    }
 
     my $column = $query_rule->{column} // 'label';
     my $aliases = $query_rule->{aliases} || {};
@@ -984,14 +953,14 @@ sub _mapped_date {
     return $DEFAULT->{date} unless ref($rule) eq 'HASH';
     my $value = _resolve_value( $rule, $field, $ctx );
     return $DEFAULT->{date} unless _has_value($value);
-    return convert_date_to_iso8601($value);
+    return convert_date_to_iso8601($value) // $DEFAULT->{date};
 }
 
 sub _add_visit {
     my ( $item, $ctx ) = @_;
     my $visit = $ctx->{mapping}{records}{visitId} or return 1;
     my $value = $ctx->{record}->value( $visit->{sourceField} );
-    return 1 unless defined $value;
+    return 1 unless _has_value($value);
 
     $item->{_visit}{id} = "$value";
     my $composite = join '.', grep { length } $ctx->{individual_id}, $value;

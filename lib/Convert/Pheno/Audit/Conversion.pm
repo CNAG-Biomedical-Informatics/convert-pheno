@@ -25,6 +25,7 @@ my %embedded_field = (
     biosampleStatus => 'materialSample',
     sampleOriginType => 'sampleType',
     sampleOriginDetail => 'sampledTissue',
+    'obtentionProcedure.procedureCode' => 'procedure.code',
 );
 
 # Match biosample_to_phenopacket in the individuals-only view. Prefer the
@@ -125,9 +126,9 @@ sub source_term {
 }
 
 sub quantity {
-    my ( $self, $source, $target, $input, $output ) = @_;
+    my ( $self, $source, $target, $input, $output, $fallback ) = @_;
     # Formatting a decimal (e.g. 4.00 -> 4) is not a change in value.
-    return $self->copied( $source, $target, $input, $output )
+    return $self->copied( $source, $target, $input, $output, $fallback )
       unless defined $input && defined $output && looks_like_number($input) && looks_like_number($output);
     $self->pair( 'field', $source, $target, $input, $output, $input == $output
         ? ( 'preserved', 'Numeric value retained' ) : ( 'changed', 'Numeric value differs from source' ) );

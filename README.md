@@ -26,7 +26,7 @@
 
 <p align="center">
   <a href="https://cnag-biomedical-informatics.github.io/convert-pheno/graphical-interface">
-    <img src="docs-site/static/img/desktop-conversion.gif" width="100%" alt="Convert-Pheno Desktop maps CSV columns to Beacon fields, creates individuals.json and a terminology report, then looks up asthma in local databases.">
+    <img src="docs-site/static/img/desktop-conversion.gif" width="100%" alt="CSV to Beacon in Desktop: follow the mapping, inspect individuals.json and review the NCIT match for asthma.">
   </a>
 </p>
 
@@ -38,8 +38,9 @@ on macOS, Windows or Linux. Conversions run locally. No separate CLI installatio
 Try the example shown above:
 
 1. Choose **CSV** and **Beacon v2**, then **Load example**. It includes the data and the mapping file.
-2. Open **Mapping** to see how each column is used. Select **Back to conversion**, then **Run conversion**.
-3. Open `individuals.json` in **Outputs**. In **Terminology Review**, check how
+2. Open **Mapping** to see how each column is used. For the diagram, choose **Advanced editor** and **Whole mapping**.
+3. Select **Back to conversion**, then **Run conversion**.
+4. Open `individuals.json` in **Outputs**. In **Terminology Review**, check how
    `Asthma` matched `NCIT:C28397`.
 
 [View the output screenshot](docs-site/static/img/desktop-csv-output.png) ·
@@ -49,14 +50,21 @@ Try the example shown above:
 
 | Input | Output |
 | --- | --- |
-| Beacon v2 individuals (BFF) | Phenopackets v2 (PXF), OMOP-CDM, CSV, JSON-LD, folded JSON |
-| Phenopackets v2 (PXF) | BFF, OMOP-CDM, CSV, JSON-LD, folded JSON |
+| Beacon v2 individuals (BFF) | Phenopackets v2 (PXF), OMOP-CDM, CSV, flattened JSON or YAML, JSON-LD or YAML-LD |
+| Phenopackets v2 (PXF) | BFF, OMOP-CDM, CSV, flattened JSON or YAML, JSON-LD or YAML-LD |
 | OMOP-CDM | BFF, PXF |
-| CSV, REDCap, CDISC-ODM, CDISC Dataset-JSON and Dataset-XML | BFF, PXF, OMOP-CDM |
-| FHIR R4, openEHR, cBioPortal, i2b2, PCORnet CDM, Sentinel CDM | BFF, PXF, OMOP-CDM |
+| CSV, REDCap, CDISC-ODM Snapshot (including OpenClinica) | BFF, PXF, OMOP-CDM |
+| CDISC Dataset-JSON, Dataset-XML with Define-XML | BFF, PXF, OMOP-CDM |
+| FHIR R4 (including mCODE 4.0), openEHR, cBioPortal | BFF, PXF, OMOP-CDM |
+| i2b2, PCORnet CDM, Sentinel CDM | BFF, PXF, OMOP-CDM |
+
+Convert-Pheno reads and writes **Beacon 2.0.0 and 2.3.0** and **OMOP-CDM 5.4 and 5.5**.
+Output defaults to Beacon 2.3.0 or OMOP-CDM 5.4. Choose a version in Desktop's
+**Advanced options** or with `--output-version` in the CLI.
 
 See [supported formats](https://cnag-biomedical-informatics.github.io/convert-pheno/supported-formats)
-for input requirements and experimental conversions.
+for file requirements and experimental conversions, including
+[JSON-LD export](https://cnag-biomedical-informatics.github.io/convert-pheno/json-ld).
 
 ## Command Line
 

@@ -66,31 +66,31 @@ sub commit_staged_path {
 
     return 1 if rename $staged, $target;
     my $rename_error = $!;
+    return _replace_with_backup($staged, $target)
+      if $^O eq 'MSWin32' && -f $target && !-l $target;
+    die "Could not replace output <$target>: $rename_error\n";
+}
 
-    # Windows cannot replace an existing path with rename(). Keep a recoverable
-    # backup until the fully written staged file has taken its place.
-    # The Windows replacement fallback is valid only for an existing regular
-    # file. Never move a directory or symbolic link out of the way.
-    if ( $^O eq 'MSWin32' && -f $target && !-l $target ) {
-        my $backup = create_staged_path($target);
-        unlink $backup
-          or die "Could not prepare backup path for <$target>: $!\n";
-        rename $target, $backup
-          or die "Could not preserve existing output <$target>: $!\n";
+# Windows rename may not replace an existing file. Keep its backup until the
+# staged file is in place, and identify the backup if rollback itself fails.
+sub _replace_with_backup {
+    my ( $staged, $target ) = @_;
+    my $backup = create_staged_path($target);
+    unlink $backup
+      or die "Could not prepare backup path for <$target>: $!\n";
+    rename $target, $backup
+      or die "Could not preserve existing output <$target>: $!\n";
 
-        if ( rename $staged, $target ) {
-            warn "Could not remove output backup <$backup>: $!\n"
-              unless unlink $backup;
-            return 1;
-        }
-
-        my $replacement_error = $!;
-        rename $backup, $target
-          or die "Could not replace <$target> ($replacement_error) or restore it ($!)\n";
-        die "Could not replace output <$target>: $replacement_error\n";
+    if ( rename $staged, $target ) {
+        warn "Could not remove output backup <$backup>: $!\n"
+          unless unlink $backup;
+        return 1;
     }
 
-    die "Could not replace output <$target>: $rename_error\n";
+    my $replacement_error = $!;
+    rename $backup, $target
+      or die "Could not replace <$target> ($replacement_error) or restore it from <$backup> ($!)\n";
+    die "Could not replace output <$target>: $replacement_error\n";
 }
 
 sub write_atomically {

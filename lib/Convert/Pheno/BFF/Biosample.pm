@@ -5,6 +5,7 @@ use warnings;
 
 use Exporter 'import';
 use Storable qw(dclone);
+use Convert::Pheno::BFF::ToPXF qw(measurement_result_to_pxf map_procedures);
 
 our @EXPORT_OK = qw(biosample_to_phenopacket);
 
@@ -21,6 +22,8 @@ sub biosample_to_phenopacket {
       if exists $biosample->{sampleOriginDetail};
     $pxf->{histologicalDiagnosis} = dclone( $biosample->{histologicalDiagnosis} )
       if exists $biosample->{histologicalDiagnosis};
+    $pxf->{procedure} = map_procedures( $biosample->{obtentionProcedure} )
+      if defined $biosample->{obtentionProcedure};
     $pxf->{timeOfCollection} = {
         timestamp => $biosample->{collectionDate} . 'T00:00:00Z',
       }
@@ -29,10 +32,7 @@ sub biosample_to_phenopacket {
     if ( ref( $biosample->{measurements} ) eq 'ARRAY' ) {
         $pxf->{measurements} = [
             map {
-                my $measurement = {
-                    assay => dclone( $_->{assayCode} ),
-                    value => dclone( $_->{measurementValue} ),
-                };
+                my $measurement = measurement_result_to_pxf($_);
                 $measurement->{timeObserved} = {
                     timestamp => $_->{date} . 'T00:00:00Z',
                   }

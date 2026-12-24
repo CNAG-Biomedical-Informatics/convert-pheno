@@ -3,15 +3,7 @@ title: cBioPortal
 sidebar_label: cBioPortal
 ---
 
-import useBaseUrl from '@docusaurus/useBaseUrl';
-
-export const CBioPortalFormatImage = () => (
-  <img
-    src={useBaseUrl('/img/cbioportal-format.svg')}
-    alt="cBioPortal clinical study metadata, patient and sample tables, and case lists linked before conversion"
-    className="convertFormatDiagram"
-  />
-);
+import DocFigure from '@site/src/components/DocFigure';
 
 **Category:** Cancer study package
 
@@ -28,10 +20,11 @@ converted.
   <div><span>Mapping file</span><strong>Optional for project-specific clinical fields</strong></div>
 </div>
 
-<figure className="convertFormatFigure">
-<CBioPortalFormatImage />
-<figcaption>Clinical files are discovered through cBioPortal metadata and linked by patient and sample identifiers</figcaption>
-</figure>
+<DocFigure
+  src="/img/cbioportal-format.svg"
+  alt="cBioPortal clinical study metadata, patient and sample tables, and case lists linked before conversion"
+  caption="cBioPortal links patient and sample tables by their identifiers."
+/>
 
 ## What You Need
 

@@ -6,7 +6,7 @@ use autodie;
 use feature qw(say);
 
 use Exporter 'import';
-use Convert::Pheno::OMOP::Definitions;
+use Convert::Pheno::OMOP::Definitions qw(measurement_operator);
 use Convert::Pheno::Utils::Default qw(get_defaults);
 use Convert::Pheno::Utils::Scalar qw(quantity_value);
 use Convert::Pheno::Mapping::Shared;
@@ -475,12 +475,6 @@ sub _map_measurements {
 
     if ( defined $participant->{$table} ) {
         for my $field ( @{ $participant->{$table} } ) {
-            $field->{unit_concept_id}             = 18753   if DEVEL_MODE;
-            $field->{value_as_number}             = 20      if DEVEL_MODE;
-            $field->{operator_concept_id}         = 4172756 if DEVEL_MODE;
-            $field->{measurement_type_concept_id} = 4024958 if DEVEL_MODE;
-            $field->{value_as_concept_id}         = 18753   if DEVEL_MODE;
-
             my $measure;
 
             if ( $field->{measurement_concept_id} ) {
@@ -532,22 +526,16 @@ sub _map_measurements {
                     $measurement_value = { quantity => $DEFAULT->{quantity} };
                 }
                 else {
-                    $measurement_value = {
-                        quantity => {
-                            unit           => $unit,
-                            value          => $number,
-                            referenceRange => $field->{operator_concept_id}
-                            ? map_operator_concept_id(
-                                {
-                                    operator_concept_id =>
-                                      $field->{operator_concept_id},
-                                    value_as_number => $number,
-                                    unit => $unit
-                                }
-                              )
-                            : undef
-                        }
-                    };
+                    my $operator = measurement_operator($field->{operator_concept_id});
+                    $measure->{_operator} = $operator if defined $operator;
+                    my $quantity = { unit => $unit, value => $number };
+                    my %range;
+                    for my $bound (qw(low high)) {
+                        my $v = quantity_value($field->{"range_$bound"}, "MEASUREMENT.range_$bound");
+                        $range{$bound} = $v if defined $v;
+                    }
+                    $quantity->{referenceRange} = { %range, unit => $unit } if keys %range;
+                    $measurement_value = { quantity => $quantity };
                 }
             }
 

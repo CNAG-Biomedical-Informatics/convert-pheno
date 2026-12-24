@@ -318,11 +318,11 @@ sub _map_sex {
 
 sub _map_vital_status {
     my ($patient) = @_;
-    my $status = $patient->{OS_STATUS};
+    my $status = _trim($patient->{OS_STATUS});
     return unless defined $status && !ref($status);
 
-    return { status => 'DECEASED' } if $status =~ /DECEASED/i;
-    return { status => 'ALIVE' } if $status =~ /(?:LIVING|ALIVE)/i;
+    return { status => 'DECEASED' } if $status =~ /\A(?:1:\s*)?DECEASED\z/i;
+    return { status => 'ALIVE' } if $status =~ /\A(?:0:\s*)?(?:LIVING|ALIVE)\z/i;
     return;
 }
 

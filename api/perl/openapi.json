@@ -1835,6 +1835,20 @@
           }
         }
       },
+      "BeaconInput": {
+        "type": "object",
+        "description": "How the input layout was identified, not a schema validation result. The fields measures and measurements are clues on individuals only. Mixed or unidentified layouts have no inputVersion.",
+        "required": ["inputVersionSource"],
+        "properties": {
+          "inputVersion": {"type": "string", "enum": ["2.0.0", "2.3.0"]},
+          "inputVersionSource": {
+            "type": "string",
+            "enum": ["selected", "metadata", "measures", "measurements", "mixed", "undetermined"],
+            "description": "Selected by the user, declared in Convert-Pheno metadata, inferred from a field name, or not attributable to a single version."
+          }
+        },
+        "example": {"inputVersion": "2.0.0", "inputVersionSource": "measures"}
+      },
       "ConversionReport": {
         "type": "object",
         "description": "Aggregate mapping checks for the stages listed, not a validation result. Also available as conversion-report.json. No patient IDs or clinical values are included.",
@@ -1850,12 +1864,17 @@
               "properties": {
                 "stage": {"type": "string", "example": "bff2omop"},
                 "beacon": {
-                  "type": "object",
-                  "description": "Present only when the conversion writes Beacon output, not for intermediate records.",
-                  "required": ["outputVersion"],
-                  "properties": {
-                    "outputVersion": {"type": "string", "enum": ["2.0.0", "2.3.0"]}
-                  }
+                  "description": "Version information for Beacon input or output. Not used for intermediate records.",
+                  "oneOf": [
+                    {"$ref": "#/components/schemas/BeaconInput"},
+                    {
+                      "type": "object",
+                      "required": ["outputVersion"],
+                      "properties": {
+                        "outputVersion": {"type": "string", "enum": ["2.0.0", "2.3.0"]}
+                      }
+                    }
+                  ]
                 },
                 "omop": {
                   "type": "object",
@@ -1987,8 +2006,8 @@
             "properties": {
               "input_version": {
                 "type": "string",
-                "enum": ["5.4", "5.5"],
-                "description": "OMOP input only. Omit to detect the layout from CDM_SOURCE or table columns, falling back to 5.4."
+                "enum": ["2.0.0", "2.3.0", "5.4", "5.5"],
+                "description": "Optional. BFF: accept both layouts or specify 2.0.0 or 2.3.0 to reject conflicts. OMOP: specify 5.4 or 5.5, or omit to detect from CDM_SOURCE or table columns, falling back to 5.4."
               },
               "output_version": {
                 "type": "string",
@@ -2099,6 +2118,9 @@
               "meta": {
                 "type": "object",
                 "properties": {
+                  "beaconInput": {
+                    "$ref": "#/components/schemas/BeaconInput"
+                  },
                   "outputVersion": {
                     "type": "string",
                     "description": "Actual Beacon or OMOP output version, also available when conversion_report is off."

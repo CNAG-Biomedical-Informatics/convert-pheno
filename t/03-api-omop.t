@@ -368,4 +368,48 @@ for my $case (@snapshot_cases) {
     is_deeply( load_csv_table($specimen_csv), [], 'empty specimen fixture exports as an empty CSV table' );
 }
 
+subtest 'invalid or ambiguous OMOP table selections' => sub {
+    my $root = tempdir(CLEANUP => 1);
+    my $person = 't/fixtures/omop/5.4/in/PERSON.csv';
+    my $dump = 't/fixtures/omop/5.4/in/omop_cdm_eunomia.sql';
+    for my $case (
+        [ [], qr/requires table files/ ],
+        [ [$root], qr/directory .* does not contain/ ],
+        [ ['README.md'], qr/must be a CSV/ ],
+        [ [$dump, $person], qr/SQL dump.*only input/i ],
+        [ [$person, $dump], qr/SQL dump.*only input/i ],
+        [ [$dump, 'another.SQL.gz'], qr/SQL dump.*only input/i ],
+        [ [$person, 'person.TSV.gz'], qr/table <PERSON> more than once/ ],
+        ( map { [ [$_], qr/input path is missing/ ] } undef, '', {} ),
+    ) {
+        my $source = source_adapter({ in_files => $case->[0] }, 'omop');
+        eval { $source->load };
+        like( $@, $case->[1], 'selection rejected before reading rows' );
+    }
+    for my $name ('/PERSON.csv', 'C:/PERSON.csv', 'notes.txt', 'tables/') {
+        my $archive = "$root/example.zip";
+        write_zip_from_files( $archive, [{ name => $name, file => $person }] );
+        my $source = source_adapter({ in_files => [$archive] }, 'omop');
+        eval { $source->load };
+        like( $@, $name =~ /PERSON/ ? qr/unsafe entry/ : qr/does not contain CSV/, "archive with $name" );
+    }
+};
+
+subtest 'failed SQL metadata pass restores the original table selection' => sub {
+    my $dir = tempdir(CLEANUP => 1);
+    my $sql = "$dir/test.sql";
+    open my $fh, '>:raw', $sql or die $!;
+    print {$fh} "COPY study.person (person_id, PERSON_ID) FROM stdin;\n";
+    close $fh or die $!;
+    my $request = { in_files => [$sql], omop_tables => [qw(MEASUREMENT)], stream => 1, max_lines_sql => 10 };
+    my $reader = source_adapter($request, 'omop');
+    eval { $reader->load };
+    like( $@, qr/Duplicate OMOP column/, 'metadata pass rejects duplicate fields' );
+    is_deeply( $request->{omop_tables}, ['MEASUREMENT'], 'selection restored for the next run' );
+    delete $request->{omop_tables};
+    eval { $reader->load };
+    like( $@, qr/Duplicate OMOP column/, 'the same error is reported with automatic table selection' );
+    ok( !exists $request->{omop_tables}, 'the temporary list of cached tables does not become a user selection' );
+};
+
 done_testing();
